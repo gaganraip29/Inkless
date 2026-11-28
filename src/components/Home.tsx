@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Entry, Household, Worker } from "../lib/types";
 import type { useConversation } from "../useConversation";
-import { t } from "../lib/i18n";
+import { getUi, t } from "../lib/i18n";
 import { computePayday } from "../lib/payday";
 import { monthKey } from "../lib/dates";
 import { formatINR } from "../lib/numbers";
@@ -67,7 +67,10 @@ export function Home({ convo, worker, households, entries }: { convo: Convo; wor
               <span className="bubble-icon" aria-hidden>
                 {tu.who === "me" ? "🗣️" : tu.kind === "saved" ? "✅" : tu.kind === "question" ? "❓" : tu.kind === "error" ? "⚠️" : tu.kind === "answer" ? "💰" : "💬"}
               </span>
-              <span>{tu.text}</span>
+              <span>
+                {getUi() === "en" && tu.en ? tu.en : tu.text}
+                {getUi() === "en" && tu.en && tu.en !== tu.text && <small className="spoken">🔊 {tu.text}</small>}
+              </span>
               {tu.via === "llm" && <span className="via">AI</span>}
             </div>
           ))}
@@ -137,7 +140,7 @@ export function Home({ convo, worker, households, entries }: { convo: Convo; wor
         <div className="hh-grid">
           {paydays.map(({ h, p }) => (
             <a key={h.id} className="hh-card" href={`#/house/${encodeURIComponent(h.id)}`} data-testid={`household-${h.id}`}>
-              <div className="hh-name">{householdName(h, lang, false)}</div>
+              <div className="hh-name">{getUi() === "en" ? h.display_name : householdName(h, lang, false)}</div>
               <div className="hh-due">
                 <small>{t("due", lang)}</small>
                 <strong>₹{formatINR(p.owed)}</strong>

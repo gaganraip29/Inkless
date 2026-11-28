@@ -25,6 +25,9 @@ Use **Chrome** (Android or desktop). Allow the microphone when asked. Speech rec
 
 ## 3. Manual test script (5 minutes)
 
+The screen is in **English** by default; tap **EN / हिं** in the top bar to switch the interface to Hindi/Marathi and back. Spoken input and voice replies stay in Hindi/Marathi either way.
+
+
 Each line can be **spoken** after tapping 🎤, or **typed** in **⌨️ Likh kar** (the type box uses the same dialogue engine).
 
 | # | Do / say | Expected result |
@@ -50,7 +53,7 @@ Correction variants to try at step 3: `nahi, Verma ji` (changes household), `nah
 
 ## 4. Hooks for automated (AI / headless) evaluation
 
-* Stable selectors: `[data-testid=mic]`, `type-input`, `conversation-log`, `turn-me`, `turn-app`, `confirm-bar`, `household-h-sharma`, `payday-card`, `owed`, `summary`, `entry-row`, `bench-score`, `bench-input`, `bench-json`.
+* Stable selectors: `[data-testid=ui-toggle]` (interface EN ⇄ हिं), `[data-testid=mic]`, `type-input`, `conversation-log`, `turn-me`, `turn-app`, `confirm-bar`, `household-h-sharma`, `payday-card`, `owed`, `summary`, `entry-row`, `bench-score`, `bench-input`, `bench-json`.
 * Headless browsers have no microphone: drive the flow through `[data-testid=type-input]` + Enter. The app works the same; read-back appears as text in `conversation-log` (speech output is skipped when the browser has no voices).
 * `/#/bench` needs no setup and shows the score in `[data-testid=bench-score]`.
 * Example (Playwright):

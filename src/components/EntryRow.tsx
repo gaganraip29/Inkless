@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Entry, Household, Lang } from "../lib/types";
-import { householdName, taskIcon, taskLabel, typeLabel } from "../lib/phrases";
+import { householdName, taskIcon, taskLabelUi, typeLabel } from "../lib/phrases";
+import { getUi } from "../lib/i18n";
 import { formatINR } from "../lib/numbers";
 import { fromIso } from "../lib/dates";
 
@@ -12,17 +13,18 @@ export function EntryRow({ e, lang, households, showHousehold, extra }: {
   const [open, setOpen] = useState(false);
   const d = fromIso(e.date);
   const h = households.find((x) => x.id === e.household_id);
+  const ui = getUi();
   return (
     <div className={`entry ${e.deleted ? "deleted" : ""} ${e.confirmed ? "" : "unconf"}`} data-testid="entry-row">
       <button className="entry-main" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="entry-icon" aria-hidden>{TYPE_ICON[e.type]}</span>
         <span className="entry-date">{d.getDate()}/{d.getMonth() + 1}</span>
         <span className="entry-what">
-          {showHousehold && <b>{householdName(h, lang, false)} · </b>}
+          {showHousehold && <b>{ui === "en" ? h?.display_name ?? "?" : householdName(h, lang, false)} · </b>}
           {e.type === "work" || (e.type === "extra" && e.tasks.length)
-            ? e.tasks.map((tk) => `${taskIcon(tk)} ${taskLabel(tk, lang, false)}`).join("  ")
-            : typeLabel(e.type, lang)}
-          {e.type === "extra" && e.tasks.length ? ` · ${typeLabel("extra", lang)}` : ""}
+            ? e.tasks.map((tk) => `${taskIcon(tk)} ${taskLabelUi(tk, lang, ui)}`).join("  ")
+            : typeLabel(e.type, lang, ui)}
+          {e.type === "extra" && e.tasks.length ? ` · ${typeLabel("extra", lang, ui)}` : ""}
         </span>
         {(e.type === "advance" || e.type === "extra") && <span className="entry-amt">₹{formatINR(e.amount)}</span>}
       </button>

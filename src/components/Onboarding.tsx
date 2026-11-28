@@ -18,7 +18,7 @@ export function Onboarding({ onDone }: { onDone: (w: Worker) => void }) {
         <h1>मेरा हिसाब</h1>
         <p className="onboard-sub">Mera Hisaab — bolo, hisaab likh jayega</p>
       </div>
-      <p className="onboard-q">अपनी भाषा चुनिए · तुमची भाषा निवडा</p>
+      <p className="onboard-q">Which language will you speak? · अपनी भाषा चुनिए · तुमची भाषा निवडा</p>
       <div className="lang-pick">
         <button
           className="lang-btn"
@@ -40,10 +40,11 @@ export function Onboarding({ onDone }: { onDone: (w: Worker) => void }) {
         </button>
       </div>
       <ul className="onboard-points">
-        <li>🔒 आपका हिसाब सिर्फ़ आपके फ़ोन पर सेव होता है · तुमचा हिशोब फक्त तुमच्या फोनवर जतन होतो</li>
-        <li>🚫 कोई अकाउंट या लॉगिन नहीं · खाते किंवा लॉगिन नाही</li>
-        <li>🎙️ बोलने के लिए इंटरनेट चाहिए, एंट्री फ़ोन पर रहती हैं · बोलण्यासाठी इंटरनेट लागतं, नोंदी फोनवर राहतात</li>
+        <li>🔒 Entries stay on your phone · आपका हिसाब सिर्फ़ आपके फ़ोन पर सेव होता है · तुमचा हिशोब फक्त तुमच्या फोनवर जतन होतो</li>
+        <li>🚫 No account or login · कोई अकाउंट या लॉगिन नहीं · खाते किंवा लॉगिन नाही</li>
+        <li>🎙️ Speaking needs internet; entries stay on the phone · बोलने के लिए इंटरनेट चाहिए, एंट्री फ़ोन पर रहती हैं · बोलण्यासाठी इंटरनेट लागतं, नोंदी फोनवर राहतात</li>
       </ul>
+      <p className="muted small">The screen can be switched between English and हिंदी any time with the EN / हिं button at the top.</p>
       <a className="bench-link" href="#/bench">🧪 Parser test bench (30 sentences)</a>
     </div>
   );

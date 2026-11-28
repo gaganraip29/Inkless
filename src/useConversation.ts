@@ -24,6 +24,7 @@ export interface Turn {
   id: number;
   who: "me" | "app";
   text: string;
+  en?: string; // English translation for the English interface
   kind?: "question" | "saved" | "error" | "answer" | "info";
   via?: "rules" | "llm";
 }
@@ -66,7 +67,7 @@ export function useConversation(worker: Worker | null, households: Household[], 
   const addTurn = (t: Omit<Turn, "id">) => setTurns((ts) => [...ts.slice(-30), { ...t, id: ++turnId }]);
 
   const say = useCallback(async (p: Phrase, kind: Turn["kind"] = "info", via?: Turn["via"]) => {
-    addTurn({ who: "app", text: p.display, kind, via });
+    addTurn({ who: "app", text: p.display, en: p.en, kind, via });
     if (kind === "saved") { tone("saved"); vibrate([40, 40, 80]); }
     if (kind === "error") tone("error");
     setPhase("speaking");
@@ -119,7 +120,7 @@ export function useConversation(worker: Worker | null, households: Household[], 
         setPhase("idle");
         if (code === "not-allowed" || code === "service-not-allowed") {
           voiceMode.current = false;
-          addTurn({ who: "app", text: "🎤 Mic permission blocked. Allow the microphone, or type below.", kind: "error" });
+          addTurn({ who: "app", text: "🎤 Mic permission blocked. Allow the microphone, or type below.", en: "🎤 Mic permission blocked. Allow the microphone, or type below.", kind: "error" });
           tone("error");
         }
       },

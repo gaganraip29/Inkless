@@ -12,7 +12,19 @@ import { DOMESTIC, type Vocabulary } from "../vocab/domestic";
 export interface Phrase {
   display: string;
   speech: string;
+  /** English translation shown on screen when the interface language is English. */
+  en?: string;
 }
+
+const EN_TYPE: Record<EntryType, string> = { work: "work done", leave: "leave", advance: "advance", extra: "extra" };
+const enTask = (id: string, vocab: Vocabulary = DOMESTIC) => vocab.tasks.find((x) => x.id === id)?.label.en.toLowerCase() ?? id;
+const enDay = (date: string, today: Date): string | null => {
+  if (date === iso(today)) return null;
+  if (date === iso(addDays(today, -1))) return "Yesterday";
+  if (date === iso(addDays(today, -2))) return "Day before yesterday";
+  const d = fromIso(date);
+  return `${d.getDate()} ${MONTH_NAMES.en[d.getMonth()].slice(0, 3)}`;
+};
 
 const TYPE_WORD: Record<Lang, Record<EntryType, { display: string; speech: string }>> = {
   hi: {
@@ -85,13 +97,28 @@ export function readBack(d: Draft, households: Household[], lang: Lang, today: D
     }
   }
   const q = lang === "hi" ? { display: "Sahi hai?", speech: "सही है?" } : { display: "बरोबर आहे का?", speech: "बरोबर आहे का?" };
+  const enParts: string[] = [];
+  const ed = enDay(d.date, today);
+  if (d.type === "leave") enParts.push(`${ed ?? "today"}: leave`);
+  else {
+    if (ed) enParts.push(ed);
+    if (d.tasks.length) enParts.push(d.tasks.map((t) => enTask(t)).join(", "));
+    if ((d.type === "advance" || d.type === "extra") && d.amount != null) enParts.push(`₹${formatINR(d.amount)} ${d.type}`);
+    else if (d.type === "work") enParts.push("work done");
+  }
   return {
     display: `${householdName(h, lang, false)} — ${parts.map((p) => p.display).join(", ")}. ${q.display}`,
     speech: `${householdName(h, lang, true)} — ${parts.map((p) => p.speech).join(", ")}. ${q.speech}`,
+    en: `${h?.display_name ?? "?"} — ${enParts.join(", ")}. Is that right?`,
   };
 }
 
 export function readBackHousehold(hd: HouseholdDraft, lang: Lang): Phrase {
+  const en = `New household: ${hd.display_name} — ₹${formatINR(hd.monthly_pay ?? 0)} a month${hd.agreed_tasks.length ? `, ${hd.agreed_tasks.map((t) => enTask(t)).join(", ")}` : ""}, ${hd.allowed_leave_days} leave days. Is that right?`;
+  return { ...readBackHouseholdLocal(hd, lang), en };
+}
+
+function readBackHouseholdLocal(hd: HouseholdDraft, lang: Lang): Phrase {
   const tasks = hd.agreed_tasks.map((t) => taskLabel(t, lang, false)).join(", ");
   const tasksS = hd.agreed_tasks.map((t) => taskLabel(t, lang, true)).join(", ");
   if (lang === "hi") {
@@ -114,6 +141,12 @@ function list(names: string[], lang: Lang, speech: boolean): string {
 
 /** FR-11: an unmatched name triggers a spoken question listing the saved households. */
 export function askHousehold(households: Household[], lang: Lang, heard: string | null): Phrase {
+  const names = households.map((h) => h.display_name.replace(/\s+ji$/i, ""));
+  const en = `${heard ? `"${heard}" not found. ` : ""}Which household? ${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : names.join("")}?`;
+  return { ...askHouseholdLocal(households, lang, heard), en };
+}
+
+function askHouseholdLocal(households: Household[], lang: Lang, heard: string | null): Phrase {
   const shortD = households.map((h) => (lang === "mr" ? householdName(h, lang, true) : h.display_name).replace(/\s+(ji|जी)$/i, ""));
   const shortS = households.map((h) => householdName(h, lang, true).replace(/\s+जी$/, ""));
   if (lang === "hi") {
@@ -124,6 +157,8 @@ export function askHousehold(households: Household[], lang: Lang, heard: string 
   const pre = heard ? `"${heard}" सापडलं नाही. ` : "";
   return { display: `${pre}कोणतं घर? ${list(shortD, lang, false)}?`, speech: `${pre}कोणतं घर? ${list(shortS, lang, true)}?` };
 }
+
+const P_EN: Record<string, string> = {"askAmount": "How many rupees?", "askType": "Work, leave, advance or extra?", "askWhat": "What should change? Say the household, the amount or the day.", "askName": "Name of the new household?", "askPay": "How many rupees a month?", "saved": "Saved ✓", "householdSaved": "New household added ✓", "cancelled": "Cancelled. Nothing was saved.", "notUnderstood": "Didn't understand. Please say it again, e.g. \"Sharma ji, jhaadu-bartan ho gaya\".", "repeatConfirm": "Is that right? Say yes (haan) or no (nahi).", "leftUnsaved": "Not saved yet. If it is correct, tap ✓.", "noSpeech": "Voice input isn't available on this device. You can type below instead.", "welcome": "Your records are saved only on your phone. Tap the mic and speak."};
 
 export const P: Record<string, Record<Lang, Phrase>> = {
   askAmount: { hi: { display: "Kitne rupaye?", speech: "कितने रुपये?" }, mr: { display: "किती रुपये?", speech: "किती रुपये?" } },
@@ -159,8 +194,19 @@ export const P: Record<string, Record<Lang, Phrase>> = {
   },
 };
 
+for (const [k, v] of Object.entries(P)) {
+  v.hi.en = P_EN[k];
+  v.mr.en = P_EN[k];
+}
+
 /** FR-12: "Sharma ji ka kitna hua?" -> days worked, leave, advances, extras and the amount owed. */
 export function paydayPhrase(h: Household, p: Payday, lang: Lang): Phrase {
+  const [, mm] = p.month.split("-").map(Number);
+  const en = `${h.display_name}, ${MONTH_NAMES.en[mm - 1]}: ${p.days_worked} days worked, ${p.leave_days} leave (${p.allowed_leave} allowed), ₹${formatINR(p.advances)} advance, ₹${formatINR(p.extras)} extra${p.leave_deduction ? `, leave deduction ₹${formatINR(p.leave_deduction)}` : ""}. Amount due: ₹${formatINR(p.owed)}.${p.unconfirmed ? ` (${p.unconfirmed} entries not yet confirmed)` : ""}`;
+  return { ...paydayLocal(h, p, lang), en };
+}
+
+function paydayLocal(h: Household, p: Payday, lang: Lang): Phrase {
   const [, m] = p.month.split("-").map(Number);
   if (lang === "hi") {
     const ded = p.leave_deduction ? `, chutti katauti ${formatINR(p.leave_deduction)}` : "";
@@ -177,6 +223,12 @@ export function paydayPhrase(h: Household, p: Payday, lang: Lang): Phrase {
 }
 
 export function allTotalsPhrase(items: { h: Household; p: Payday }[], lang: Lang): Phrase {
+  const total = items.reduce((a, x) => a + x.p.owed, 0);
+  const en = `${items.map((x) => `${x.h.display_name}: ₹${formatINR(x.p.owed)}`).join("; ")}. Total: ₹${formatINR(total)}.`;
+  return { ...allTotalsLocal(items, lang), en };
+}
+
+function allTotalsLocal(items: { h: Household; p: Payday }[], lang: Lang): Phrase {
   const sum = items.reduce((a, x) => a + x.p.owed, 0);
   if (lang === "hi") {
     return {
@@ -192,6 +244,18 @@ export function allTotalsPhrase(items: { h: Household; p: Payday }[], lang: Lang
 
 /** FR-18: "Aaj kahan kaam kiya?" reads out today's entries across households. */
 export function todayPhrase(entries: Entry[], households: Household[], lang: Lang, date: string, today: Date): Phrase {
+  const todays = entries.filter((e) => e.date === date && e.confirmed && !e.deleted);
+  const day = enDay(date, today) ?? "Today";
+  const byH = new Map<string, Entry[]>();
+  for (const e of todays) byH.set(e.household_id, [...(byH.get(e.household_id) ?? []), e]);
+  const bit = (e: Entry) => (e.type === "work" ? e.tasks.map((t) => enTask(t)).join(", ") || "work done" : e.type === "leave" ? "leave" : `₹${formatINR(e.amount)} ${e.type}`);
+  const en = todays.length
+    ? `${day}: ${[...byH.entries()].map(([hid, es]) => `${households.find((x) => x.id === hid)?.display_name ?? "?"} — ${es.map(bit).join(", ")}`).join("; ")}.`
+    : `${day}: nothing recorded yet.`;
+  return { ...todayLocal(entries, households, lang, date, today), en };
+}
+
+function todayLocal(entries: Entry[], households: Household[], lang: Lang, date: string, today: Date): Phrase {
   const day = date === iso(today) ? (lang === "hi" ? { display: "Aaj", speech: "आज" } : { display: "आज", speech: "आज" }) : dayWord(date, today, lang)!;
   const todays = entries.filter((e) => e.date === date && e.confirmed && !e.deleted);
   if (!todays.length) {
@@ -255,6 +319,10 @@ export function employerSummary(worker: Worker, h: Household, p: Payday, lang: E
   ].filter(Boolean).join("\n");
 }
 
-export function typeLabel(t: EntryType, lang: Lang): string {
-  return TYPE_WORD[lang][t].display;
+export function typeLabel(t: EntryType, lang: Lang, ui: "en" | "native" = "native"): string {
+  return ui === "en" ? EN_TYPE[t] : TYPE_WORD[lang][t].display;
+}
+
+export function taskLabelUi(id: string, lang: Lang, ui: "en" | "native"): string {
+  return ui === "en" ? enTask(id) : taskLabel(id, lang, false);
 }

@@ -55,6 +55,9 @@ Speech recognition needs **Chrome**, either on Android or on desktop, served fro
 
 ## 2. A 3-minute guide for evaluators (human or AI)
 
+**Don't read Hindi?** The interface opens in **English** by default. The **EN / हिं** button in the top bar switches the screen language at any time. The worker still speaks Hindi or Marathi and the app still answers aloud in her language; every reply on screen shows the English translation with the spoken line underneath.
+
+
 | Step | What to do | What you should see |
 |---|---|---|
 | 1 | Open `/` and tap **हिंदी** | Three demo households (Sharma, Verma, Gupta) load. The privacy line is spoken and shown: *"entries are saved on your phone"*. |

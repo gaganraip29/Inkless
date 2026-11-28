@@ -4,7 +4,7 @@ import { computePayday } from "../lib/payday";
 import { addDays, iso, monthKey, monthLabel } from "../lib/dates";
 import { formatINR } from "../lib/numbers";
 import { employerSummary, householdName, paydayPhrase, type Phrase } from "../lib/phrases";
-import { t } from "../lib/i18n";
+import { getUi, t } from "../lib/i18n";
 import { EntryRow } from "./EntryRow";
 import { addEntries, db, deleteEntry, editEntry, restoreEntry, uid } from "../lib/db";
 import { DOMESTIC } from "../vocab/domestic";
@@ -51,12 +51,12 @@ export function HouseholdPage({ id, worker, households, entries, say }: {
   return (
     <div className="hh-page">
       <a href="#/" className="back">{t("back", lang)}</a>
-      <h1>{householdName(h, lang, false)}</h1>
+      <h1>{getUi() === "en" ? h.display_name : householdName(h, lang, false)}</h1>
 
       <section className="card payday" data-testid="payday-card">
         <div className="month-nav">
           <button className="icon-btn" onClick={() => shift(-1)} aria-label="Previous month">◀</button>
-          <strong>{monthLabel(month, lang === "hi" ? "en" : "mr")}</strong>
+          <strong>{monthLabel(month, getUi() === "en" || lang === "hi" ? "en" : "mr")}</strong>
           <button className="icon-btn" onClick={() => shift(1)} aria-label="Next month">▶</button>
         </div>
         <div className="pd-grid">

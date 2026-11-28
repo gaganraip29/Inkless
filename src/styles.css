@@ -54,6 +54,8 @@ main { flex: 1; padding: 0.75rem; }
 .bubble.from-app.answer { background: #fff0b8; font-weight: 600; }
 .bubble.interim { opacity: 0.6; font-style: italic; }
 .bubble-icon { flex: none; }
+.spoken { display: block; font-size: 0.78rem; color: var(--muted); font-weight: 400; margin-top: 0.2rem; }
+.ui-toggle { font-size: 0.85rem; font-weight: 700; padding: 0 0.6rem; }
 .via { font-size: 0.65rem; background: var(--green); color: #fff; padding: 0 0.35rem; border-radius: 6px; align-self: center; }
 
 .confirm-bar { display: flex; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap; }

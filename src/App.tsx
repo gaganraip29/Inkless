@@ -8,7 +8,7 @@ import { Home } from "./components/Home";
 import { HouseholdPage } from "./components/HouseholdPage";
 import { Settings } from "./components/Settings";
 import { TestBench } from "./components/TestBench";
-import { t } from "./lib/i18n";
+import { getUi, setUi, t, type UiLang } from "./lib/i18n";
 import { setMuted, setNeuralTTS } from "./lib/speech";
 import { getKeys, sarvamSpeak } from "./lib/upgrades";
 
@@ -29,6 +29,8 @@ export default function App() {
   const route = useHashRoute();
   const [worker, setWorker] = useState<Worker | null | undefined>(undefined);
   const [muted, setMute] = useState(false);
+  const [ui, setUiState] = useState<UiLang>(getUi());
+  const toggleUi = () => { const v: UiLang = ui === "en" ? "native" : "en"; setUi(v); setUiState(v); };
   const households = useLiveQuery(() => db.households.orderBy("display_name").toArray(), [], []);
   const entries = useLiveQuery(() => db.entries.toArray(), [], []);
   const convo = useConversation(worker ?? null, households, entries);
@@ -74,13 +76,18 @@ export default function App() {
           </span>
         </a>
         <div className="topbar-actions">
+          <button className="icon-btn ui-toggle" onClick={toggleUi} data-testid="ui-toggle"
+            aria-label={ui === "en" ? "Switch interface to Hindi/Marathi" : "Switch interface to English"}
+            title={ui === "en" ? "Interface: English (tap for हिंदी)" : "Interface: हिंदी/मराठी (tap for English)"}>
+            {ui === "en" ? "हिं" : "EN"}
+          </button>
           <button className="icon-btn" aria-label={muted ? "Unmute voice" : "Mute voice"} onClick={() => setMute(!muted)}>
             {muted ? "🔇" : "🔊"}
           </button>
           <a className="icon-btn" href="#/settings" aria-label="Settings">⚙️</a>
         </div>
       </header>
-      <main>{page}</main>
+      <main key={ui}>{page}</main>
       <footer className="foot">{t("privacy", lang)}</footer>
     </div>
   );
