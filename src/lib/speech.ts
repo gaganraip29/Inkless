@@ -110,14 +110,32 @@ if (typeof speechSynthesis !== "undefined") {
   speechSynthesis.onvoiceschanged = () => loadVoices();
 }
 
+/** Score a voice: natural/neural/online voices sound far less robotic than legacy offline ones. */
+function voiceScore(v: SpeechSynthesisVoice): number {
+  const n = v.name.toLowerCase();
+  let s = 0;
+  if (/natural|neural|wavenet|premium|enhanced/.test(n)) s += 50; // e.g. "Microsoft Swara Online (Natural)"
+  if (/google/.test(n)) s += 30; // Google हिन्दी on Android/Chrome
+  if (/online/.test(n)) s += 15;
+  if (!v.localService) s += 5;
+  // Prefer a warm female voice (no key needed): Google हिन्दी (Android/Chrome), Microsoft Swara / Aarohi
+  // (Edge/Windows "Natural"), Apple Lekha / Kiyara. Known male voices are pushed down.
+  if (/female|swara|aarohi|kalpana|lekha|kiyara|heera|ananya|neerja|google/.test(n)) s += 40;
+  if (/(^|[^e])male|hemant|madhur|prabhat|rishi|manohar|\sravi/.test(n)) s -= 60;
+  return s;
+}
+
 export function voiceFor(lang: Lang): SpeechSynthesisVoice | null {
   const voices = loadVoices();
   const code = RECOGNITION_LANG[lang].toLowerCase();
+  const norm = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().replace("_", "-");
+  const pick = (pred: (v: SpeechSynthesisVoice) => boolean) =>
+    voices.filter(pred).sort((a, b) => voiceScore(b) - voiceScore(a))[0];
   return (
-    voices.find((v) => v.lang.toLowerCase().replace("_", "-") === code) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith(lang)) ||
+    pick((v) => norm(v) === code) ||
+    pick((v) => norm(v).startsWith(lang)) ||
     // Marathi is often missing on phones; a Hindi voice reads Devanagari Marathi acceptably.
-    (lang === "mr" ? voices.find((v) => v.lang.toLowerCase().startsWith("hi")) : undefined) ||
+    (lang === "mr" ? pick((v) => norm(v).startsWith("hi")) : undefined) ||
     null
   );
 }
@@ -129,7 +147,23 @@ export function setMuted(m: boolean) {
 }
 
 /** Speak and resolve when finished. Resolves false if no suitable voice exists (caller shows text + tone). */
-export function speak(text: string, lang: Lang): Promise<boolean> {
+let neuralTTS: ((text: string, lang: Lang) => Promise<boolean>) | null = null;
+/** Optional upgrade: a neural TTS (Sarvam) that replaces the browser voice when a key is set. */
+export function setNeuralTTS(fn: typeof neuralTTS) {
+  neuralTTS = fn;
+}
+
+export async function speak(text: string, lang: Lang): Promise<boolean> {
+  if (muted) return false;
+  if (neuralTTS) {
+    try {
+      if (await neuralTTS(text, lang)) return true;
+    } catch { /* fall back to the browser voice */ }
+  }
+  return browserSpeak(text, lang);
+}
+
+function browserSpeak(text: string, lang: Lang): Promise<boolean> {
   return new Promise((resolve) => {
     if (muted || typeof speechSynthesis === "undefined") return resolve(false);
     const voice = voiceFor(lang);
@@ -137,7 +171,9 @@ export function speak(text: string, lang: Lang): Promise<boolean> {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = voice?.lang ?? RECOGNITION_LANG[lang];
     if (voice) u.voice = voice;
-    u.rate = 0.95;
+    // Slightly slower with a touch more pitch reads warmer and clearer than the default monotone.
+    u.rate = 0.92;
+    u.pitch = 1.08;
     let settled = false;
     const end = (ok: boolean) => { if (!settled) { settled = true; resolve(ok); } };
     u.onend = () => end(true);

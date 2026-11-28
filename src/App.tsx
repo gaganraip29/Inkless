@@ -9,7 +9,8 @@ import { HouseholdPage } from "./components/HouseholdPage";
 import { Settings } from "./components/Settings";
 import { TestBench } from "./components/TestBench";
 import { t } from "./lib/i18n";
-import { setMuted } from "./lib/speech";
+import { setMuted, setNeuralTTS } from "./lib/speech";
+import { getKeys, sarvamSpeak } from "./lib/upgrades";
 
 function useHashRoute(): string {
   const [hash, setHash] = useState(() => window.location.hash.replace(/^#/, "") || "/");
@@ -36,6 +37,10 @@ export default function App() {
     getWorker().then((w) => setWorker(w));
   }, []);
   useEffect(() => setMuted(muted), [muted]);
+  // With a Sarvam key, read-back uses a natural neural voice instead of the phone's built-in one.
+  useEffect(() => {
+    getKeys().then((k) => setNeuralTTS(k.sarvam ? (text, l) => sarvamSpeak(text, l, k) : null));
+  }, [route]);
   useEffect(() => {
     if (worker) document.documentElement.lang = worker.language === "hi" ? "hi" : "mr";
   }, [worker]);

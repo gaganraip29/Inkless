@@ -13,6 +13,8 @@ export interface Keys {
   sarvamModel: string;
   anthropic: string;
   anthropicModel: string;
+  sarvamTtsModel: string;
+  sarvamSpeaker: string;
 }
 
 const env = import.meta.env ?? {};
@@ -24,6 +26,8 @@ export async function getKeys(): Promise<Keys> {
     sarvamModel: local.sarvamModel || env.VITE_SARVAM_STT_MODEL || "saarika:v2.5",
     anthropic: local.anthropic || env.VITE_ANTHROPIC_API_KEY || "",
     anthropicModel: local.anthropicModel || env.VITE_ANTHROPIC_MODEL || "claude-opus-5-5",
+    sarvamTtsModel: local.sarvamTtsModel || env.VITE_SARVAM_TTS_MODEL || "bulbul:v2",
+    sarvamSpeaker: local.sarvamSpeaker || env.VITE_SARVAM_SPEAKER || "anushka",
   };
 }
 
@@ -174,4 +178,36 @@ export async function llmParse(text: string, households: Household[], today: Dat
   } catch {
     return null;
   }
+}
+
+// ------------------------------------------------------------------ Sarvam TTS (natural Indian voices)
+
+let currentAudio: HTMLAudioElement | null = null;
+
+/** Speak with Sarvam's neural voice. Returns false on any failure so the browser voice takes over. */
+export async function sarvamSpeak(text: string, lang: Lang, keys: Keys): Promise<boolean> {
+  if (!keys.sarvam) return false;
+  const res = await fetch("https://api.sarvam.ai/text-to-speech", {
+    method: "POST",
+    headers: { "api-subscription-key": keys.sarvam, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      inputs: [text],
+      target_language_code: lang === "hi" ? "hi-IN" : "mr-IN",
+      speaker: keys.sarvamSpeaker,
+      model: keys.sarvamTtsModel,
+      pace: 0.95,
+    }),
+  });
+  if (!res.ok) return false;
+  const json = await res.json();
+  const b64: string | undefined = json.audios?.[0];
+  if (!b64) return false;
+  currentAudio?.pause();
+  const audio = new Audio(`data:audio/wav;base64,${b64}`);
+  currentAudio = audio;
+  return new Promise((resolve) => {
+    audio.onended = () => resolve(true);
+    audio.onerror = () => resolve(false);
+    audio.play().catch(() => resolve(false));
+  });
 }

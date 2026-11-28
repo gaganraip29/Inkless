@@ -47,11 +47,11 @@ main { flex: 1; padding: 0.75rem; }
 .log { max-height: 38vh; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.45rem; }
 .hint { color: var(--muted); text-align: center; margin: 1.5rem 0; }
 .bubble { display: flex; gap: 0.45rem; align-items: flex-start; padding: 0.55rem 0.7rem; border-radius: 14px; max-width: 92%; }
-.bubble.me { align-self: flex-end; background: #e7f1ec; }
-.bubble.app { align-self: flex-start; background: #fff4d6; }
-.bubble.app.saved { background: #d9f2e1; }
-.bubble.app.error { background: #fde2df; }
-.bubble.app.answer { background: #fff0b8; font-weight: 600; }
+.bubble.from-me { align-self: flex-end; background: #e7f1ec; }
+.bubble.from-app { align-self: flex-start; background: #fff4d6; }
+.bubble.from-app.saved { background: #d9f2e1; }
+.bubble.from-app.error { background: #fde2df; }
+.bubble.from-app.answer { background: #fff0b8; font-weight: 600; }
 .bubble.interim { opacity: 0.6; font-style: italic; }
 .bubble-icon { flex: none; }
 .via { font-size: 0.65rem; background: var(--green); color: #fff; padding: 0 0.35rem; border-radius: 6px; align-self: center; }

@@ -63,7 +63,7 @@ export function Home({ convo, worker, households, entries }: { convo: Convo; wor
         <div className="log" ref={logRef} data-testid="conversation-log">
           {convo.turns.length === 0 && <p className="hint">{t("tagline", lang)}</p>}
           {convo.turns.map((tu) => (
-            <div key={tu.id} className={`bubble ${tu.who} ${tu.kind ?? ""}`} data-testid={`turn-${tu.who}`}>
+            <div key={tu.id} className={`bubble from-${tu.who} ${tu.kind ?? ""}`} data-testid={`turn-${tu.who}`}>
               <span className="bubble-icon" aria-hidden>
                 {tu.who === "me" ? "🗣️" : tu.kind === "saved" ? "✅" : tu.kind === "question" ? "❓" : tu.kind === "error" ? "⚠️" : tu.kind === "answer" ? "💰" : "💬"}
               </span>
@@ -71,7 +71,7 @@ export function Home({ convo, worker, households, entries }: { convo: Convo; wor
               {tu.via === "llm" && <span className="via">AI</span>}
             </div>
           ))}
-          {convo.interim && <div className="bubble me interim">🗣️ {convo.interim}</div>}
+          {convo.interim && <div className="bubble from-me interim">🗣️ {convo.interim}</div>}
         </div>
 
         {showConfirm && (

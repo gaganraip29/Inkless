@@ -3,7 +3,7 @@
 ### *"Bolo, hisaab likh jayega."* (Say it, and the record keeps itself.)
 
 **Team Inkless** · *India Runs on Voice* (Scaler × Wispr Flow), Round 2
-Repository: this repo · Live demo: `docker run -p 8080:8080 mera-hisaab` and open `/` · Parser test bench: `/#/bench`
+Slide deck: `docs/Mera-Hisaab-Pitch-Deck.pdf` · Repository: this repo · Live demo: `docker run -p 8080:8080 mera-hisaab` and open `/` · Parser test bench: `/#/bench`
 
 ---
 

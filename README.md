@@ -3,7 +3,7 @@
 **A voice-first work diary for domestic workers.** After each job, the worker says one short sentence in Hindi, Hinglish or Marathi. The app keeps a dated record of work, leave, advances and extra tasks for each household. On payday she asks *"Sharma ji ka kitna hua?"*, hears the total read aloud, and sends the employer a clear summary on WhatsApp.
 
 > Team **Inkless** · *India Runs on Voice* (Scaler × Wispr Flow), Round 2
-> The pitch is in **[PITCH.md](PITCH.md)** · the product requirements are in **[docs/PRD.pdf](docs/PRD.pdf)** · the build notes are in **[BUILD_LOG.md](BUILD_LOG.md)**
+> **Pitch deck (28 slides, with app screenshots): [docs/Mera-Hisaab-Pitch-Deck.pdf](docs/Mera-Hisaab-Pitch-Deck.pdf)** · full pitch text: **[PITCH.md](PITCH.md)** · how to test: **[TESTING.md](TESTING.md)** · the product requirements are in **[docs/PRD.pdf](docs/PRD.pdf)** · the build notes are in **[BUILD_LOG.md](BUILD_LOG.md)**
 
 ```
 🗣️  "Sharma ji, jhaadu-bartan ho gaya, paanch sau advance mila."
@@ -21,6 +21,10 @@
 ---
 
 ## 1. Run it (no keys, no env vars, nothing to configure)
+
+**Verify everything in one command:** `bash scripts/verify.sh` (or `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` on Windows). See [TESTING.md](TESTING.md).
+
+![screens](docs/screens/2-readback-correction.jpg)
 
 ### Docker (recommended for automated evaluation)
 
@@ -167,7 +171,7 @@ leave deduction = max(0, leave days − allowed leave) × round(monthly pay / wo
 | App shell | Vite + React 18 + TypeScript PWA | — |
 | Speech in | Browser Web Speech API, `hi-IN` / `mr-IN` | Sarvam speech-to-text (`VITE_SARVAM_API_KEY`, or enter it in Settings) |
 | Understanding | Rule-based parser with a bilingual lexicon | Claude (`claude-opus-5-5`, low effort, structured JSON output), used only when the rules are unsure |
-| Speech out | `speechSynthesis`; tones when no Hindi or Marathi voice exists | — |
+| Speech out | `speechSynthesis`, auto-selecting the most natural **female** Hindi/Marathi voice on the device (no key); tones when none exists | Sarvam neural TTS (same Sarvam key) |
 | Storage | IndexedDB through Dexie | — |
 | Share | Web Share API, or a `wa.me` link | — |
 | Hosting | Any static host; Docker image with nginx | — |
