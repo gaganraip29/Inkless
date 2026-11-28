@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.local
+*.log
+.DS_Store
+.vite
+coverage
+
+# local only
+.claude/
+Mera Hisaab — Product Requirements Document.pdf

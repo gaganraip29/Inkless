@@ -1,1 +1,229 @@
-# Inkless
+# Mera Hisaab · मेरा हिसाब
+
+**A voice-first work diary for domestic workers.** After each job, the worker says one short sentence in Hindi, Hinglish or Marathi. The app keeps a dated record of work, leave, advances and extra tasks for each household. On payday she asks *"Sharma ji ka kitna hua?"*, hears the total read aloud, and sends the employer a clear summary on WhatsApp.
+
+> Team **Inkless** · *India Runs on Voice* (Scaler × Wispr Flow), Round 2
+> The pitch is in **[PITCH.md](PITCH.md)** · the product requirements are in **[docs/PRD.pdf](docs/PRD.pdf)** · the build notes are in **[BUILD_LOG.md](BUILD_LOG.md)**
+
+```
+🗣️  "Sharma ji, jhaadu-bartan ho gaya, paanch sau advance mila."
+🔊  "Sharma ji — jhaadu, bartan, paanch sau rupaye advance. Sahi hai?"
+🗣️  "Nahi, teen sau."
+🔊  "Sharma ji — jhaadu, bartan, teen sau rupaye advance. Sahi hai?"
+🗣️  "Haan."
+✅  "Likh liya."                      ← saved on the phone; nothing goes to a server
+...
+🗣️  "Sharma ji ka kitna hua?"
+💰  "Sharma ji, November: 27 din kaam, 3 chutti, 500 advance, 200 extra. Aapka hisaab: ₹2,600."
+📤  Share → Sharma ji gets the summary on WhatsApp, in English, Hindi or Marathi.
+```
+
+---
+
+## 1. Run it (no keys, no env vars, nothing to configure)
+
+### Docker (recommended for automated evaluation)
+
+```bash
+docker build -t mera-hisaab .
+docker run --rm -p 8080:8080 mera-hisaab
+# open http://localhost:8080
+```
+
+or `docker compose up --build`.
+
+* The image is built in two stages: Node 20 builds the static PWA, then **nginx-alpine** serves it. Node is not in the runtime image.
+* **Speed:** the app bundle builds in about 3 s. A cached rebuild takes about 14 s. The container goes from `docker run` to serving requests in about **0.7 s** (we measured 719 ms, including Docker's own overhead). It has a health endpoint at `/healthz`.
+* The image needs **no API keys and no environment variables**, at build time or at run time.
+* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 87 unit tests).
+
+### Node
+
+```bash
+npm install && npm run dev      # http://localhost:5173  (the PRD's "keyless start" check)
+npm test                        # 87 unit tests, including the 30-sentence test set
+npm run build && npm run preview  # production build on http://localhost:8080
+```
+
+Speech recognition needs **Chrome**, either on Android or on desktop, served from `localhost` or `https`. In browsers without speech recognition, every flow still works through the **⌨️ type** box. The type box calls the same dialogue engine as the mic.
+
+---
+
+## 2. A 3-minute guide for evaluators (human or AI)
+
+| Step | What to do | What you should see |
+|---|---|---|
+| 1 | Open `/` and tap **हिंदी** | Three demo households (Sharma, Verma, Gupta) load. The privacy line is spoken and shown: *"entries are saved on your phone"*. |
+| 2 | Tap the 🎤 mic and say, or tap **⌨️ Likh kar** and type: `Sharma ji, jhaadu-bartan ho gaya, paanch sau advance mila` | The read-back: *"Sharma ji — jhaadu, bartan, paanch sau rupaye advance. Sahi hai?"* It is spoken aloud, and ✓ / ✗ buttons appear. |
+| 3 | Say or type `nahi, teen sau` | The entry is read back again with **teen sau** (300). |
+| 4 | Say or type `haan` | ✅ *"Likh liya."* Two entries are written to IndexedDB: a work entry (jhaadu, bartan) and a ₹300 advance. |
+| 5 | Say or type `Mehra ji ke yahan bartan ho gaya` | *"'mehra' nahi mila. Kaunse ghar? Gupta, Sharma ya Verma?"* Answer `Verma`, then `ho`. |
+| 6 | Say or type `Sharma ji ka kitna hua?` | The spoken payday answer: days worked, leave, advances, extras, and the amount owed. |
+| 7 | Tap the **Sharma ji** card | You get the payday card, the formula, the employer summary (choose English, हिंदी or मराठी), **📤 Share (WhatsApp)**, and the full history. Each entry can be edited or deleted, keeps its edit history, and stores the raw transcript. |
+| 8 | Reload the page or close the tab | Everything is still there. Storage is IndexedDB, with no login. |
+| 9 | Open **`/#/bench`** | The parser test bench runs the **30-sentence test set** live in the browser and shows **30 / 30**. You can type any sentence and see the extracted JSON. |
+| 10 | Go to ⚙️ → **Load a sample month** | This loads a realistic month of entries, so the payday totals and summaries have data to show. |
+
+The example chips under **💡 Aise boliye** run each PRD sentence with one tap.
+
+Stable `data-testid` hooks for automated checks: `mic`, `type-input`, `conversation-log`, `turn-me`, `turn-app`, `confirm-bar`, `household-h-sharma`, `payday-card`, `owed`, `summary`, `entry-row`, `bench-score`, `bench-input`, `bench-json`.
+
+---
+
+## 3. What is built: PRD traceability
+
+Every P0 requirement is implemented and has a test or a visible check. The P1 rows are also built.
+
+| ID | Requirement | Priority | Status | Where |
+|---|---|---|---|---|
+| FR-01 | Household profiles: name, monthly pay, agreed tasks, allowed leave, employer's language. Three demo households on first run, all editable. | P0 | ✅ | `src/lib/seed.ts`, `src/components/Settings.tsx` |
+| FR-02 | Add a household by voice: *"Naya ghar, Mehta ji, chaar hazaar mahina, jhaadu-bartan, do chutti"* | P1 | ✅ | `parser.ts › parseAddHousehold`, tested |
+| FR-03 | One-tap voice capture, live transcript, stops after ~2 s of silence or a second tap | P0 | ✅ | `src/lib/speech.ts › listen` |
+| FR-04 | Log work: *"Sharma ji, jhaadu-bartan ho gaya"* saves a work entry for today with both tasks | P0 | ✅ | tested |
+| FR-05 | Log leave: *"Aaj Verma ji ke yahan chutti"* | P0 | ✅ | tested |
+| FR-06 | Log an advance: *"Sharma ji, paanch sau advance mila"* saves 500 | P0 | ✅ | tested |
+| FR-07 | Log an extra: *"Gupta ji ke yahan party ka kaam, do sau extra"* saves 200 | P0 | ✅ | tested |
+| FR-08 | Dates from speech: aaj, kal (yesterday when logging), parson, weekday names, "15 tarikh"; no date word means today | P0 | ✅ | `src/lib/dates.ts`, tested |
+| FR-09 | Read-back and voice confirm: saved only after haan / ho / sahi; "nahi" opens a correction | P0 | ✅ | `useConversation.ts`, `phrases.ts › readBack` |
+| FR-10 | Spoken correction: *"Nahi, teen sau"* changes the amount, *"nahi, Verma ji"* changes the household, then a fresh read-back | P0 | ✅ | `parser.ts › applyCorrection`, tested |
+| FR-11 | Unclear household: a spoken question that lists the saved households | P0 | ✅ | `phrases.ts › askHousehold`, tested |
+| FR-12 | Payday question: *"Sharma ji ka kitna hua?"* speaks days, leave, advances, extras and amount owed | P0 | ✅ | `payday.ts`, `phrases.ts › paydayPhrase` |
+| FR-13 | Employer summary: one tap opens WhatsApp or the share sheet, in the employer's language | P0 | ✅ | `phrases.ts › employerSummary`, `HouseholdPage.tsx` |
+| FR-14 | On-device storage that survives a reload, closing the browser and airplane mode, with no account | P0 | ✅ | `src/lib/db.ts` (Dexie / IndexedDB), service worker |
+| FR-15 | Keyless mode: every P0 row works from a fresh clone with no environment variables | P0 | ✅ | `.env.example` lists optional keys only |
+| FR-16 | Keep what was said: each entry stores the raw transcript | P1 | ✅ | `Entry.raw_text` (never edited); tap an entry to see it |
+| FR-17 | History per household: list with icons; edit or delete any entry | P1 | ✅ | `HouseholdPage.tsx`; edits append to `history[]`, deletes are soft |
+| FR-18 | Daily recap: *"Aaj kahan kaam kiya?"* | P1 | ✅ | `phrases.ts › todayPhrase` |
+| FR-19 | Better accuracy with keys: Sarvam speech-to-text plus an LLM parser; the app behaves the same without keys | P1 | ✅ | `src/lib/upgrades.ts` |
+| FR-20 | Install as an app (PWA), opens without the browser bar | P1 | ✅ | `public/manifest.webmanifest`, `public/sw.js` |
+| FR-21 | Offline voice queue | P2 | ⏳ later | — |
+| FR-22 | Month close | P2 | ➖ partly | the month switcher lets you view any month; formal archiving comes later |
+| FR-23 | App lock (PIN) | P2 | ⏳ later | — |
+
+**Non-functional requirements**
+
+* **Keyless start:** `npm install && npm run dev` and `docker run` both work with no keys.
+* **Honest offline wording:** the app says *"entries are saved on your phone"*. It does not say "works offline", because browser speech recognition may need a connection.
+* **Privacy:** there is no backend. Nothing leaves the phone except two things: the speech audio that goes to the recogniser, and the summary she chooses to share.
+* **Performance:** the rule-based parser runs locally in under 1 ms, so the read-back starts as soon as she stops speaking.
+* **Devices:** the layout works at 360 px wide.
+* **Accessibility:** the mic button is 132 px. Text is at least 18 px. Every state has an icon, a colour and a tone. The core flow needs no reading.
+* **Reliability:** an entry is written the moment it is confirmed.
+* **Audit:** each entry keeps its raw transcript, and edits keep their history.
+
+---
+
+## 4. How a sentence is understood (the keyless parser)
+
+The parser is in `src/lib/parser.ts`. It is pure TypeScript with no network calls, and it takes under 1 ms per sentence.
+
+1. **Normalise.** Lower-case the text. Convert Devanagari digits (`५००`) to ASCII. Fold nukta and chandrabindu variants (`ड़→ड`, `ँ→ं`). Split `₹500`, `500rs` and `2k`. Turn punctuation, including the danda, into spaces.
+2. **Match the household.** Strip honorifics (ji, didi, kaku, madam, tai, saheb, जी, काकू, ताई…). Then fuzzy-match each word against the saved spellings **in both scripts**:
+   * exact match;
+   * prefix match, which handles Marathi suffixes such as `वर्मांकडे` and `गुप्ते काकूंकडून`, and glued forms such as `sharmaji`;
+   * Levenshtein similarity of at least 0.75 on a transliterated Latin skeleton, which handles `varma → Verma` and `शर्मा ↔ sharma`.
+3. **Pick the intent** from keyword sets stored in both scripts: *ho gaya / kiya / झालं → work*, *chutti / सुट्टी / रजा → leave*, *advance / udhaar / उचल → advance*, *extra / jyada / जास्त → extra*, *kitna / किती / hisaab → total*, *kahan / कुठे → today's recap*. A sentence can carry two meanings. For example, *"jhaadu-bartan ho gaya, paanch sau advance mila"* is saved as a work entry plus an advance.
+4. **Read the amount** from digits or number words. Hindi numbers 1–99 are covered in both scripts. Multipliers include sau, hazaar and lakh, and the Marathi शंभर and the `-शे` compounds (पाचशे = 500). Fractions include dedh (1.5), dhai (2.5), saadhe (+½), sawa (+¼) and paune (−¼), plus their Marathi forms दीड, अडीच and साडे.
+5. **Resolve the date:** aaj, kal (yesterday when logging), parson/परवा, weekday names (most recent), and *"15 tarikh"*. No date word means today.
+6. **Decide the next step.** If every required field is found, read the entry back. If one field is missing, ask only for that field, e.g. *"Kaunse ghar?"*, *"Kitne rupaye?"* or *"Kaam, chutti, advance ya extra?"*. If the sentence is still unclear, use the optional LLM fallback when a key is set. Otherwise ask her to repeat.
+
+**Persona swap without code changes:** all persona-specific words live in `src/vocab/domestic.ts`. `src/vocab/garage.ts` shows a garage-mechanic persona, and a unit test parses *"Ravi ji ki gaadi ka puncture aur oil ho gaya"* through the **same** parser.
+
+## 5. The payday rule (`src/lib/payday.ts`, one pure function, unit-tested)
+
+```
+owed            = monthly pay − advances + extras − leave deduction
+leave deduction = max(0, leave days − allowed leave) × round(monthly pay / working days per month)
+```
+
+* The deduction applies **only if `deduct_leave` is set** for that household. By default, leave is shown and nothing is deducted.
+* Amounts are whole rupees. Only **confirmed** entries count. Unconfirmed entries are shown separately.
+* PRD worked example: ₹3,000 a month, 30 days, 2 leave days allowed, 3 taken, ₹500 advance, ₹200 extra. That gives a deduction of ₹100, so **₹2,600 owed**. This exact case is a unit test.
+* The app always presents the result as *"your record"*, never as a legal entitlement.
+
+## 6. Architecture
+
+```
+┌──────────────────────── Phone (Chrome / installed PWA) ────────────────────────┐
+│  🎤 Web Speech API (hi-IN / mr-IN)  ──or──  Sarvam STT (optional key)          │
+│            │ transcript                                                         │
+│            ▼                                                                    │
+│  useConversation (dialogue state machine)                                       │
+│   ├─ parser.ts  (keyless rules: household · intent · amount · date · tasks)     │
+│   │     └─ Claude fallback only when unsure (optional key, same JSON shape)     │
+│   ├─ phrases.ts (read-back, questions, payday answer, employer summary)         │
+│   └─ payday.ts  (pure function)                                                  │
+│            │                                   ▲                                │
+│            ▼                                   │                                │
+│  🔊 speechSynthesis + tones          IndexedDB via Dexie (worker · households · │
+│                                       entries with raw_text + edit history)     │
+│  📤 Web Share API / wa.me link  →  employer's WhatsApp                          │
+└─────────────────────────────────────────────────────────────────────────────────┘
+          No backend. No account. Nothing is stored on a server.
+```
+
+| Layer | Default (no key) | Optional upgrade |
+|---|---|---|
+| App shell | Vite + React 18 + TypeScript PWA | — |
+| Speech in | Browser Web Speech API, `hi-IN` / `mr-IN` | Sarvam speech-to-text (`VITE_SARVAM_API_KEY`, or enter it in Settings) |
+| Understanding | Rule-based parser with a bilingual lexicon | Claude (`claude-opus-5-5`, low effort, structured JSON output), used only when the rules are unsure |
+| Speech out | `speechSynthesis`; tones when no Hindi or Marathi voice exists | — |
+| Storage | IndexedDB through Dexie | — |
+| Share | Web Share API, or a `wa.me` link | — |
+| Hosting | Any static host; Docker image with nginx | — |
+
+### Project layout
+
+```
+src/
+  lib/
+    normalize.ts   script folding, transliteration, fuzzy similarity
+    lexicon.ts     bilingual keyword sets (Latin + Devanagari)
+    numbers.ts     number words → amounts; amounts → spoken words
+    dates.ts       aaj/kal/parson/weekday/tarikh → ISO dates; month names
+    parser.ts      the keyless parser, corrections, single-field answers
+    payday.ts      the payday pure function
+    phrases.ts     everything the app says (screen text + Devanagari speech), employer summary
+    speech.ts      recognition (2 s silence auto-stop), TTS, tones, vibration
+    upgrades.ts    optional Sarvam STT and Claude fallback (lazy-loaded)
+    db.ts          Dexie schema, first run, history-keeping edits, export
+    seed.ts        demo households + optional sample month
+    testset.ts     the 30-sentence test set (shared by tests and /#/bench)
+  vocab/           persona vocabularies (domestic, garage)
+  components/      Onboarding, Home (mic + dialogue), HouseholdPage, Settings, TestBench
+  useConversation.ts  the voice dialogue state machine
+```
+
+## 7. Tests
+
+`npm test` runs **87 tests**, and all of them pass:
+
+* All **30** sentences in the test set, across three groups: Hinglish in Latin script, Hindi in Devanagari (the output of Chrome's `hi-IN` recogniser), and Marathi. The PRD's demo target is 25 of 30; the parser gets **30 / 30**.
+* 22 number-word cases (dedh sau, saadhe teen hazaar, पाचशे, अडीच हजार, ₹1,500, ५००, 2k…).
+* Dates, yes/no words in all three forms, corrections (amount, household, date, a bare "nahi"), and the unclear-household path.
+* The read-back template, adding a household by voice, and the persona-swap test.
+* Payday: the PRD worked example, the no-deduction default, unconfirmed entries, deleted entries and other months, per-day rounding, and two entries on the same day.
+* The English employer summary, checked against the PRD's example text.
+
+## 8. Optional keys (quality upgrades only)
+
+Copy `.env.example` to `.env`, or enter the keys in **⚙️ Settings → Optional upgrades**. Keys entered there are stored only on that phone.
+
+```
+VITE_SARVAM_API_KEY=        # Sarvam speech-to-text instead of the browser recogniser
+VITE_ANTHROPIC_API_KEY=     # Claude parses a sentence only when the rule-based parser is unsure
+```
+
+Without keys, the app behaves exactly the same, minus the upgrade. If an upgrade call fails (network, quota, refusal), the app falls back silently to the keyless path.
+
+## 9. Known limits, stated plainly
+
+* **Speech recognition is done by the browser.** Chrome may send audio to a server-based service, so voice input may need a connection. Entries are always stored and readable offline.
+* **Marathi task words and number words** are covered for common forms. A native speaker still needs to review them.
+* **Read-back voice:** many phones have a Hindi TTS voice, and fewer have Marathi. When Marathi is missing, the app uses a Hindi voice to read the Devanagari text. When no Indic voice exists at all, the app shows the text and plays a tone.
+* **Payday figures are the worker's record.** The app does not rule on who is right.
+* The **interviews and the pilot** described in the pitch are plans and hypotheses. They are not results.
+
+---
+
+Made by Team Inkless for *India Runs on Voice*, Round 2.

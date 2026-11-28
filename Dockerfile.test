@@ -1,0 +1,8 @@
+# Runs the full unit-test suite (parser 30-sentence set, numbers, dates, corrections, payday maths).
+#   docker build -f Dockerfile.test -t mera-hisaab-test .
+FROM node:20-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund --loglevel=error
+COPY . .
+RUN npx tsc --noEmit && npx vitest run

@@ -1,0 +1,239 @@
+// Step 4 of the keyless parser: read amounts from digits or number words
+// (sau, hazaar, dedh, dhai, saadhe, sawa, paune; Marathi shambhar, -she, deed, adich).
+import { normalize, skeleton } from "./normalize";
+
+const HI_ROMAN = (
+  "ek do teen chaar paanch chhah saat aath nau das gyaarah baarah terah chaudah pandrah solah satrah athaarah unnees bees " +
+  "ikkees baaees teyees chaubees pachchees chhabbees sattaaees atthaaees untees tees iktees battees taintees chauntees paintees chhattees saintees adtees untaalees chaalees " +
+  "iktaalees bayaalees taintaalees chauvaalees paintaalees chhiyaalees saintaalees adtaalees unchaas pachaas ikyaavan baavan tirepan chauvan pachpan chhappan sattaavan atthaavan unsath saath " +
+  "iksath baasath tiresath chaunsath painsath chhiyaasath sadsath adsath unhattar sattar ikhattar bahattar tihattar chauhattar pachhattar chhihattar sathattar athhattar unyaasi assi " +
+  "ikyaasi bayaasi tiraasi chauraasi pachaasi chhiyaasi sattaasi atthaasi navaasi nabbe ikyaanave baanave tiraanave chauraanave pachaanave chhiyaanave sattaanave atthaanave ninyaanave"
+).split(" ");
+
+const HI_DEVA = (
+  "एक दो तीन चार पांच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस " +
+  "इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस " +
+  "इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरेपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ " +
+  "इकसठ बासठ तिरेसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्यासी अस्सी " +
+  "इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे"
+).split(" ");
+
+// Marathi: common values (amounts are nearly always round).
+const MR: Record<string, number> = {
+  एक: 1, दोन: 2, तीन: 3, चार: 4, पाच: 5, सहा: 6, सात: 7, आठ: 8, नऊ: 9, दहा: 10, अकरा: 11, बारा: 12, तेरा: 13, चौदा: 14, पंधरा: 15,
+  सोळा: 16, सतरा: 17, अठरा: 18, एकोणीस: 19, वीस: 20, पंचवीस: 25, तीस: 30, पस्तीस: 35, चाळीस: 40, पंचेचाळीस: 45, पन्नास: 50,
+  साठ: 60, सत्तर: 70, पंचाहत्तर: 75, ऐंशी: 80, नव्वद: 90,
+  don: 2, paach: 5, pach: 5, saha: 6, nau: 9, daha: 10, akra: 11, bara: 12, pandhra: 15, vees: 20, panchvees: 25, chalis: 40, pannas: 50, ainshi: 80, navvad: 90,
+};
+
+const EXTRA_ROMAN: Record<string, number> = {
+  char: 4, chaar: 4, panch: 5, paanch: 5, paach: 5, chhe: 6, che: 6, chah: 6, chhah: 6, chheh: 6, chha: 6, sat: 7, aat: 8, aath: 8,
+  ek: 1, do: 2, dho: 2, tin: 3, teen: 3, das: 10, bis: 20, bees: 20, tis: 30, tees: 30, chalis: 40, chaalis: 40, pachas: 50, pachaas: 50,
+  pachis: 25, pachees: 25, pacchis: 25, sath: 60, saath: 60, sattar: 70, assi: 80, asi: 80, nabbe: 90, nabe: 90, pachattar: 75, pachhattar: 75,
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, fifty: 50,
+};
+
+const MULT: Record<string, number> = {
+  sau: 100, so: 100, sow: 100, sao: 100, hundred: 100, shambhar: 100, shambar: 100, she: 100,
+  hazaar: 1000, hazar: 1000, hajar: 1000, hajaar: 1000, hazzar: 1000, thousand: 1000,
+  lakh: 100000, lac: 100000, laakh: 100000,
+  "सौ": 100, "शंभर": 100, "शे": 100, "हजार": 1000, "हज़ार": 1000, "लाख": 100000,
+};
+
+// Fractions used as a stand-alone value: dedh sau = 150, dhai hazaar = 2500.
+const FRACTION: Record<string, number> = {
+  dedh: 1.5, derh: 1.5, dhed: 1.5, deedh: 1.5, ded: 1.5, deed: 1.5, did: 1.5,
+  dhai: 2.5, dhaai: 2.5, dhaee: 2.5, dhayi: 2.5, adhai: 2.5, adich: 2.5, adeech: 2.5, aadich: 2.5,
+  "डेढ़": 1.5, "डेढ": 1.5, "दीड": 1.5, "ढाई": 2.5, "अढ़ाई": 2.5, "अडीच": 2.5,
+};
+// Modifiers that change the NEXT number: saadhe teen = 3.5, sawa do = 2.25, paune teen = 2.75.
+const MODIFIER: Record<string, number> = {
+  saadhe: 0.5, sadhe: 0.5, saade: 0.5, sade: 0.5, sarhe: 0.5, saarhe: 0.5,
+  sawa: 0.25, sava: 0.25, savva: 0.25, savaa: 0.25,
+  paune: -0.25, pone: -0.25, paone: -0.25, paavne: -0.25, pavne: -0.25,
+  "साढ़े": 0.5, "साढे": 0.5, "साडे": 0.5, "सवा": 0.25, "सव्वा": 0.25, "पौने": -0.25, "पावणे": -0.25,
+};
+// Tokens that may sit inside a number without ending it ("teen hazaar aur paanch sau").
+const GLUE = new Set(["aur", "और", "ani", "aani", "आणि", "and"]);
+
+const VALUE = new Map<string, number>();
+const SKEL = new Map<string, number>();
+function addValue(word: string, v: number) {
+  const w = normalize(word);
+  VALUE.set(w, v);
+  if (!/[ऀ-ॿ]/.test(w)) SKEL.set(skeleton(w), v);
+}
+HI_ROMAN.forEach((w, i) => addValue(w, i + 1));
+HI_DEVA.forEach((w, i) => addValue(w, i + 1));
+Object.entries(MR).forEach(([w, v]) => addValue(w, v));
+Object.entries(EXTRA_ROMAN).forEach(([w, v]) => addValue(w, v));
+addValue("छः", 6);
+addValue("छे", 6);
+addValue("पाँच", 5);
+addValue("पांच", 5);
+
+const norm = (rec: Record<string, number>) => {
+  const m = new Map<string, number>();
+  for (const [k, v] of Object.entries(rec)) m.set(normalize(k), v);
+  return m;
+};
+const MULT_N = norm(MULT);
+const FRACTION_N = norm(FRACTION);
+const MODIFIER_N = norm(MODIFIER);
+
+function baseValue(tok: string): number | null {
+  if (VALUE.has(tok)) return VALUE.get(tok)!;
+  if (!/[ऀ-ॿ]/.test(tok)) {
+    const s = skeleton(tok);
+    if (SKEL.has(s)) return SKEL.get(s)!;
+  }
+  return null;
+}
+
+type Piece =
+  | { kind: "num"; v: number }
+  | { kind: "frac"; v: number }
+  | { kind: "mod"; v: number }
+  | { kind: "mult"; v: number }
+  | { kind: "glue" }
+  | { kind: "currency" };
+
+const CURRENCY = new Set(["rs", "₹", "rupaye", "rupay", "rupee", "rupees", "rupya", "rupiya", "रुपये", "रुपए", "रुपया", "रुपयां", "रूपये"]);
+
+/** Classify one token, splitting Marathi "-she" compounds (पाचशे = 5 x 100). */
+function classify(tok: string): Piece[] | null {
+  if (/^\d+(\.\d+)?$/.test(tok)) return [{ kind: "num", v: parseFloat(tok) }];
+  if (CURRENCY.has(tok)) return [{ kind: "currency" }];
+  if (GLUE.has(tok)) return [{ kind: "glue" }];
+  if (MULT_N.has(tok)) return [{ kind: "mult", v: MULT_N.get(tok)! }];
+  if (FRACTION_N.has(tok)) return [{ kind: "frac", v: FRACTION_N.get(tok)! }];
+  if (MODIFIER_N.has(tok)) return [{ kind: "mod", v: MODIFIER_N.get(tok)! }];
+  const b = baseValue(tok);
+  if (b !== null) return [{ kind: "num", v: b }];
+  // Marathi compounds: पाचशे, तीनशे, दीडशे, paachshe, teenshe
+  for (const suf of ["शे", "she", "से"]) {
+    if (tok.endsWith(suf) && tok.length > suf.length + 1) {
+      const head = tok.slice(0, -suf.length);
+      const hv = FRACTION_N.get(head) ?? baseValue(head);
+      if (hv != null) return [{ kind: "num", v: hv }, { kind: "mult", v: 100 }];
+    }
+  }
+  // Hindi glued: "paanchsau", "teenhazaar"
+  for (const [m, mv] of MULT_N) {
+    if (m.length >= 3 && tok.endsWith(m) && tok.length > m.length + 1) {
+      const head = tok.slice(0, -m.length);
+      const hv = FRACTION_N.get(head) ?? baseValue(head);
+      if (hv != null) return [{ kind: "num", v: hv }, { kind: "mult", v: mv }];
+    }
+  }
+  return null;
+}
+
+export interface NumberRun {
+  value: number;
+  start: number; // token index
+  end: number; // token index (inclusive)
+  hasMultiplier: boolean;
+  hasDigits: boolean;
+}
+
+/** Find every number expressed in the tokens. */
+export function findNumbers(tokens: string[]): NumberRun[] {
+  const runs: NumberRun[] = [];
+  let total = 0;
+  let cur = 0;
+  let mod = 0;
+  let active = false;
+  let start = -1;
+  let last = -1;
+  let hasMult = false;
+  let hasDigits = false;
+
+  const close = () => {
+    if (active) {
+      const value = Math.round(total + cur);
+      if (value > 0) runs.push({ value, start, end: last, hasMultiplier: hasMult, hasDigits });
+    }
+    total = 0; cur = 0; mod = 0; active = false; start = -1; hasMult = false; hasDigits = false;
+  };
+
+  tokens.forEach((tok, i) => {
+    const pieces = classify(tok);
+    if (!pieces) { close(); return; }
+    for (const p of pieces) {
+      if (p.kind === "currency") { if (active) last = i; continue; }
+      if (p.kind === "glue") { continue; }
+      if (!active) { active = true; start = i; }
+      last = i;
+      if (p.kind === "num" || p.kind === "frac") {
+        if (/^\d/.test(tok)) hasDigits = true;
+        // A new plain number right after a completed hundreds/thousands group starts the remainder.
+        cur += p.v + mod;
+        mod = 0;
+      } else if (p.kind === "mod") {
+        mod = p.v;
+      } else if (p.kind === "mult") {
+        hasMult = true;
+        const base = cur === 0 ? 1 : cur;
+        if (p.v >= 1000) {
+          total += base * p.v;
+          cur = 0;
+        } else {
+          // "do sau" = 200; "teen hazaar paanch sau": total=3000, cur=5 -> 500
+          cur = base * p.v;
+          total += cur;
+          cur = 0;
+        }
+      }
+    }
+  });
+  close();
+  return runs;
+}
+
+/** The amount of money in a sentence: the largest number mentioned. */
+export function parseAmount(text: string): number | null {
+  const tokens = normalize(text).split(" ").filter(Boolean);
+  const runs = findNumbers(tokens);
+  if (!runs.length) return null;
+  return Math.max(...runs.map((r) => r.value));
+}
+
+// ---------- amount -> words (read-back must say amounts as words) ----------
+
+function hiRomanWords(n: number): string {
+  if (n <= 0) return "shunya";
+  const parts: string[] = [];
+  const lakh = Math.floor(n / 100000);
+  const thousand = Math.floor((n % 100000) / 1000);
+  const hundred = Math.floor((n % 1000) / 100);
+  const rest = n % 100;
+  // Natural shortcuts: 1500 dedh hazaar, 2500 dhai hazaar, 3500 saadhe teen hazaar, 150 dedh sau, 250 dhai sau
+  if (!lakh && n % 100 === 0 && n >= 1000 && n < 100000) {
+    if (n === 1500) return "dedh hazaar";
+    if (n === 2500) return "dhai hazaar";
+    if (n % 1000 === 500 && n > 2500) return `saadhe ${HI_ROMAN[Math.floor(n / 1000) - 1]} hazaar`;
+  }
+  if (n === 150) return "dedh sau";
+  if (n === 250) return "dhai sau";
+  if (lakh) parts.push(`${hiRomanWords(lakh)} lakh`);
+  if (thousand) parts.push(`${HI_ROMAN[thousand - 1]} hazaar`);
+  if (hundred) parts.push(`${HI_ROMAN[hundred - 1]} sau`);
+  if (rest) parts.push(HI_ROMAN[rest - 1]);
+  return parts.join(" ");
+}
+
+export function amountWords(n: number, lang: "hi" | "mr"): string {
+  if (lang === "hi") return hiRomanWords(n);
+  return formatINR(n);
+}
+
+/** Indian digit grouping: 260000 -> 2,60,000 */
+export function formatINR(n: number): string {
+  const neg = n < 0;
+  const s = String(Math.abs(Math.round(n)));
+  if (s.length <= 3) return (neg ? "-" : "") + s;
+  const last3 = s.slice(-3);
+  const head = s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",");
+  return (neg ? "-" : "") + head + "," + last3;
+}
