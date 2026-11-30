@@ -1,262 +1,728 @@
 // The voice loop (PRD "Core user journey"):
-//   tap mic -> speak -> read-back -> "haan" saves / "nahi, teen sau" corrects -> read-back again
+//   tap Speak -> speak -> read-back -> "haan" saves / "nahi, teen sau" corrects -> read-back again
 //   a missing field is asked for alone ("Kaunse ghar? Sharma, Verma ya Gupta?")
 //   "Sharma ji ka kitna hua?" -> spoken payday answer
 // Only confirmed entries reach the payday total. Money is never saved without a confirm.
+//
+// Safety rules added in v2:
+//  - every user action starts a new "turn"; anything an older turn was waiting for (a cloud reply, a
+//    transcript, a slow parse) is dropped when it arrives late, so it can never speak over a newer turn
+//  - the microphone opens for an answer ONLY when the phone reported that the question played
+//  - one draft saves exactly once (ids come from the draft id; concurrent confirms share one write);
+//    "Saved" is shown only after the write succeeded; a failed write keeps the draft on screen
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Draft, Entry, Household, HouseholdDraft, Lang, Worker } from "./lib/types";
+import { lookup, periodOf, type Choice } from "./lib/lookup";
+import { batchPhrase, completeRow, isQuestion, languageOf, mentions, moneyKind, parseServices, serviceDate, type ServiceBatch } from "./lib/services";
+import { saveServiceBatch, saveLedgerDraft, saveSalaryOnce, householdMonthEntries, householdMonthPayments } from "./lib/db";
+import { resolve, withClarification, findParty, guessName, amountOf, type ConvContext } from "./lib/assistant";
+import { answerMoney, ledgerReadBack, partyLabel, type Insight, type LedgerDraft } from "./lib/answers";
+import { openObligations, toPay as toPayFor } from "./lib/ledger";
+import { answers as R, detail, DETAIL_WORDS, entryReadBack, householdReadBack, salaryReadBack, saved as S, voice as V } from "./lib/replies";
+import { parseCommand, type Command } from "./lib/commands";
+import { localized, money as moneyText } from "./lib/services";
+import { normalize } from "./lib/normalize";
+import { isEmployer } from "./lib/types";
+import { iso, resolveDate } from "./lib/dates";
+import type { ScreenLang, Draft, Household, HouseholdDraft, Lang } from "./lib/types";
 import {
-  applyCorrection, EXTRA_TASKS, parseAmountAnswer, parseHouseholdAnswer, parseTypeAnswer, parseUtterance, parseYesNo,
+  applyCorrection, parseAmountAnswer, parseHouseholdAnswer, parseTypeAnswer, parseUtterance, parseYesNo,
 } from "./lib/parser";
-import { addEntries, db, uid } from "./lib/db";
+import { db, entriesBetween, entriesForMonth, newHousehold, paymentsForMonth, uid } from "./lib/db";
 import {
-  allTotalsPhrase, askHousehold, P, paydayPhrase, readBack, readBackHousehold, todayPhrase, type Phrase,
+  allTotalsPhrase, askHousehold, P, paydayPhrase, todayPhrase, type Phrase, type PhraseFn,
 } from "./lib/phrases";
 import { computePayday } from "./lib/payday";
-import { listen, speak, speechSupported, stopSpeaking, tone, vibrate, type Listener } from "./lib/speech";
+import {
+  listen, played, setMuted as setSpeechMuted, speak, speechSupported, stopSpeaking, tone, vibrate, type Listener, type PlayOutcome,
+} from "./lib/speech";
 import { getKeys, llmParse, recordWithSarvam } from "./lib/upgrades";
 import { monthKey } from "./lib/dates";
+import { draftComplete, ensureDraftId, saveDraftOnce } from "./lib/drafts";
+import type { StrKey } from "./lib/i18n";
 
 export type Phase = "idle" | "listening" | "thinking" | "speaking";
-type Awaiting = "command" | "confirm" | "correction" | "household" | "amount" | "type" | "name" | "pay";
+export type Awaiting = "command" | "confirm" | "correction" | "household" | "amount" | "type" | "name" | "pay" | "party" | "direction";
 
 export interface Turn {
   id: number;
   who: "me" | "app";
-  text: string;
-  en?: string; // English translation for the English interface
+  text: string; // what she said, or the reply in her spoken language
+  byLang?: { hi: string; mr: string; en: string }; // the reply in every screen language
   kind?: "question" | "saved" | "error" | "answer" | "info";
   via?: "rules" | "llm";
 }
 
-export interface Pending {
-  kind: "entry" | "household";
-  draft?: Draft;
-  hd?: HouseholdDraft;
-  readBack: Phrase;
+export interface SalaryDraft {
+  id: string;
+  household_id: string;
+  pay_month: string;
+  amount: number;
+  date: string;
 }
 
-let turnId = 0;
+export interface Pending {
+  kind: "entry" | "household" | "services" | "ledger" | "salary";
+  ledger?: LedgerDraft;
+  open?: { id: string; left: number; amount: number; date: string }[]; // obligations a payment could settle
+  salary?: SalaryDraft;
+  batch?: ServiceBatch;
+  draft?: Draft;
+  hd?: HouseholdDraft;
+  readBack: PhraseFn | null; // null while a field is still missing
+}
 
-export function useConversation(worker: Worker | null, households: Household[], entries: Entry[]) {
-  const lang: Lang = worker?.language ?? "hi";
-  const [phase, setPhase] = useState<Phase>("idle");
+export type VoiceStatus = "idle" | "loading" | "playing" | "done" | "unsure" | "failed" | "muted" | "interrupted";
+export interface VoiceState {
+  status: VoiceStatus;
+  reason?: string;
+}
+export type SaveState = "idle" | "saving" | "saved" | "failed";
+
+let turnId = 0;
+const OFFLINE = () => typeof navigator !== "undefined" && navigator.onLine === false;
+
+export function voiceStateFrom(o: PlayOutcome): VoiceState {
+  switch (o.result) {
+    case "finished": return { status: "done" };
+    case "timeout": return { status: o.started ? "unsure" : "failed", reason: o.reason };
+    case "muted": return { status: "muted" };
+    case "interrupted": return { status: "interrupted" };
+    case "unavailable": return { status: "failed", reason: o.reason ?? "no-synth" };
+    default: return { status: "failed", reason: o.reason };
+  }
+}
+
+/** Short-lived conversation memory per scope ("real" diary / "demo"), kept while the app is open. */
+interface Snapshot { turns: Turn[]; pending: Pending | null; awaiting: Awaiting; ctx: ConvContext; insight: Insight | null; clarify: string | null }
+const SNAPSHOTS = new Map<string, Snapshot>();
+
+const ASK_PARTY: PhraseFn = localized((l) => ({ en: "To whom?", hi: "किसको?", mr: "कोणाला?" }[l]), "hi");
+const ASK_SETTLE: PhraseFn = localized((l) => ({ en: "Which amount to pay does this payment settle? Choose one below.", hi: "यह भुगतान किस बकाया में गिनूँ? नीचे चुनिए।", mr: "हा भरणा कोणत्या बाकीत धरू? खाली निवडा." }[l]), "hi");
+const EK_AUR = /^\s*(?:ek aur|aur ek|one more|another one|another|add another|एक और|और एक|आणखी एक)\b[\s,]*(?:(?:add|jod|jodo|jod do|जोड़ो|जोडा)\s*(?:karo|kar do|kijiye|do|करो)?)?[\s,:।-]*/i;
+const BATCH_TOTAL = /\b(total|kul|sum|sab jod|sab jodo|jod do|jodo|kitna hua|kitne hue|kitna hai)\b|कुल|जोड़|एकूण|किती झाले/i;
+
+/** What a voice command may do outside the conversation (provided by the app shell). */
+export interface VoiceControls {
+  navigate?: (hash: string) => void;
+  setMuted?: (muted: boolean) => void;
+}
+
+const SESSION_MAX_TURNS = 40; // a hands-free session never runs forever
+
+export function useConversation(spoken: Lang, households: Household[], scope = "real", controls: VoiceControls = {}) {
+  const snap = SNAPSHOTS.get(scope);
+  const controlsRef = useRef(controls);
+  controlsRef.current = controls;
+  // Hands-free session: one tap starts it; the mic re-opens after every reply that played, until
+  // "bas", 8 s of silence, a tap elsewhere, or a reply she could not have heard.
+  const [session, setSessionState] = useState(false);
+  const sessionRef = useRef(false);
+  const sessionTurns = useRef(0);
+  const lastPlayed = useRef(false);
+  const fails = useRef(0); // consecutive turns not understood
+  const voiceAction = useRef<"nav" | "mute" | null>(null); // set while a voice command changes route / mute
+  const setSession = (on: boolean) => { sessionRef.current = on; setSessionState(on); if (on) sessionTurns.current = 0; };
+  const ctxRef = useRef<ConvContext>(snap?.ctx ?? {});
+  const clarifyRef = useRef<string | null>(snap?.clarify ?? null);
+  const [insight, setInsightState] = useState<Insight | null>(snap?.insight ?? null);
+  const insightRef = useRef<Insight | null>(snap?.insight ?? null);
+  const setInsight = (i: Insight | null) => { insightRef.current = i; setInsightState(i); };
+  const [choices, setChoices] = useState<Choice[]>([]);
+  const choicesRef = useRef<Choice[]>([]);
+  const offer = (options:Choice[]) => { choicesRef.current=options; setChoices(options); };
+  const [micLang,setMicLang] = useState<ScreenLang>(spoken);
+  const micLangRef = useRef<ScreenLang>(spoken);
+  useEffect(()=>{micLangRef.current=spoken;setMicLang(spoken);},[spoken]);
+  const chooseMicLang=(l:ScreenLang)=>{interrupt();micLangRef.current=l;setMicLang(l);};
+  const [phase, setPhaseState] = useState<Phase>("idle");
   const [interim, setInterim] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [turns, setTurns] = useState<Turn[]>(snap?.turns ?? []);
+  const [pending, setPending] = useState<Pending | null>(snap?.pending ?? null);
+  const [awaitingState, setAwaitingState] = useState<Awaiting>(snap?.awaiting ?? "command");
+  const [voice, setVoice] = useState<VoiceState>({ status: "idle" });
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [notice, setNotice] = useState<StrKey | null>(null);
   const [lastAnswer, setLastAnswer] = useState<{ household_id: string | null; month: string } | null>(null);
 
   // Refs avoid stale closures inside async speech callbacks.
-  const awaiting = useRef<Awaiting>("command");
-  const pendingRef = useRef<Pending | null>(null);
+  const phaseRef = useRef<Phase>("idle");
+  const awaiting = useRef<Awaiting>(snap?.awaiting ?? "command");
+  const pendingRef = useRef<Pending | null>(snap?.pending ?? null);
   const hhRef = useRef(households);
-  const entriesRef = useRef(entries);
-  const workerRef = useRef(worker);
+  const langRef = useRef<Lang>(spoken);
   const listener = useRef<Listener | null>(null);
   const voiceMode = useRef(false); // true when the last input was spoken -> keep the loop hands-free
+  const turnGen = useRef(0); // bumped by every user action; late results from older turns are ignored
+  const sayGen = useRef(0);
   const confirmRetries = useRef(0);
-  const lastQuestion = useRef<Phrase>({ display: "", speech: "" });
-  const handleRef = useRef<(t: string, s: "voice" | "typed") => Promise<void>>(async () => undefined);
+  const lastQuestion = useRef<PhraseFn>(() => ({ display: "", speech: "" }));
+  const lastSaid = useRef<PhraseFn | null>(null);
+  const handleRef = useRef<(t: string, s: "voice" | "typed", g: number) => Promise<void>>(async () => undefined);
   const correctionAsks = useRef(0);
   const askRetries = useRef(0);
+  const saving = useRef(false);
+  const lastSaved = useRef<{ id: string; at: number } | null>(null);
+  const sourceRef = useRef<"voice" | "typed" | "manual">("voice");
   useEffect(() => { hhRef.current = households; }, [households]);
-  useEffect(() => { entriesRef.current = entries; }, [entries]);
-  useEffect(() => { workerRef.current = worker; }, [worker]);
+  useEffect(() => { langRef.current = spoken; }, [spoken]);
+  // Keep this scope's memory so leaving the demo (or a page) and coming back restores the draft and context.
+  useEffect(() => {
+    SNAPSHOTS.set(scope, { turns, pending, awaiting: awaitingState, ctx: ctxRef.current, insight, clarify: clarifyRef.current });
+  }, [scope, turns, pending, awaitingState, insight]);
 
-  const setPend = (p: Pending | null) => { pendingRef.current = p; setPending(p); };
+  const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
+  const setAwait = (a: Awaiting) => { awaiting.current = a; setAwaitingState(a); };
+  const setPend = (p: Pending | null) => {
+    offer([]);
+    pendingRef.current = p;
+    setPending(p);
+    if (p) setSaveState((s) => (s === "saving" ? s : "idle"));
+  };
   const addTurn = (t: Omit<Turn, "id">) => setTurns((ts) => [...ts.slice(-30), { ...t, id: ++turnId }]);
+  const bump = () => ++turnGen.current;
+  const lang = () => langRef.current;
+  /** Language for a read-back: the language of her words, else the microphone language. */
+  const replyLangOf = (raw: string) => languageOf(raw && raw !== "(added by hand)" ? raw : "", micLangRef.current);
+  /** Households the voice can match: real ones first, so a demo "Sharma ji" never wins over hers. */
+  const voiceHouseholds = () => [...hhRef.current].sort((a, b) => Number(!!a.demo) - Number(!!b.demo));
 
-  const say = useCallback(async (p: Phrase, kind: Turn["kind"] = "info", via?: Turn["via"]) => {
-    addTurn({ who: "app", text: p.display, en: p.en, kind, via });
+  /** Speak one reply through the shared playback path and show it in every screen language. */
+  const say = useCallback(async (fn: PhraseFn, kind: Turn["kind"] = "info", via?: Turn["via"], opts: { log?: boolean } = {}): Promise<PlayOutcome> => {
+    const l = lang();
+    const ph = fn(l);
+    lastSaid.current = fn;
+    if (opts.log !== false) {
+      const other = fn(l === "hi" ? "mr" : "hi");
+      const byLang = { hi: l === "hi" ? ph.display : other.display, mr: l === "mr" ? ph.display : other.display, en: ph.en ?? ph.display };
+      addTurn({ who: "app", text: ph.display, byLang, kind, via });
+    }
     if (kind === "saved") { tone("saved"); vibrate([40, 40, 80]); }
     if (kind === "error") tone("error");
     setPhase("speaking");
-    const ok = await speak(p.speech, workerRef.current?.language ?? "hi");
-    if (!ok && kind === "question") tone("question");
-    setPhase("idle");
+    setVoice({ status: "loading" });
+    const mine = ++sayGen.current;
+    const o = await speak(ph.speech, ph.speechLang ?? l, { onStart: () => { if (mine === sayGen.current) setVoice({ status: "playing" }); } });
+    if (mine === sayGen.current) setVoice(voiceStateFrom(o)); // an older reply never overwrites a newer one's status
+    if (mine === sayGen.current) lastPlayed.current = played(o);
+    if (mine === sayGen.current && phaseRef.current === "speaking") setPhase("idle");
+    return o;
   }, []);
 
   // ---------------------------------------------------------------- listening
 
+  const micProblem = (code: string) => {
+    listener.current = null;
+    voiceMode.current = false;
+    setInterim("");
+    setPhase("idle");
+    const key: StrKey =
+      code === "not-allowed" || code === "service-not-allowed" || code === "NotAllowedError" ? "micDenied"
+        : code === "network" || code === "offline" ? "micNetwork"
+          : code === "audio-capture" || code === "NotFoundError" ? "micNoDevice"
+            : code === "timeout" ? "cloudSlow"
+              : code === "unsupported" ? "micNone" : "cloudSlow";
+    setNotice(key);
+    tone("error");
+    setSession(false);
+    if (key === "micNetwork") void say(V.offline(micLangRef.current), "error");
+  };
+
   const startListening = useCallback(async (purpose: Awaiting = awaiting.current) => {
     if (listener.current) return;
-    stopSpeaking();
-    awaiting.current = purpose;
+    const g = bump();
+    stopSpeaking(); // stops browser AND cloud audio before the mic opens
+    setAwait(purpose);
     voiceMode.current = true;
+    setNotice(null);
     setInterim("");
-    const l = workerRef.current?.language ?? "hi";
+    const l = micLangRef.current;
+    if (OFFLINE()) return micProblem("offline"); // recognition needs the network; buttons still work
     const keys = await getKeys();
+    if (g !== turnGen.current) return;
     const noSpeechMs = purpose === "confirm" ? 5000 : 8000;
 
-    if (keys.sarvam) {
+    if (keys.sarvam && l !== "en") {
       try {
         tone("listen");
         setPhase("listening");
         const rec = await recordWithSarvam(l, keys, {
-          onFinal: (text) => { listener.current = null; void handleRef.current(text, "voice"); },
-          onError: () => { listener.current = null; setPhase("idle"); void say(P.noSpeech[l], "error"); },
+          onFinal: (text) => {
+            if (g !== turnGen.current) return;
+            listener.current = null;
+            setPhase("thinking");
+            void handleRef.current(text, "voice", g).then(() => rearm(g));
+          },
+          onError: (e) => { if (g === turnGen.current) micProblem(e); },
         });
-        if (rec) { listener.current = { stop: rec.stop, abort: rec.abort }; return; }
-      } catch { /* fall through to the browser recogniser */ }
+        if (g !== turnGen.current) { rec?.abort(); return; }
+        if (rec) {
+          listener.current = { stop: () => { setPhase("thinking"); rec.stop(); }, abort: rec.abort };
+          return;
+        }
+      } catch (err) {
+        const name = (err as { name?: string })?.name ?? "";
+        if (name === "NotAllowedError" || name === "NotFoundError") return micProblem(name);
+        /* otherwise fall through to the browser recogniser */
+      }
     }
-    if (!speechSupported()) {
-      voiceMode.current = false;
-      await say(P.noSpeech[l], "error");
-      return;
-    }
+    if (!speechSupported()) return micProblem("unsupported");
     tone("listen");
     vibrate(30);
     setPhase("listening");
     listener.current = listen(l, {
-      onInterim: (t) => setInterim(t),
+      onInterim: (t) => { if (g === turnGen.current) setInterim(t); },
       onFinal: (t) => {
+        if (g !== turnGen.current) return;
         listener.current = null;
         setInterim("");
         tone("stop");
-        void handleRef.current(t, "voice");
+        void handleRef.current(t, "voice", g).then(() => rearm(g));
       },
-      onError: (code) => {
-        listener.current = null;
-        setPhase("idle");
-        if (code === "not-allowed" || code === "service-not-allowed") {
-          voiceMode.current = false;
-          addTurn({ who: "app", text: "🎤 Mic permission blocked. Allow the microphone, or type below.", en: "🎤 Mic permission blocked. Allow the microphone, or type below.", kind: "error" });
-          tone("error");
-        }
-      },
+      onError: (code) => { if (g === turnGen.current) micProblem(code); },
     }, { silenceMs: 2000, noSpeechMs });
-    if (!listener.current) setPhase("idle");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!listener.current && phaseRef.current === "listening") setPhase("idle");
   }, []);
 
   const stopListening = useCallback(() => {
     listener.current?.stop();
   }, []);
 
-  /** Speak a question, then (in voice mode) listen for the answer. */
-  const ask = useCallback(async (p: Phrase, next: Awaiting) => {
-    awaiting.current = next;
-    lastQuestion.current = p;
-    await say(p, "question");
+  /** Speak a question, then - in voice mode, and only if the phone reported it played - listen for the answer. */
+  const ask = useCallback(async (fn: PhraseFn, next: Awaiting) => {
+    setAwait(next);
+    lastQuestion.current = fn;
+    const g = turnGen.current;
+    const o = await say(fn, "question");
+    if (g !== turnGen.current) return; // a newer action took over
+    if (!played(o)) {
+      if (o.result !== "interrupted" && o.result !== "muted") tone("question");
+      voiceMode.current = false; // never open the mic for a question she may not have heard
+      return;
+    }
     if (voiceMode.current) void startListening(next);
   }, [say, startListening]);
 
   // ---------------------------------------------------------------- saving
 
-  const buildEntries = (d: Draft, rawSource: Entry["source"], confirmed: boolean): Entry[] => {
-    const base = {
-      household_id: d.household_id!, date: d.date, raw_text: d.raw_text, language: workerRef.current?.language ?? "hi",
-      confidence: d.confidence, confirmed, created_at: new Date().toISOString(), source: rawSource,
-    } as const;
-    const out: Entry[] = [];
-    if (d.type === "advance" && d.tasks.length) {
-      // "jhaadu-bartan ho gaya, paanch sau advance mila" = a work entry + an advance entry
-      out.push({ ...base, id: uid(), type: "work", tasks: d.tasks, amount: 0 });
-      out.push({ ...base, id: uid(), type: "advance", tasks: [], amount: d.amount ?? 0 });
-    } else if (d.type === "extra") {
-      const regular = d.tasks.filter((t) => !EXTRA_TASKS.has(t));
-      const extraTasks = d.tasks.filter((t) => EXTRA_TASKS.has(t));
-      if (regular.length && extraTasks.length) out.push({ ...base, id: uid(), type: "work", tasks: regular, amount: 0 });
-      out.push({ ...base, id: uid(), type: "extra", tasks: extraTasks.length ? extraTasks : regular, amount: d.amount ?? 0 });
-    } else {
-      out.push({ ...base, id: uid(), type: d.type!, tasks: d.type === "leave" ? [] : d.tasks, amount: d.type === "work" || d.type === "leave" ? 0 : d.amount ?? 0 });
-    }
-    return out;
-  };
-
-  const sourceRef = useRef<Entry["source"]>("voice");
-
   const confirmPending = useCallback(async () => {
     const p = pendingRef.current;
-    if (!p) return;
-    const l = workerRef.current?.language ?? "hi";
+    if (!p || saving.current) return; // double tap / voice + tap overlap: the first one wins
+    const l = lang();
+    bump();
     listener.current?.abort();
     listener.current = null;
-    if (p.kind === "entry" && p.draft) {
-      await addEntries(buildEntries(p.draft, sourceRef.current, true)); // written the moment it is confirmed
+    stopSpeaking();
+    voiceMode.current = false;
+    if (p.kind === "ledger" && p.ledger) {
+      const d = p.ledger;
+      if (!(d.amount && d.amount > 0) || (!d.party_id && !d.party_name)) return;
+      saving.current = true;
+      setSaveState("saving");
+      let row;
+      try {
+        row = await saveLedgerDraft({ id: d.id, kind: d.kind, party_id: d.party_id, new_party_name: d.party_id ? null : d.party_name, amount: d.amount, date: d.date, label: d.label, settles: d.settles, raw_text: d.raw_text, language: d.language, source: sourceRef.current });
+      } catch {
+        saving.current = false;
+        setSaveState("failed");
+        void say((x) => P.saveFailed[x], "error"); // the draft stays on screen
+        return;
+      }
+      saving.current = false;
+      lastSaved.current = { id: d.id, at: Date.now() };
+      ctxRef.current = { partyId: row.party_id, partyName: d.party_name, measure: d.kind === "obligation" ? "to_pay" : "paid_out", period: "", lang: d.language, at: Date.now() };
       setPend(null);
-      awaiting.current = "command";
-      await say(P.saved[l], "saved");
-    } else if (p.kind === "household" && p.hd) {
-      const hd = p.hd;
-      await db.households.put({
-        id: uid("h"), display_name: hd.display_name, aliases: hd.aliases, monthly_pay: hd.monthly_pay ?? 0,
-        agreed_tasks: hd.agreed_tasks, allowed_leave_days: hd.allowed_leave_days, working_days_per_month: 30,
-        deduct_leave: false, employer_language: "hi", created_at: new Date().toISOString(),
-      });
-      setPend(null);
-      awaiting.current = "command";
-      await say(P.householdSaved[l], "saved");
+      setSaveState("saved");
+      setAwait("command");
+      const left = toPayFor(await db.ledger.where("party_id").equals(row.party_id).toArray(), row.party_id);
+      const who = { h: (await db.households.get(row.party_id)) ?? undefined, name: d.party_name ?? "?" };
+      await say(left.recorded ? S.ledger(who, left.left, d.language) : S.plain(d.language), "saved");
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (p.kind === "salary" && p.salary) {
+      saving.current = true;
+      setSaveState("saving");
+      try {
+        await saveSalaryOnce({ id: p.salary.id, household_id: p.salary.household_id, pay_month: p.salary.pay_month, date: p.salary.date, amount: p.salary.amount, note: "hisaab barabar" });
+      } catch {
+        saving.current = false;
+        setSaveState("failed");
+        void say((x) => P.saveFailed[x], "error");
+        return;
+      }
+      saving.current = false;
+      setPend(null);
+      setSaveState("saved");
+      setAwait("command");
+      await say(S.plain(replyLangOf("")), "saved");
+      return;
+    }
+    if (p.kind === "services" && p.batch) {
+      if (!p.batch.date || !p.batch.rows.every(completeRow)) return;
+      saving.current=true;
+      setSaveState("saving");
+      try {
+        await saveServiceBatch(p.batch);
+      } catch {
+        setSaveState("failed");
+        await say(x=>P.saveFailed[x],"error");
+        return;
+      } finally { saving.current=false; }
+      lastSaved.current={id:p.batch.id,at:Date.now()};
+      setPend(null);
+      setSaveState("saved");
+      setAwait("command");
+      await say(x=>P.saved[x],"saved");
+      return;
+    }
+    if (p.kind === "entry" && p.draft) {
+      if (!draftComplete(p.draft)) { setNotice(p.draft.household_id ? "missingAmount" : "chooseHouse"); return; }
+      saving.current = true;
+      setSaveState("saving");
+      const d = ensureDraftId(p.draft);
+      try {
+        await saveDraftOnce(d, { source: sourceRef.current, confirmed: true, language: l });
+      } catch {
+        saving.current = false;
+        setSaveState("failed");
+        void say((x) => P.saveFailed[x], "error"); // the draft stays on screen
+        return;
+      }
+      saving.current = false;
+      lastSaved.current = { id: d.id!, at: Date.now() };
+      setPend(null);
+      setSaveState("saved");
+      setAwait("command");
+      const rl = replyLangOf(d.raw_text);
+      if (d.type === "advance" && d.household_id) {
+        const month = d.date.slice(0, 7);
+        const total = (await householdMonthEntries(d.household_id, month)).filter((e) => e.type === "advance" && e.confirmed && !e.deleted).reduce((a, e) => a + e.amount, 0);
+        await say(S.advance(total, rl), "saved");
+      } else await say(S.plain(rl), "saved");
+    } else if (p.kind === "household" && p.hd) {
+      saving.current = true;
+      setSaveState("saving");
+      const hd = p.hd;
+      try {
+        const h = newHousehold(hd.display_name, hd.monthly_pay ?? 0, {
+          id: hd.id ?? uid("h"), ...(hd.aliases.length ? { aliases: hd.aliases } : {}), agreed_tasks: hd.agreed_tasks, allowed_leave_days: hd.allowed_leave_days,
+        });
+        await db.households.put(h);
+        ctxRef.current = { partyId: h.id, partyName: h.display_name, lang: lang(), at: Date.now() };
+      } catch {
+        saving.current = false;
+        setSaveState("failed");
+        void say((x) => P.saveFailed[x], "error");
+        return;
+      }
+      saving.current = false;
+      lastSaved.current = { id: hd.id ?? "household", at: Date.now() };
+      setPend(null);
+      setSaveState("saved");
+      setAwait("command");
+      await say(S.household(hd.display_name, replyLangOf("")), "saved");
+    }
   }, [say]);
 
   const cancelPending = useCallback(async () => {
+    bump();
     listener.current?.abort();
     listener.current = null;
+    voiceMode.current = false;
     setPend(null);
-    awaiting.current = "command";
-    await say(P.cancelled[workerRef.current?.language ?? "hi"], "info");
+    setAwait("command");
+    await say((x) => P.cancelled[x], "info");
   }, [say]);
 
   /** No answer twice: leave it on screen, unconfirmed, with a tap-to-confirm button. */
   const leaveUnconfirmed = useCallback(async () => {
     const p = pendingRef.current;
-    const l = workerRef.current?.language ?? "hi";
-    if (p?.kind === "entry" && p.draft?.household_id && p.draft.type) {
-      await addEntries(buildEntries(p.draft, sourceRef.current, false));
-      setPend(null);
+    if (p?.kind === "entry" && p.draft && draftComplete(p.draft)) {
+      try {
+        await saveDraftOnce(ensureDraftId(p.draft), { source: sourceRef.current, confirmed: false, language: lang() });
+        setPend(null);
+      } catch { /* keep it pending on screen */ }
     }
-    awaiting.current = "command";
+    setAwait(p?.batch ? "confirm" : "command");
     voiceMode.current = false;
-    await say(P.leftUnsaved[l], "question");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    await say((x) => P.leftUnsaved[x], "question");
   }, [say]);
 
   // ---------------------------------------------------------------- the dialogue
 
-  const readBackDraft = useCallback(async (d: Draft) => {
-    const l = workerRef.current?.language ?? "hi";
-    const rb = readBack(d, hhRef.current, l, new Date());
-    setPend({ kind: "entry", draft: d, readBack: rb });
+  const readBackDraft = useCallback(async (draft: Draft) => {
+    const d = ensureDraftId(draft);
+    if (d.type === "advance" && d.household_id) ctxRef.current = { ...ctxRef.current, partyId: d.household_id, partyName: hhRef.current.find((h) => h.id === d.household_id)?.display_name, measure: "advance_in", at: Date.now() };
+    const fn: PhraseFn = entryReadBack(d, { h: hhRef.current.find((h) => h.id === d.household_id), name: d.household_guess ?? "?" }, new Date(), replyLangOf(d.raw_text));
+    setPend({ kind: "entry", draft: d, readBack: fn });
     confirmRetries.current = 0;
-    await ask(rb, "confirm");
+    await ask(fn, "confirm");
   }, [ask]);
 
   /** All required fields found -> read back. A field missing -> ask for that field only. */
-  const completeDraft = useCallback(async (d: Draft) => {
-    const l = workerRef.current?.language ?? "hi";
+  const completeDraft = useCallback(async (draft: Draft) => {
+    const d = ensureDraftId(draft);
     if (!d.household_id) {
-      setPend({ kind: "entry", draft: d, readBack: { display: "", speech: "" } });
-      return ask(askHousehold(hhRef.current, l, d.household_guess), "household");
+      setPend({ kind: "entry", draft: d, readBack: null });
+      return ask((x) => askHousehold(voiceHouseholds(), x, d.household_guess), "household");
     }
     if (!d.type) {
-      setPend({ kind: "entry", draft: d, readBack: { display: "", speech: "" } });
-      return ask(P.askType[l], "type");
+      setPend({ kind: "entry", draft: d, readBack: null });
+      return ask((x) => P.askType[x], "type");
     }
     if ((d.type === "advance" || d.type === "extra") && d.amount == null) {
-      setPend({ kind: "entry", draft: d, readBack: { display: "", speech: "" } });
-      return ask(P.askAmount[l], "amount");
+      setPend({ kind: "entry", draft: d, readBack: null });
+      return ask((x) => P.askAmount[x], "amount");
     }
     askRetries.current = 0;
     return readBackDraft(d);
   }, [ask, readBackDraft]);
 
-  const completeHousehold = useCallback(async (hd: HouseholdDraft) => {
-    const l = workerRef.current?.language ?? "hi";
-    if (!hd.display_name) { setPend({ kind: "household", hd, readBack: { display: "", speech: "" } }); return ask(P.askName[l], "name"); }
-    if (hd.monthly_pay == null) { setPend({ kind: "household", hd, readBack: { display: "", speech: "" } }); return ask(P.askPay[l], "pay"); }
-    const rb = readBackHousehold(hd, l);
-    setPend({ kind: "household", hd, readBack: rb });
+  const completeHousehold = useCallback(async (input: HouseholdDraft) => {
+    const hd = input.id ? input : { ...input, id: uid("h") };
+    if (!hd.display_name) { setPend({ kind: "household", hd, readBack: null }); return ask((x) => P.askName[x], "name"); }
+    const existing = findParty(hd.display_name, hhRef.current);
+    if (existing && normalize(existing.name.replace(/\s+(ji|जी)$/i, "")) === normalize(hd.display_name.replace(/\s+(ji|जी)$/i, ""))) {
+      setPend(null);
+      setAwait("command");
+      return exists(existing.id, existing.name);
+    }
+    if (hd.monthly_pay == null) { setPend({ kind: "household", hd, readBack: null }); return ask((x) => P.askPay[x], "pay"); }
+    const fn: PhraseFn = householdReadBack(hd.display_name, hd.monthly_pay, replyLangOf(""));
+    setPend({ kind: "household", hd, readBack: fn });
     confirmRetries.current = 0;
-    return ask(rb, "confirm");
+    return ask(fn, "confirm");
   }, [ask]);
 
-  const handle = useCallback(async (raw: string, source: "voice" | "typed") => {
-    const text = raw.trim();
-    const l = workerRef.current?.language ?? "hi";
+  const reviewBatch = async (batch:ServiceBatch, read=true) => {
+    const fn=batchPhrase(batch);
+    setPend({kind:"services",batch,readBack:fn});
+    setAwait("confirm");
+    lastSaid.current=fn;
+    if(read) await ask(fn,"confirm");
+  };
+  /** "Mehta House is already in your diary." + an Open choice. Never creates a duplicate. */
+  const exists = async (id: string, name: string) => {
+    const h = hhRef.current.find((x) => x.id === id);
+    const fn = localized((l) => ({ en: `${name} is already in your diary. Open it?`, hi: `${partyLabel(h, "hi", name)} पहले से आपकी डायरी में है। खोलूँ?`, mr: `${partyLabel(h, "mr", name)} आधीच तुमच्या वहीत आहे. उघडू?` }[l]), lang());
+    offer([{ label: `↗ ${name}`, phrase: fn, run: async () => { window.location.hash = `#/people/${encodeURIComponent(id)}`; } }]);
+    ctxRef.current = { ...ctxRef.current, partyId: id, partyName: name, at: Date.now() };
+    setInsight(null);
+    await say(fn, "answer");
+  };
+
+  const ledgerPending = (d: LedgerDraft, open: Pending["open"], readBackFn: PhraseFn | null) => {
+    setPend({ kind: "ledger", ledger: d, open, readBack: readBackFn });
+  };
+
+  /** Asks for whatever one fact is missing, picks the obligation a payment settles, then reads back. */
+  const completeLedger = async (input: LedgerDraft): Promise<void> => {
+    const d = { ...input };
+    if (!d.party_id && !d.party_name) { ledgerPending(d, [], null); return ask(ASK_PARTY, "party"); }
+    if (d.amount == null) { ledgerPending(d, [], null); return ask((x) => P.askAmount[x], "amount"); }
+    let open: Pending["open"] = [];
+    if (d.kind === "payment_out" && d.party_id) {
+      open = openObligations(await db.ledger.toArray(), d.party_id).map((s) => ({ id: s.o.id, left: s.left, amount: s.o.amount, date: s.o.date }));
+      if (d.settles === undefined || (d.settles && !open.some((o) => o.id === d.settles))) {
+        if (open.length === 1) d.settles = open[0].id;
+        else if (open.length > 1) {
+          ledgerPending({ ...d, settles: null }, open, null);
+          offer([
+            ...open.map((o, i) => ({ label: `${i + 1}. ₹${o.left} / ₹${o.amount} · ${o.date}`, phrase: ASK_SETTLE, run: async () => { await completeLedger({ ...d, settles: o.id }); } })),
+            { label: { en: "Not against any", hi: "किसी में नहीं", mr: "कोणत्याही नाही" }[lang() === "mr" ? "mr" : "hi"], phrase: ASK_SETTLE, run: async () => { await completeLedger({ ...d, settles: null }); } },
+          ]);
+          setAwait("confirm");
+          await say(ASK_SETTLE, "question");
+          return;
+        } else d.settles = null;
+      }
+    } else d.settles = null;
+    const fn = ledgerReadBack(d, hhRef.current, open);
+    ledgerPending(d, open, fn);
+    ctxRef.current = { ...ctxRef.current, partyId: d.party_id, partyName: d.party_name, measure: d.kind === "obligation" ? "to_pay" : "paid_out", at: Date.now() };
+    confirmRetries.current = 0;
+    await ask(fn, "confirm");
+  };
+
+  /** The understanding layer. Returns true when it handled the turn. */
+  const understand = async (text: string, g: number, source: "voice" | "typed"): Promise<boolean> => {
     const today = new Date();
-    const ctx = { households: hhRef.current, today };
+    const p = pendingRef.current;
+    const mode = awaiting.current;
+    const replyLang = () => languageOf(text, ctxRef.current.lang ?? micLangRef.current);
+
+    // ---- "aur batao": read the rows behind the last answer (only after an answer, never mid-draft)
+    if (DETAIL_WORDS.test(text) && insightRef.current && !(p && mode !== "confirm" && mode !== "command")) {
+      await say(detail(insightRef.current.rows, ctxRef.current.lang ?? replyLang()), "answer");
+      return true;
+    }
+
+    // ---- a service list under review: "ek aur add karo, Splendor ke baarah sau mile", "total kitna hua?"
+    if (p?.batch) {
+      const batch = p.batch;
+      if (EK_AUR.test(text)) {
+        const rest = text.replace(EK_AUR, "").trim();
+        const rows = rest ? parseServices(rest) : null;
+        await reviewBatch({ ...batch, rows: [...batch.rows, ...(rows ?? [{ name: "", charged: null, received: null, unspecified: null }])] });
+        return true;
+      }
+      if (BATCH_TOTAL.test(text) && amountOf(text) == null && !batch.rows.some((r) => mentions(text, r.name))) {
+        const rec = batch.rows.reduce((a, r) => a + (r.received ?? 0), 0);
+        const price = batch.rows.reduce((a, r) => a + (r.charged ?? 0), 0);
+        const lng = replyLang();
+        await say(localized((l, sp) => ({
+          en: `This list is not saved yet: ${batch.rows.length} jobs${rec ? `, received ${moneyText(rec, l, sp)}` : ""}${price ? `, price ${moneyText(price, l, sp)}` : ""}. Confirm to save it.`,
+          hi: `यह सूची अभी सेव नहीं हुई: ${batch.rows.length} काम${rec ? `, कुल मिले ${moneyText(rec, l, sp)}` : ""}${price ? `, कुल कीमत ${moneyText(price, l, sp)}` : ""}। सेव करने के लिए पक्का कीजिए।`,
+          mr: `ही यादी अजून जतन झाली नाही: ${batch.rows.length} कामे${rec ? `, एकूण मिळाले ${moneyText(rec, l, sp)}` : ""}${price ? `, एकूण किंमत ${moneyText(price, l, sp)}` : ""}. जतन करण्यासाठी पक्के करा.`,
+        }[l]), lng), "answer");
+        return true;
+      }
+    }
+
+    // ---- a money-going-out draft waiting for one fact or a yes
+    if (p?.kind === "ledger" && p.ledger) {
+      const d = p.ledger;
+      if (mode === "amount") {
+        const amt = parseAmountAnswer(text);
+        if (amt != null) { await completeLedger({ ...d, amount: amt }); return true; }
+        if (parseYesNo(text) === "cancel" || parseYesNo(text) === "no") { await cancelPending(); return true; }
+      }
+      if (mode === "party") {
+        const hit = findParty(text, hhRef.current);
+        const name = hit ? hit.name : guessName(text) ?? text.replace(/[?.!।]/g, "").trim();
+        if (parseYesNo(text) === "cancel") { await cancelPending(); return true; }
+        if (name) { await completeLedger({ ...d, party_id: hit?.id ?? null, party_name: name }); return true; }
+      }
+      if (mode === "confirm") {
+        const yn = parseYesNo(text);
+        const words = text.trim().split(/\s+/).length;
+        if (yn === "yes" && words <= 3) { await confirmPending(); return true; }
+        if (yn === "cancel") { await cancelPending(); return true; }
+        const r = resolve(text, voiceHouseholds(), ctxRef.current, { today });
+        if (r.kind === "pass") {
+          const amt = amountOf(text, today);
+          if (amt != null) { await completeLedger({ ...d, amount: amt }); return true; }
+          if (yn === "no") { await say(ledgerReadBack(d, hhRef.current, p.open ?? []), "question"); return true; }
+        }
+      }
+    }
+    if (p?.kind === "salary" && p.salary) {
+      const yn = parseYesNo(text);
+      if (yn === "yes") { await confirmPending(); return true; }
+      if (yn === "cancel" || yn === "no") { await cancelPending(); return true; }
+    }
+
+    // ---- an answer to "आपको देना है या आपको मिला था?"
+    let said = text;
+    if (clarifyRef.current && (mode === "direction" || mode === "command")) {
+      said = withClarification(clarifyRef.current, text);
+      clarifyRef.current = null;
+      setAwait(p ? "confirm" : "command");
+    }
+    const jobNames = (await db.services.orderBy("name").uniqueKeys()).filter((x): x is string => typeof x === "string");
+    if (g !== turnGen.current) return true;
+    const ctx = { ...ctxRef.current };
+    if (p?.ledger && !ctx.measure) { ctx.partyId = p.ledger.party_id; ctx.measure = "paid_out"; ctx.at = Date.now(); }
+    // Who is owed money / who gave an advance decides the direction of "X ka advance?" (direction by role).
+    const owedParties = new Set((await db.ledger.where("kind").equals("obligation").toArray()).filter((o) => !o.deleted).map((o) => o.party_id));
+    const advanceParties = new Set((await db.entries.where("type").equals("advance").toArray()).filter((e) => e.confirmed && !e.deleted).map((e) => e.household_id));
+    if (g !== turnGen.current) return true;
+    const r = resolve(said, voiceHouseholds(), ctx, { today, jobNames, owedParties, advanceParties });
+    const lng = r.kind === "lookup" && r.followup && ctx.lang ? ctx.lang : replyLang();
+    switch (r.kind) {
+      case "lookup": {
+        // A draft on screen stays on screen and is left out of the answer.
+        const draftAmount = p?.ledger?.amount ?? p?.draft?.amount ?? null;
+        const note = p && draftAmount ? R.draftNote(draftAmount) : undefined;
+        const a = await answerMoney(r, hhRef.current, today, lng, note);
+        if (g !== turnGen.current) return true;
+        ctxRef.current = a.ctx;
+        if (a.candidates) {
+          // "Sharma" matched two people: offer both; she answers by name, "pehla"/"doosra", or a tap.
+          offer(a.candidates.map((c) => ({
+            label: c.name, phrase: a.phrase,
+            run: async () => {
+              const pick = await answerMoney({ ...r, partyId: c.id, partyName: c.name, candidates: undefined }, hhRef.current, new Date(), lng);
+              ctxRef.current = pick.ctx;
+              setInsight(pick.insight);
+              await say(pick.phrase, "answer");
+            },
+          })));
+        }
+        setInsight(a.insight);
+        voiceMode.current = false;
+        const withNote: PhraseFn = note ? (x) => { const ph = a.phrase(x); return { ...ph, display: `${ph.display} ${note[x as "hi" | "mr"] ?? note.hi}`, en: `${ph.en ?? ph.display} ${note.en}` }; } : a.phrase;
+        await say(withNote, "answer");
+        return true;
+      }
+      case "check_party": {
+        if (r.partyId) { await exists(r.partyId, r.name ?? ""); return true; }
+        const name = r.name;
+        if (!name) { await say(localized((l) => ({ en: "Which name should I check?", hi: "कौन सा नाम देखूँ?", mr: "कोणते नाव पाहू?" }[l]), lng), "question"); return true; }
+        const fn = localized((l) => ({ en: `${name} is not in your diary yet. Add it?`, hi: `${name} अभी आपकी डायरी में नहीं है। जोड़ दूँ?`, mr: `${name} अजून तुमच्या वहीत नाही. जोडू?` }[l]), lng);
+        offer([{ label: `＋ ${name}`, phrase: fn, run: async () => { await completeHousehold({ display_name: name, aliases: [], monthly_pay: null, agreed_tasks: [], allowed_leave_days: 2 }); } }]);
+        setInsight(null);
+        await say(fn, "answer");
+        return true;
+      }
+      case "add_party": {
+        let hd: HouseholdDraft = { display_name: r.name ?? "", aliases: [], monthly_pay: r.pay, agreed_tasks: [], allowed_leave_days: 2 };
+        // The detailed form ("Naya ghar, Mehta ji, chaar hazaar mahina, jhaadu-bartan, do chutti") keeps its tasks and leave.
+        const old = parseUtterance(said, { households: voiceHouseholds(), today });
+        if (old.intent === "add_household" && old.householdDraft && r.name && normalize(old.householdDraft.display_name).startsWith(normalize(r.name.split(" ")[0]))) {
+          hd = { ...old.householdDraft, display_name: r.name.includes(" ") ? r.name : old.householdDraft.display_name, monthly_pay: old.householdDraft.monthly_pay ?? r.pay };
+        }
+        sourceRef.current = source;
+        setInsight(null);
+        await completeHousehold(hd);
+        return true;
+      }
+      case "record": {
+        sourceRef.current = source;
+        const d: LedgerDraft = {
+          id: uid("l"), kind: r.money, party_id: r.partyId, party_name: r.partyName, amount: r.amount,
+          date: resolveDate(said, today).date, label: r.label, settles: undefined as unknown as null, raw_text: said, language: lng,
+        };
+        setInsight(null);
+        await completeLedger(d);
+        return true;
+      }
+      case "clarify": {
+        clarifyRef.current = said;
+        ctxRef.current = { ...ctxRef.current, partyId: r.partyId, partyName: r.partyName, at: Date.now() };
+        await ask(localized((l) => ({ en: "Do you have to pay it, or did you receive it?", hi: "आपको देना है या आपको मिला था?", mr: "तुम्हाला द्यायचे आहे की तुम्हाला मिळाले?" }[l]), lng), "direction");
+        return true;
+      }
+      case "settle": {
+        const h = hhRef.current.find((x) => x.id === r.partyId);
+        if (!h) return false;
+        const open = openObligations(await db.ledger.toArray(), h.id);
+        const month = monthKey(today);
+        const pending = isEmployer(h) ? computePayday(h, await householdMonthEntries(h.id, month), month, await householdMonthPayments(h.id, month)).pending : 0;
+        if (open.length && (r.self || !pending)) {
+          const left = open.reduce((a, s) => a + s.left, 0);
+          await completeLedger({ id: uid("l"), kind: "payment_out", party_id: h.id, party_name: h.display_name, amount: open.length === 1 ? open[0].left : left, date: iso(today), label: "", settles: open.length === 1 ? open[0].o.id : (undefined as unknown as null), raw_text: said, language: lng });
+          return true;
+        }
+        if (pending > 0) {
+          const sd: SalaryDraft = { id: uid("s"), household_id: h.id, pay_month: month, amount: pending, date: iso(today) };
+          const fn = salaryReadBack({ h, name: h.display_name }, pending, lng);
+          setPend({ kind: "salary", salary: sd, readBack: fn });
+          await ask(fn, "confirm");
+          return true;
+        }
+        await say(localized((l) => ({ en: `Nothing is pending with ${partyLabel(h, l)} — already settled.`, hi: `${partyLabel(h, l)} के साथ कुछ बाकी नहीं — हिसाब पहले से बराबर है।`, mr: `${partyLabel(h, l)} सोबत काही बाकी नाही — हिशोब आधीच पूर्ण आहे.` }[l]), lng), "answer");
+        return true;
+      }
+      default:
+        return false;
+    }
+  };
+
+  const handle = useCallback(async (raw: string, source: "voice" | "typed", g: number) => {
+    if (g !== turnGen.current) return;
+    const text = raw.trim();
+    const today = new Date();
+    const ctx = { households: voiceHouseholds(), today };
     const mode = awaiting.current;
     if (source === "typed") voiceMode.current = false;
 
@@ -265,22 +731,93 @@ export function useConversation(worker: Worker | null, households: Household[], 
       if (mode === "confirm" && pendingRef.current) {
         confirmRetries.current += 1;
         if (confirmRetries.current >= 2) return leaveUnconfirmed();
-        return ask(P.repeatConfirm[l], "confirm"); // no answer within 5 s -> ask once more
+        return ask((x) => P.repeatConfirm[x], "confirm"); // no answer within 5 s -> ask once more
       }
       if (mode !== "command" && pendingRef.current && askRetries.current < 1) {
         askRetries.current += 1;
         return ask(lastQuestion.current, mode);
       }
       voiceMode.current = false;
+      if (sessionRef.current) { setSession(false); tone("stop"); } // 8 s of silence ends the hands-free session
       return;
     }
     addTurn({ who: "me", text });
+    const prevFails = fails.current;
+    fails.current = 0;
+    const failed = async () => {
+      // Not understood: first a relevant example, then a way out ("madad") - never a dead end.
+      fails.current = prevFails + 1;
+      voiceMode.current = sessionRef.current;
+      const l = languageOf(text, micLangRef.current);
+      const topic = /advance|udhaar|uchal|diya|diye|mila|mile|dena|paid|owe|₹|\d|एडवांस|उचल|दिए|मिला|देना|रुपये|पैसे/i.test(text) ? "money" : /add|jod|naya ghar|new house|जोड|नया घर|नवीन घर/i.test(text) ? "add" : "general";
+      const name = hhRef.current.find((h) => isEmployer(h))?.display_name ?? "Sharma ji";
+      await say(fails.current >= 2 ? V.stillNotUnderstood(l) : V.notUnderstood(l, topic, name), "error");
+    };
     setPhase("thinking");
-    if (source === "voice") sourceRef.current = "voice";
-    else sourceRef.current = "typed";
+    sourceRef.current = source;
 
     const p = pendingRef.current;
 
+    if (saving.current) {setPhase("idle");return;}
+    const cmd = parseCommand(text, voiceHouseholds());
+    if (cmd) { await runCommand(cmd, g); return; }
+    if (choicesRef.current.length) {
+      const options=choicesRef.current;
+      const spokenOrdinal: Record<string, number> = { pehla: 0, pahla: 0, pehle: 0, first: 0, "पहला": 0, "पहिला": 0, ek: 0, doosra: 1, dusra: 1, second: 1, "दूसरा": 1, "दुसरा": 1, teesra: 2, tisra: 2, third: 2, "तीसरा": 2, "तिसरा": 2 };
+      const word = text.trim().toLowerCase().replace(/[.?!।]/g, "").split(/\s+/)[0] ?? "";
+      const ordinal=/^\d+$/.test(text)?Number(text)-1:spokenOrdinal[word] ?? -1;
+      const period=periodOf(text,today);
+      const matching=options.filter(c=>text===c.label || c.label.includes(text) || (!!period && c.label.includes(period)));
+      const choice=options[ordinal] ?? (matching.length===1?matching[0]:null);
+      if(choice) { offer([]); if (choice.run) { await choice.run(); return; } await say(choice.phrase,"answer"); return; }
+      if(parseYesNo(text)==="cancel") {offer([]);await say(x=>P.cancelled[x],"info");return;}
+      if(!isQuestion(text)) { await failed(); return; }
+    }
+    offer([]);
+    if (await understand(text, g, source)) return;
+    const question=isQuestion(text);
+    if (question || /\b(total|hisaab|kul)\b|एकूण|कुल|हिसाब|हिशोब/i.test(text)) {
+      const answer=await lookup(text,ctx.households,today,micLangRef.current);
+      if(g!==turnGen.current) return;
+      if(answer) {
+        offer(answer.choices??[]);
+        // Service-job answers show the jobs behind them; any other answer clears an older breakdown.
+        const jobRows = (await db.services.toArray()).filter((j) => mentions(text, j.name));
+        setInsight(jobRows.length ? {
+          title: { en: `Service jobs · ${jobRows[0].name}`, hi: `सेवा काम · ${jobRows[0].name}`, mr: `सेवेची कामे · ${jobRows[0].name}` },
+          amount: jobRows.some((j) => j.received !== null) ? jobRows.reduce((a, j) => a + (j.received ?? 0), 0) : null, direction: "in", partyName: jobRows[0].name,
+          period: { en: "all dates", hi: "सभी तारीखें", mr: "सर्व तारखा" },
+          rows: jobRows.map((j) => ({ id: j.id, date: j.date, partyName: j.name, amount: j.received ?? 0, direction: "in" as const, raw: j.raw,
+            label: { en: j.charged != null ? `Received (price ₹${j.charged})` : "Received", hi: j.charged != null ? `मिले (कीमत ₹${j.charged})` : "मिले", mr: j.charged != null ? `मिळाले (किंमत ₹${j.charged})` : "मिळाले" } })),
+        } : null);
+        voiceMode.current=false;
+        await say(answer.phrase,"answer");
+        return;
+      }
+    }
+    if(question && p) { await failed(); return; }
+    if (p?.batch) {
+      const batch=p.batch;
+      if(parseYesNo(text)==="cancel") return cancelPending();
+      if(text.trim().split(/\s+/).length<=3 && parseYesNo(text)==="yes" && batch.rows.every(completeRow)) return confirmPending();
+      const unnamed=batch.rows.findIndex(r=>!r.name.trim());
+      if(unnamed>=0 && !parseYesNo(text) && parseAmountAnswer(text)===null) {
+        return reviewBatch({...batch,rows:batch.rows.map((r,i)=>i===unnamed?{...r,name:text}:r)});
+      }
+      const kind=moneyKind(text);
+      if(kind!=="unspecified" && batch.rows.some(r=>r.unspecified!==null) && parseAmountAnswer(text)===null) {
+        return reviewBatch({...batch,rows:batch.rows.map(r=>r.unspecified===null?r:{...r,[kind]:r.unspecified,unspecified:null})});
+      }
+      const candidates=batch.rows.filter(r=>mentions(text,r.name));
+      const n=parseAmountAnswer(text);
+      if(candidates.length===1 && n!==null) {
+        const row=candidates[0];
+        if(kind==="unspecified" && row.received!==null && row.charged!==null) return ask(batchPhrase(batch),"confirm");
+        const field=kind!=="unspecified"?kind:row.charged===null&&row.received!==null?"received":row.received===null&&row.charged!==null?"charged":"unspecified";
+        return reviewBatch({...batch,rows:batch.rows.map(r=>r!==row?r:{...r,unspecified:null,[field]:n})});
+      }
+      return ask(batchPhrase(batch),"confirm");
+    }
     // ---- answering the read-back
     if (mode === "confirm" && p) {
       const yn = parseYesNo(text);
@@ -288,20 +825,20 @@ export function useConversation(worker: Worker | null, households: Household[], 
       if (yn === "cancel") return cancelPending();
       if (p.kind === "household") {
         if (yn === "no") return cancelPending();
-        return ask(P.repeatConfirm[l], "confirm");
+        return ask((x) => P.repeatConfirm[x], "confirm");
       }
       const corr = applyCorrection(text, p.draft!, ctx);
-      if (corr) return completeDraft(corr.draft); // re-read with the corrected field
-      if (yn === "no") { correctionAsks.current = 0; return ask(P.askWhat[l], "correction"); }
-      return ask(P.repeatConfirm[l], "confirm");
+      if (corr) return completeDraft(corr.draft); // re-read with the corrected field (same draft id)
+      if (yn === "no") { correctionAsks.current = 0; return ask((x) => P.askWhat[x], "correction"); }
+      return ask((x) => P.repeatConfirm[x], "confirm");
     }
     if (mode === "correction" && p?.draft) {
       if (parseYesNo(text) === "cancel") return cancelPending();
       const corr = applyCorrection(text, p.draft, ctx);
       if (corr) return completeDraft(corr.draft);
       correctionAsks.current += 1;
-      if (correctionAsks.current >= 2) return cancelPending();
-      return ask(P.askWhat[l], "correction");
+      if (correctionAsks.current >= 2) { setAwait("confirm"); voiceMode.current = false; setPhase("idle"); return; } // keep the draft; use the buttons
+      return ask((x) => P.askWhat[x], "correction");
     }
     // ---- answering a single missing field
     if (mode === "household" && p?.draft) {
@@ -311,39 +848,63 @@ export function useConversation(worker: Worker | null, households: Household[], 
       // she may have re-said the whole sentence
       const re = parseUtterance(text, ctx);
       if (re.intent === "log" && re.draft?.household_id) return completeDraft({ ...p.draft, ...stripNulls(re.draft) });
-      return ask(askHousehold(hhRef.current, l, null), "household");
+      return ask((x) => askHousehold(voiceHouseholds(), x, null), "household");
     }
     if (mode === "amount" && p?.draft) {
       const amt = parseAmountAnswer(text);
       if (amt != null) return completeDraft({ ...p.draft, amount: amt });
       if (parseYesNo(text) === "cancel" || parseYesNo(text) === "no") return cancelPending();
-      return ask(P.askAmount[l], "amount");
+      return ask((x) => P.askAmount[x], "amount");
     }
     if (mode === "type" && p?.draft) {
       const ty = parseTypeAnswer(text);
       if (ty) return completeDraft({ ...p.draft, type: ty, amount: ty === "work" || ty === "leave" ? null : p.draft.amount });
       if (parseYesNo(text) === "cancel" || parseYesNo(text) === "no") return cancelPending();
-      return ask(P.askType[l], "type");
+      return ask((x) => P.askType[x], "type");
     }
     if (mode === "name" && p?.hd) {
-      const name = text.replace(/[^\p{L}\s]/gu, "").trim().split(/\s+/)[0] ?? "";
-      if (!name) return ask(P.askName[l], "name");
-      return completeHousehold({ ...p.hd, display_name: `${name.charAt(0).toUpperCase()}${name.slice(1)} ji`, aliases: [name.toLowerCase()] });
+      if (parseYesNo(text) === "cancel") return cancelPending();
+      // Keep the whole name ("Mehta House"); a single word gets "ji" as before ("Mehta" -> "Mehta ji").
+      const words = text.replace(/[^\p{L}\p{M}\s]/gu, " ").trim().split(/\s+/).filter((w) => !/^(naam|name|hai|है|ghar|घर|ka|का|nav|नाव|aahe|आहे|is|it's|its)$/i.test(w));
+      if (!words.length) return ask((x) => P.askName[x], "name");
+      const title = words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+      const display = words.length === 1 && !/(ji|जी)$/i.test(title) ? `${title} ji` : title;
+      return completeHousehold({ ...p.hd, display_name: display, aliases: [] });
     }
     if (mode === "pay" && p?.hd) {
       const amt = parseAmountAnswer(text);
       if (amt != null) return completeHousehold({ ...p.hd, monthly_pay: amt });
-      return ask(P.askPay[l], "pay");
+      if (/\b(skip|later|baad mein|baad me|pata nahi|nahi pata|abhi nahi|not sure)\b|बाद में|पता नहीं|नंतर/i.test(text) || parseYesNo(text) === "no") return completeHousehold({ ...p.hd, monthly_pay: 0 });
+      if (parseYesNo(text) === "cancel") return cancelPending();
+      return ask((x) => P.askPay[x], "pay");
+    }
+
+    // ---- a late "haan" right after a tap already saved: nothing to do
+    if (!p && text.trim().split(/\s+/).length<=2 && parseYesNo(text) === "yes" && lastSaved.current && Date.now() - lastSaved.current.at < 20000) {
+      setPhase("idle");
+      voiceMode.current = false;
+      return;
     }
 
     // ---- a new command
-    awaiting.current = "command";
+    setAwait("command");
     if (p) setPend(null);
     let r = parseUtterance(text, ctx);
+    if (question && r.intent !== "total" && r.intent !== "today") {
+      await failed();
+      return;
+    }
+    if (!question && r.intent !== "add_household" && !ctx.households.some(h=>[h.display_name,...h.aliases].some(n=>mentions(text,n))) &&
+      !/ji\b|जी|chutti|छुट्टी|सुट्टी|bartan|jhaadu/i.test(text)) {
+      const rows=parseServices(text);
+      if(rows) return reviewBatch({id:uid("job"),date:serviceDate(text,today),raw:text,rows,language:languageOf(text,micLangRef.current)});
+    }
     if (r.intent === "unknown" || r.confidence < 0.6) {
       const keys = await getKeys();
-      if (keys.anthropic) {
-        const llm = await llmParse(text, hhRef.current, today, keys);
+      if (g !== turnGen.current) return;
+      if (keys.anthropic && !OFFLINE()) {
+        const llm = await llmParse(text, ctx.households, today, keys); // bounded (8 s, no retries)
+        if (g !== turnGen.current) return; // she moved on while we waited
         if (llm && llm.intent !== "unknown" && llm.confidence > r.confidence) r = llm;
       }
     }
@@ -355,66 +916,231 @@ export function useConversation(worker: Worker | null, households: Household[], 
       case "total": {
         const month = r.month ?? monthKey(today);
         setLastAnswer({ household_id: r.household_id ?? null, month });
+        const [es, ps] = await Promise.all([entriesForMonth(month), paymentsForMonth(month)]);
+        if (g !== turnGen.current) return;
         if (r.household_id) {
           const h = hhRef.current.find((x) => x.id === r.household_id)!;
-          const pd = computePayday(h, entriesRef.current, month);
-          await say(paydayPhrase(h, pd, l), "answer", r.via);
+          const pd = computePayday(h, es, month, ps);
+          setInsight(null);
+        await say((x) => paydayPhrase(h, pd, x), "answer", r.via);
         } else {
-          const items = hhRef.current.map((h) => ({ h, p: computePayday(h, entriesRef.current, month) }));
-          await say(allTotalsPhrase(items, l), "answer", r.via);
+          const real = hhRef.current.filter((h) => !h.demo && isEmployer(h)); // salary totals: employers only, never people she pays
+          const list = real.length ? real : hhRef.current.filter(isEmployer); // demo balances never mix with real ones
+          const items = list.map((h) => ({ h, p: computePayday(h, es, month, ps) }));
+          setInsight(null);
+        await say((x) => allTotalsPhrase(items, x), "answer", r.via);
         }
         voiceMode.current = false;
         return;
       }
-      case "today":
-        await say(todayPhrase(entriesRef.current, hhRef.current, l, r.date!, today), "answer", r.via);
+      case "today": {
+        const es = await entriesBetween(r.date!, r.date!);
+        if (g !== turnGen.current) return;
+        setInsight(null);
+        await say((x) => todayPhrase(es, hhRef.current, x, r.date!, today), "answer", r.via);
         voiceMode.current = false;
         return;
+      }
       default:
-        voiceMode.current = false;
-        await say(P.notUnderstood[l], "error");
+        await failed();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask, say, completeDraft, completeHousehold, confirmPending, cancelPending, leaveUnconfirmed]);
 
   handleRef.current = handle;
 
-  /** Mic button: one tap starts, a second tap stops. */
-  const toggleMic = useCallback(() => {
-    if (phase === "listening") return stopListening();
-    if (phase === "speaking") stopSpeaking();
+  /** After a voice turn: in a session, re-open the mic - but only if the reply played and nothing newer happened. */
+  // Saving or cancelling advances the turn counter internally, so the session flag (not the counter) decides:
+  // a tap, typing, navigation by tap or a mic problem all end the session explicitly.
+  const rearm = (_g: number, force = false) => {
+    if (!sessionRef.current || listener.current || saving.current) return;
+    if (!force && !lastPlayed.current) { setSession(false); return; } // never listen after a reply she may not have heard
+    if (++sessionTurns.current > SESSION_MAX_TURNS) { setSession(false); return; }
     void startListening(pendingRef.current ? awaiting.current : "command");
-  }, [phase, startListening, stopListening]);
+  };
 
-  const submitText = useCallback((text: string) => {
+  const endSession = useCallback(() => {
+    setSession(false);
     listener.current?.abort();
     listener.current = null;
-    void handle(text, "typed");
+    voiceMode.current = false;
+    if (phaseRef.current === "listening") setPhase("idle");
+  }, []);
+
+  const PLACE: Record<string, string> = { assistant: "#/", records: "#/records", people: "#/people", overview: "#/overview", settings: "#/settings" };
+  /** Voice commands: replay, detail, mute, end, help, language, navigation. A draft on screen is always kept. */
+  const runCommand = async (c: Command, g: number) => {
+    const l = (ctxRef.current.lang ?? languageOf("", micLangRef.current)) as ScreenLang;
+    voiceMode.current = sessionRef.current;
+    switch (c.kind) {
+      case "replay": {
+        const fn = pendingRef.current?.readBack ?? lastSaid.current;
+        if (fn) await say(fn, "question", undefined, { log: false });
+        return;
+      }
+      case "detail":
+        await say(detail(insightRef.current?.rows ?? [], l), "answer");
+        return;
+      case "mute":
+        voiceAction.current = "mute";
+        addTurn({ who: "app", text: V.muted(l)("hi").display, byLang: { hi: V.muted(l)("hi").display, mr: V.muted(l)("mr").display, en: V.muted(l)("hi").en ?? "" }, kind: "info" });
+        setSpeechMuted(true); // immediately, not after the next render
+        controlsRef.current.setMuted?.(true);
+        setPhase("idle");
+        // She muted on purpose and may say "awaaz chalu": the mic re-opens once more. After that, replies she
+        // cannot hear end the session (the rule: never listen after a reply she may not have heard).
+        lastPlayed.current = true;
+        return;
+      case "unmute":
+        voiceAction.current = "mute";
+        setSpeechMuted(false);
+        controlsRef.current.setMuted?.(false);
+        await say(V.unmuted(l), "info");
+        return;
+      case "end":
+        endSession();
+        await say(V.ended(l), "info");
+        lastPlayed.current = false; // so nothing re-arms
+        return;
+      case "continue":
+        if (!sessionRef.current) setSession(true);
+        await say(V.goOn(l), "question");
+        return;
+      case "help":
+        await say(V.help(l, { draft: !!pendingRef.current, name: hhRef.current.find((h) => isEmployer(h))?.display_name ?? "Sharma ji" }), "answer");
+        return;
+      case "language":
+        micLangRef.current = c.lang;
+        setMicLang(c.lang);
+        ctxRef.current = { ...ctxRef.current, lang: c.lang };
+        await say(V.language(c.lang), "info");
+        return;
+      case "navigate": {
+        voiceAction.current = "nav";
+        const hash = c.partyId ? `#/people/${encodeURIComponent(c.partyId)}` : PLACE[c.to];
+        controlsRef.current.navigate?.(hash);
+        await new Promise((r) => setTimeout(r, 60)); // let the page render before announcing it
+        if (g !== turnGen.current) return;
+        await say(V.opened(c.to, l, c.partyName), "info");
+        return;
+      }
+    }
+  };
+
+  /** Speak button: one tap starts a hands-free session; a second tap stops listening. Tapping while it speaks stops the voice and listens. */
+  const toggleMic = useCallback(() => {
+    if (phaseRef.current === "listening") return stopListening();
+    if (!sessionRef.current) setSession(true);
+    void startListening(pendingRef.current ? awaiting.current : "command");
+  }, [startListening, stopListening]);
+
+  const submitText = useCallback((text: string) => {
+    const g = bump();
+    setSession(false); // typing means hands-free is off
+    listener.current?.abort();
+    listener.current = null;
+    stopSpeaking();
+    setNotice(null);
+    void handle(text, "typed", g).catch(()=>{ if(g===turnGen.current) void say(x=>P.notUnderstood[x],"error"); });
   }, [handle]);
 
-  const startNo = useCallback(() => {
-    const l = workerRef.current?.language ?? "hi";
-    if (pendingRef.current?.kind === "household") return void cancelPending();
+  /** Stop everything the app is saying or listening to. Keeps the draft. (Mute, navigation.) */
+  const interrupt = useCallback(() => {
+    bump();
+    setSession(false);
+    listener.current?.abort();
+    listener.current = null;
+    voiceMode.current = false;
+    stopSpeaking();
+    setInterim("");
+    if (phaseRef.current !== "idle") setPhase("idle");
+  }, []);
+
+  /** "Hear again": replays the current read-back (or the last reply) through the same playback path. */
+  const replay = useCallback(async () => {
+    bump();
+    listener.current?.abort();
+    listener.current = null;
+    voiceMode.current = false;
+    const fn = lastSaid.current ?? pendingRef.current?.readBack;
+    if (!fn) return;
+    await say(fn, "question", undefined, { log: false });
+  }, [say]);
+
+  /** Quick buttons (Worked / Leave / Advance / Extra): a draft built by hand goes to the same confirmation. */
+  const startDraft = useCallback((d: Omit<Draft, "id" | "confidence" | "raw_text" | "household_guess"> & Partial<Draft>) => {
+    bump();
+    listener.current?.abort();
+    listener.current = null;
+    voiceMode.current = false;
+    setNotice(null);
+    sourceRef.current = "manual";
+    const draft: Draft = { household_guess: null, raw_text: "(added by hand)", confidence: 1, ...d, id: undefined };
+    void completeDraft(ensureDraftId(draft));
+  }, [completeDraft]);
+
+  /** The correction form changes the pending draft directly (kept when the screen language changes). */
+  const patchDraft = useCallback((patch: Partial<Draft>) => {
+    const p = pendingRef.current;
+    if (!p?.draft) return;
+    const d = { ...p.draft, ...patch, id: p.draft.id };
+    if (patch.type === "work" || patch.type === "leave") d.amount = null;
+    const ok = draftComplete(d);
+    const fn:PhraseFn|null=ok ? entryReadBack(d, { h: hhRef.current.find((h) => h.id === d.household_id), name: d.household_guess ?? "?" }, new Date(), replyLangOf(d.raw_text)) : null;
+    lastSaid.current=fn;
+    setPend({kind:"entry",draft:d,readBack:fn});
+    if (ok) setAwait("confirm");
+  }, []);
+
+  /** Correction finished in the form: read the corrected entry back. */
+  const rereadDraft = useCallback(() => {
+    const p = pendingRef.current;
+    if (!p?.draft) return;
+    bump();
+    voiceMode.current = false;
+    void completeDraft(p.draft);
+  }, [completeDraft]);
+
+  /** "Say the correction": ask what to change, then listen (only if the question played). */
+  const sayCorrection = useCallback(() => {
+    bump();
+    voiceMode.current = true;
     correctionAsks.current = 0;
-    void ask(P.askWhat[l], "correction");
-  }, [ask, cancelPending]);
+    void ask((x) => P.askWhat[x], "correction");
+  }, [ask]);
 
   // Speak the welcome line once per first run.
   const welcomed = useRef(false);
   const welcome = useCallback(() => {
-    if (welcomed.current || !workerRef.current) return;
+    if (welcomed.current) return;
     welcomed.current = true;
-    void say(P.welcome[workerRef.current.language], "info");
+    void say((x) => P.welcome[x], "info");
   }, [say]);
 
   return {
-    lang, phase, interim, turns, pending, lastAnswer, awaiting: awaiting.current,
-    toggleMic, submitText, confirmPending, cancelPending, startNo, welcome, say,
+    choices, micLang, chooseMicLang,
+    editBatch:(batch:ServiceBatch,read=false)=>{if(saving.current)return;interrupt();offer([]);void reviewBatch(batch,read);},
+    phase, interim, turns, pending, lastAnswer, awaiting: awaitingState, voice, saveState, notice, setNotice,
+    toggleMic, submitText, confirmPending, cancelPending, welcome, say, interrupt, replay, startDraft, patchDraft,
+    rereadDraft, sayCorrection, insight, session, endSession,
+    /** True once if the last route / mute change came from a voice command (so the shell does not interrupt it). */
+    consumeVoiceAction: (kind: "nav" | "mute") => { if (voiceAction.current === kind) { voiceAction.current = null; return true; } return false; },
+    /** Correction form for money going out: edits the pending draft in place. */
+    patchLedger: (patch: Partial<LedgerDraft>) => {
+      const p = pendingRef.current;
+      if (!p?.ledger) return;
+      const d = { ...p.ledger, ...patch, id: p.ledger.id };
+      const ok = !!(d.amount && d.amount > 0) && !!(d.party_id || d.party_name);
+      setPend({ kind: "ledger", ledger: d, open: p.open, readBack: ok ? ledgerReadBack(d, hhRef.current, p.open ?? []) : null });
+      if (ok) setAwait("confirm");
+    },
   };
 }
 
 function stripNulls(d: Draft): Partial<Draft> {
   const out: Partial<Draft> = {};
   for (const [k, v] of Object.entries(d)) if (v != null && !(Array.isArray(v) && !v.length)) (out as Record<string, unknown>)[k] = v;
+  delete out.id;
   return out;
 }
+
+export type { Phrase };

@@ -33,8 +33,16 @@ for i in $(seq 1 50); do curl -sf localhost:18089/healthz >/dev/null && break; s
 curl -sf localhost:18089/healthz | grep -q ok && ok "/healthz ok"
 curl -sf localhost:18089/ | grep -q 'id="root"' && ok "/ serves the app"
 curl -sf -o /dev/null localhost:18089/house/h-sharma && ok "deep links fall back to the app (SPA)"
-curl -sfI localhost:18089/manifest.webmanifest | grep -qi 'application/manifest+json' && ok "PWA manifest served"
-curl -sf -o /dev/null localhost:18089/sw.js && ok "service worker served"
+# Content types matter: a module script served as application/octet-stream leaves the page blank
+# while /healthz still answers ok.
+ctype() { curl -sfI "localhost:18089/$1" | tr -d '' | grep -i '^content-type:' | head -1; }
+need() { ctype "$1" | grep -qi "$2" || { echo "  FAIL $1 -> $(ctype "$1") (want $2)"; exit 1; }; ok "$1 -> $2"; }
+need "" "text/html"
+need manifest.webmanifest "application/manifest+json"
+need sw.js "javascript"
 JS=$(curl -sf localhost:18089/ | grep -o 'assets/index-[^"]*\.js' | head -1)
-curl -sf -o /dev/null "localhost:18089/$JS" && ok "app bundle served ($JS)"
+CSS=$(curl -sf localhost:18089/ | grep -o 'assets/index-[^"]*\.css' | head -1)
+need "$JS" "javascript"
+need "$CSS" "text/css"
+curl -sf localhost:18089/sw.js | grep -q "$JS" && ok "service worker precaches $JS"
 printf '\n\033[32mALL CHECKS PASSED\033[0m\n'

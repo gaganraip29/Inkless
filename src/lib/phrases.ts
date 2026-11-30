@@ -2,7 +2,7 @@
 //   display - what is shown on screen (Hinglish in Latin script for Hindi, as the worker speaks it)
 //   speech  - what the phone's voice reads (Devanagari, so hi-IN / mr-IN voices pronounce it well;
 //             amounts as digits, which the TTS engine reads out as words)
-import type { Draft, EmployerLang, Entry, EntryType, Household, HouseholdDraft, Lang, Worker } from "./types";
+import type { Draft, EmployerLang, Entry, EntryType, Household, HouseholdDraft, Lang, ScreenLang, Worker } from "./types";
 import type { Payday } from "./payday";
 import { amountWords, formatINR } from "./numbers";
 import { fromIso, iso, addDays, monthLabel, MONTH_NAMES } from "./dates";
@@ -11,6 +11,7 @@ import { DOMESTIC, type Vocabulary } from "../vocab/domestic";
 
 export interface Phrase {
   display: string;
+  speechLang?: ScreenLang;
   speech: string;
   /** English translation shown on screen when the interface language is English. */
   en?: string;
@@ -48,6 +49,12 @@ export function householdName(h: Household | undefined, lang: Lang, forSpeech: b
     if (deva) return `${deva} जी`;
   }
   return h.display_name;
+}
+
+/** Household name as shown on screen in the chosen screen language. */
+export function householdLabel(h: Household | undefined, screen: ScreenLang): string {
+  if (!h) return "?";
+  return screen === "mr" ? householdName(h, "mr", false) : h.display_name;
 }
 
 export function taskLabel(id: string, lang: Lang, forSpeech: boolean, vocab: Vocabulary = DOMESTIC): string {
@@ -158,7 +165,7 @@ function askHouseholdLocal(households: Household[], lang: Lang, heard: string | 
   return { display: `${pre}कोणतं घर? ${list(shortD, lang, false)}?`, speech: `${pre}कोणतं घर? ${list(shortS, lang, true)}?` };
 }
 
-const P_EN: Record<string, string> = {"askAmount": "How many rupees?", "askType": "Work, leave, advance or extra?", "askWhat": "What should change? Say the household, the amount or the day.", "askName": "Name of the new household?", "askPay": "How many rupees a month?", "saved": "Saved ✓", "householdSaved": "New household added ✓", "cancelled": "Cancelled. Nothing was saved.", "notUnderstood": "Didn't understand. Please say it again, e.g. \"Sharma ji, jhaadu-bartan ho gaya\".", "repeatConfirm": "Is that right? Say yes (haan) or no (nahi).", "leftUnsaved": "Not saved yet. If it is correct, tap ✓.", "noSpeech": "Voice input isn't available on this device. You can type below instead.", "welcome": "Your records are saved only on your phone. Tap the mic and speak."};
+const P_EN: Record<string, string> = {"askAmount": "How many rupees?", "askType": "Work, leave, advance or extra?", "askWhat": "What should change? Say the household, the amount or the day.", "askName": "Name of the new household?", "askPay": "How many rupees a month?", "saved": "Saved ✓", "householdSaved": "New household added ✓", "cancelled": "Cancelled. Nothing was saved.", "notUnderstood": "Didn't understand. Please say it again, e.g. \"Sharma ji, jhaadu-bartan ho gaya\".", "repeatConfirm": "Is that right? Say yes (haan) or no (nahi).", "leftUnsaved": "Not saved yet. If it is correct, tap ✓.", "noSpeech": "Voice input isn't available on this device. You can type below instead.", "welcome": "Your records are saved only on your phone. Tap Speak and talk.", "testVoice": "This is a voice test. Your records will be read out like this.", "saveFailed": "Could not save. Your entry is still here — tap Confirm to try again."};
 
 export const P: Record<string, Record<Lang, Phrase>> = {
   askAmount: { hi: { display: "Kitne rupaye?", speech: "कितने रुपये?" }, mr: { display: "किती रुपये?", speech: "किती रुपये?" } },
@@ -192,6 +199,14 @@ export const P: Record<string, Record<Lang, Phrase>> = {
     hi: { display: "Aapka hisaab sirf aapke phone par save hota hai. Mic dabaiye aur boliye.", speech: "आपका हिसाब सिर्फ़ आपके फ़ोन पर सेव होता है। माइक दबाइए और बोलिए।" },
     mr: { display: "तुमचा हिशोब फक्त तुमच्या फोनवर जतन होतो. माइक दाबा आणि बोला.", speech: "तुमचा हिशोब फक्त तुमच्या फोनवर जतन होतो. माइक दाबा आणि बोला." },
   },
+  testVoice: {
+    hi: { display: "Yeh awaaz ki jaanch hai. Aapka hisaab aise padh kar sunaya jayega.", speech: "यह आवाज़ की जाँच है। आपका हिसाब ऐसे पढ़कर सुनाया जाएगा।" },
+    mr: { display: "ही आवाजाची चाचणी आहे. तुमचा हिशोब असा वाचून दाखवला जाईल.", speech: "ही आवाजाची चाचणी आहे. तुमचा हिशोब असा वाचून दाखवला जाईल." },
+  },
+  saveFailed: {
+    hi: { display: "Save nahi hua. Entry yahin hai — dobara ✓ dabaiye.", speech: "सेव नहीं हुआ। एंट्री यहीं है, दोबारा हरा बटन दबाइए।" },
+    mr: { display: "जतन झालं नाही. नोंद इथेच आहे — पुन्हा ✓ दाबा.", speech: "जतन झालं नाही. नोंद इथेच आहे, पुन्हा हिरवं बटण दाबा." },
+  },
 };
 
 for (const [k, v] of Object.entries(P)) {
@@ -202,11 +217,34 @@ for (const [k, v] of Object.entries(P)) {
 /** FR-12: "Sharma ji ka kitna hua?" -> days worked, leave, advances, extras and the amount owed. */
 export function paydayPhrase(h: Household, p: Payday, lang: Lang): Phrase {
   const [, mm] = p.month.split("-").map(Number);
-  const en = `${h.display_name}, ${MONTH_NAMES.en[mm - 1]}: ${p.days_worked} days worked, ${p.leave_days} leave (${p.allowed_leave} allowed), ₹${formatINR(p.advances)} advance, ₹${formatINR(p.extras)} extra${p.leave_deduction ? `, leave deduction ₹${formatINR(p.leave_deduction)}` : ""}. Amount due: ₹${formatINR(p.owed)}.${p.unconfirmed ? ` (${p.unconfirmed} entries not yet confirmed)` : ""}`;
+  const en = `${h.display_name}, ${MONTH_NAMES.en[mm - 1]}: ${p.days_worked} days worked, ${p.leave_days} leave (${p.allowed_leave} allowed), ₹${formatINR(p.advances)} advance, ₹${formatINR(p.extras)} extra${p.leave_deduction ? `, leave deduction ₹${formatINR(p.leave_deduction)}` : ""}. Amount due: ₹${formatINR(p.owed)}.${paidEn(p)}${p.unconfirmed ? ` (${p.unconfirmed} entries not yet confirmed)` : ""}`;
   return { ...paydayLocal(h, p, lang), en };
 }
 
+function paidEn(p: Payday): string {
+  if (!p.received) return "";
+  if (p.excess) return ` Received ₹${formatINR(p.received)}, ₹${formatINR(p.excess)} more than due.`;
+  return ` Received ₹${formatINR(p.received)}. Still to get: ₹${formatINR(p.pending)}.`;
+}
+
+/** The "received / still to get" sentence, in the spoken language. Empty when nothing was received. */
+function paidLocal(p: Payday, lang: Lang): Phrase {
+  if (!p.received) return { display: "", speech: "" };
+  if (lang === "hi") {
+    if (p.excess) return { display: ` Mila ₹${formatINR(p.received)} — banta se ₹${formatINR(p.excess)} zyada.`, speech: ` मिला ${p.received} रुपये, बनता से ${p.excess} रुपये ज़्यादा।` };
+    return { display: ` Mila ₹${formatINR(p.received)}. Baaki ₹${formatINR(p.pending)}.`, speech: ` मिला ${p.received} रुपये। बाकी ${p.pending} रुपये।` };
+  }
+  if (p.excess) return { display: ` मिळाले ₹${formatINR(p.received)} — देयपेक्षा ₹${formatINR(p.excess)} जास्त.`, speech: ` मिळाले ${p.received} रुपये, देयपेक्षा ${p.excess} रुपये जास्त.` };
+  return { display: ` मिळाले ₹${formatINR(p.received)}. बाकी ₹${formatINR(p.pending)}.`, speech: ` मिळाले ${p.received} रुपये. बाकी ${p.pending} रुपये.` };
+}
+
 function paydayLocal(h: Household, p: Payday, lang: Lang): Phrase {
+  const base = paydayBase(h, p, lang);
+  const paid = paidLocal(p, lang);
+  return { display: base.display + paid.display, speech: base.speech + paid.speech };
+}
+
+function paydayBase(h: Household, p: Payday, lang: Lang): Phrase {
   const [, m] = p.month.split("-").map(Number);
   if (lang === "hi") {
     const ded = p.leave_deduction ? `, chutti katauti ${formatINR(p.leave_deduction)}` : "";
@@ -293,36 +331,46 @@ export function employerSummary(worker: Worker, h: Household, p: Payday, lang: E
       p.leave_deduction ? `Leave deduction: ${formatINR(p.leave_deduction)} (${p.excess_leave} extra day${p.excess_leave > 1 ? "s" : ""} × ${formatINR(p.per_day)})` : null,
       `Monthly pay: ${formatINR(p.monthly_pay)}`,
       `Amount due: ₹${formatINR(p.owed)}`,
+      p.received ? `Received: ₹${formatINR(p.received)}` : null,
+      p.received ? (p.excess ? `Received more than due: ₹${formatINR(p.excess)}` : `Balance: ₹${formatINR(p.pending)}`) : null,
       `Recorded by voice on ${who}'s phone, entry by entry.`,
       `— Keep your own record: ${appUrl}`,
     ].filter(Boolean).join("\n");
   }
   if (lang === "hi") {
     return [
-      `मेरा हिसाब · ${who} · ${month} · ${householdName(h, "hi", true).replace(/\s+जी$/, "")} परिवार`,
+      `मेरा हिसाब · ${who} · ${month} · ${householdName(h, "hi", true).replace(/\s+(जी|ji)$/i, "")} परिवार`,
       `काम के दिन: ${p.days_worked} · छुट्टी: ${p.leave_days} (${p.allowed_leave} की छूट) · एडवांस: ${formatINR(p.advances)} · एक्स्ट्रा: ${formatINR(p.extras)}`,
       p.leave_deduction ? `छुट्टी कटौती: ${formatINR(p.leave_deduction)}` : null,
       `महीने का वेतन: ${formatINR(p.monthly_pay)}`,
-      `बकाया राशि: ₹${formatINR(p.owed)}`,
+      `देय राशि: ₹${formatINR(p.owed)}`,
+      p.received ? `मिला: ₹${formatINR(p.received)}` : null,
+      p.received ? (p.excess ? `देय से ज़्यादा मिला: ₹${formatINR(p.excess)}` : `बाकी: ₹${formatINR(p.pending)}`) : null,
       `${who} के फ़ोन पर, हर एंट्री बोलकर दर्ज की गई।`,
       `— अपना हिसाब खुद रखें: ${appUrl}`,
     ].filter(Boolean).join("\n");
   }
   return [
-    `मेरा हिशोब · ${who} · ${month} · ${householdName(h, "mr", true).replace(/\s+जी$/, "")} कुटुंब`,
+    `माझा हिशोब (Mera Hisaab) · ${who} · ${month} · ${householdName(h, "mr", true).replace(/\s+(जी|ji)$/i, "")} कुटुंब`,
     `कामाचे दिवस: ${p.days_worked} · सुट्ट्या: ${p.leave_days} (${p.allowed_leave} मान्य) · उचल: ${formatINR(p.advances)} · एक्स्ट्रा: ${formatINR(p.extras)}`,
     p.leave_deduction ? `सुट्टी कपात: ${formatINR(p.leave_deduction)}` : null,
     `मासिक पगार: ${formatINR(p.monthly_pay)}`,
     `देय रक्कम: ₹${formatINR(p.owed)}`,
+    p.received ? `मिळाले: ₹${formatINR(p.received)}` : null,
+    p.received ? (p.excess ? `देयपेक्षा जास्त मिळाले: ₹${formatINR(p.excess)}` : `बाकी: ₹${formatINR(p.pending)}`) : null,
     `${who} यांच्या फोनवर, प्रत्येक नोंद बोलून केली.`,
     `— स्वतःचा हिशोब ठेवा: ${appUrl}`,
   ].filter(Boolean).join("\n");
 }
 
-export function typeLabel(t: EntryType, lang: Lang, ui: "en" | "native" = "native"): string {
-  return ui === "en" ? EN_TYPE[t] : TYPE_WORD[lang][t].display;
+/** Entry type as shown on screen. */
+export function typeLabel(t: EntryType, screen: ScreenLang): string {
+  return screen === "en" ? EN_TYPE[t] : TYPE_WORD[screen][t].display;
 }
 
-export function taskLabelUi(id: string, lang: Lang, ui: "en" | "native"): string {
-  return ui === "en" ? enTask(id) : taskLabel(id, lang, false);
+export function taskLabelUi(id: string, screen: ScreenLang): string {
+  return screen === "en" ? enTask(id) : taskLabel(id, screen, false);
 }
+
+/** A phrase builder: each reply can be shown in any screen language and spoken in the spoken language. */
+export type PhraseFn = (l: Lang) => Phrase;

@@ -6,7 +6,7 @@ No API keys or environment variables are needed for anything on this page.
 
 | Platform | Command | What it checks |
 |---|---|---|
-| Linux / macOS / WSL | `bash scripts/verify.sh` | install → type-check → 87 unit tests → production build → Docker build, run and HTTP probes |
+| Linux / macOS / WSL | `bash scripts/verify.sh` | install → type-check → 121 unit tests → production build → Docker build, run, HTTP and content-type probes |
 | Windows PowerShell | `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` | the same |
 | Docker only | `docker build -f Dockerfile.test -t mera-hisaab-test .` | type-check + all unit tests inside a container |
 
@@ -25,54 +25,49 @@ Use **Chrome** (Android or desktop). Allow the microphone when asked. Speech rec
 
 ## 3. Manual test script (5 minutes)
 
-The screen is in **English** by default; tap **EN / हिं** in the top bar to switch the interface to Hindi/Marathi and back. Spoken input and voice replies stay in Hindi/Marathi either way.
+On first run pick the **spoken** language (हिंदी or मराठी) and the **screen** language (English, Hinglish or मराठी). They are independent; the screen language can be changed any time from the selector in the top bar without losing an unsaved draft.
 
-
-Each line can be **spoken** after tapping 🎤, or **typed** in **⌨️ Likh kar** (the type box uses the same dialogue engine).
+Each line can be **spoken** after tapping **Speak**, or **typed** in **⌨️ Type instead** (the type box uses the same dialogue engine).
 
 | # | Do / say | Expected result |
 |---|---|---|
-| 1 | Open the app, tap **हिंदी** | Home screen; three households (Gupta, Sharma, Verma); welcome line spoken in a female voice |
-| 2 | `Sharma ji, jhaadu-bartan ho gaya, paanch sau advance mila` | Read-back: *Sharma ji — jhaadu, bartan, paanch sau rupaye advance. Sahi hai?* + ✓ / ✗ buttons |
-| 3 | `nahi, teen sau` | Read-back again with **teen sau** |
-| 4 | `haan` | ✅ *Likh liya ✓* + chime; Sharma card shows ₹300 advance |
-| 5 | `Aaj Verma ji ke yahan chutti` → `ho` | Leave saved for Verma, today |
-| 6 | `Gupta ji ke yahan party ka kaam, do sau extra` → `haan` | Extra ₹200 saved for Gupta |
-| 7 | `Mehra ji ke yahan bartan ho gaya` | *"mehra" nahi mila. Kaunse ghar? Gupta, Sharma ya Verma?* → say `Verma` → read-back → `ho` |
-| 8 | `Sharma ji ka kitna hua?` | Spoken answer with days, leave, advance, extra and **Aapka hisaab: ₹…** |
-| 9 | `Aaj kahan kaam kiya?` | Today's recap across households |
-| 10 | `Naya ghar, Mehta ji, chaar hazaar mahina, jhaadu-bartan, do chutti` → `haan` | A new household card "Mehta ji" appears |
-| 11 | Tap **Sharma ji** card | Payday card with formula, employer summary (switch English / हिंदी / मराठी), 📤 Share opens the share sheet or WhatsApp |
-| 12 | Tap an entry → ✏️ edit the amount → 💾 | Amount changes; tapping the entry shows the original words and the edit history |
-| 13 | Reload the page / close and reopen the tab | Everything is still there |
-| 14 | ⚙️ → **Load a sample month** | Realistic balances on every card |
-| 15 | ⚙️ → **मराठी**, then say `गुप्ते काकूंकडून पाचशे रुपये उचल घेतली` → `हो` | Marathi read-back and save |
-| 16 | Open `/#/bench` | **30 / 30 sentences parsed correctly**; type any sentence to see the parsed JSON |
+| 1 | Open the app, tap **हिंदी**, tap **🔊 Test voice** | The phone plays one line; the app asks *"Did you hear it?"* — it never assumes you did |
+| 2 | **Start**, then add `Sharma`, `3000` by hand (or say `Naya ghar, Sharma ji, teen hazaar mahina`) | One real household card with **Worked / Leave / Advance / Extra** |
+| 3 | `Sharma ji, paanch sau advance mila` | Confirmation card: **₹500**, **Advance**, **Sharma ji**, Today — big; original words under "What you said" |
+| 4 | `nahi, teen sau` | Card changes to **₹300** and is read again |
+| 5 | Tap **✓ Confirm** twice quickly | One ₹300 advance saved; "Saved ✓" appears only after the write |
+| 6 | On the Sharma card tap **Advance**, type `450`, then switch the screen language | The 450 is still there; **Next** → confirmation |
+| 7 | **🔇** while it is speaking; then **🔊 Hear again** | Voice stops at once; Hear again says it is muted; unmute → Hear again plays |
+| 8 | Tap **Sharma ji** → **＋ Salary received** `2000` | Due / Received / Balance at the top; "Still to get" updates |
+| 9 | **Change pay or leave terms** → from next month → `3600` | This month unchanged; ▶ next month shows ₹3,600 "from <month>" |
+| 10 | **📤 Share on WhatsApp**, then cancel the share sheet | You stay on the summary ("Not shared.") |
+| 11 | ⚙️ → **Export backup**, then **Restore backup** with the same file | "0 added (N already here)"; nothing duplicated |
+| 12 | ⚙️ → spoken **मराठी**, say `गुप्ते काकूंकडून पाचशे रुपये उचल घेतली` → `हो` | Marathi read-back and save |
+| 13 | Open `/#/bench` | **30 / 30 sentences parsed correctly** |
 
-Correction variants to try at step 3: `nahi, Verma ji` (changes household), `nahi, kal` (changes date to yesterday), plain `nahi` (the app asks what to change).
+Correction variants: `nahi, Verma ji` (household), `nahi, kal` (date), plain `nahi` (asks what to change), or **✏️ Correct** to fix it by hand.
 
 ## 4. Hooks for automated (AI / headless) evaluation
 
-* Stable selectors: `[data-testid=ui-toggle]` (interface EN ⇄ हिं), `[data-testid=mic]`, `type-input`, `conversation-log`, `turn-me`, `turn-app`, `confirm-bar`, `household-h-sharma`, `payday-card`, `owed`, `summary`, `entry-row`, `bench-score`, `bench-input`, `bench-json`.
-* Headless browsers have no microphone: drive the flow through `[data-testid=type-input]` + Enter. The app works the same; read-back appears as text in `conversation-log` (speech output is skipped when the browser has no voices).
-* `/#/bench` needs no setup and shows the score in `[data-testid=bench-score]`.
-* Example (Playwright):
+* Stable selectors: `screen-lang`, `mute`, `mic`, `type-input`, `draft-card`, `draft-amount`, `draft-type`, `draft-house`, `confirm`, `correct`, `correct-amount`, `hear-again`, `voice-status` (with `data-status`), `notice`, `household-<id>`, `quick-<type>-<id>`, `quick-amount-<id>`, `quick-next-<id>`, `payday-card`, `owed`, `received`, `balance`, `add-payment`, `payment-amount`, `payment-save`, `change-terms`, `terms-from`, `terms-pay`, `terms-save`, `summary`, `share`, `export`, `restore-file`, `restore-plan`, `restore-go`, `test-voice-btn`, `bench-score`.
+* Headless browsers have no microphone: drive the flow through `[data-testid=type-input]` + Enter, or replace `window.SpeechRecognition` **and** `window.webkitSpeechRecognition` (Chrome now has the unprefixed one) with a scripted fake.
+* Playback-failure check: replace `speechSynthesis.speak` with a no-op; after ~3.5 s `voice-status` has `data-status="failed"`, the draft stays with Confirm/Correct, and the recogniser is not started again.
 
-```js
-await page.goto("http://localhost:8080/");
-await page.getByText("हिंदी").first().click();
-await page.getByRole("button", { name: /Likh kar/ }).click();
-const say = async (t) => { await page.getByTestId("type-input").fill(t); await page.keyboard.press("Enter"); };
-await say("Sharma ji, jhaadu-bartan ho gaya, paanch sau advance mila");
-await expect(page.getByTestId("conversation-log")).toContainText("paanch sau rupaye advance. Sahi hai?");
-await say("nahi, teen sau");
-await expect(page.getByTestId("conversation-log")).toContainText("teen sau rupaye advance");
-await say("haan");
-await say("Sharma ji ka kitna hua?");
-await expect(page.getByTestId("conversation-log")).toContainText("Aapka hisaab");
-await page.goto("http://localhost:8080/#/bench");
-await expect(page.getByTestId("bench-score")).toContainText("30 / 30");
-```
+### Browser checks run for v2 (Chrome, desktop)
+
+1. **Language change mid-draft:** Advance → type 450 → switch screen to मराठी → value still 450; Next → Correct → 425 → switch to Hinglish → value 425, card ₹425.
+2. **Offline manual entry (production build):** `npm run build && npx vite preview --port 8080`; open once online and wait for the service worker (`navigator.serviceWorker.ready`); stop the server (or use airplane mode on a phone); reload → app opens (JS/CSS served from cache storage); Advance 250 → Confirm → reload → the entry is still shown.
+
+### Single-mic interface (plan.md Phases 4–5)
+
+Run `npm run build`, then `node scripts/test-v4.mjs` (headless Chrome).
+
+What it checks:
+- Every screen at 360, 390, 768 and 1440 px, at 100% and 130% text, in Hinglish, Marathi and English, with a long household name.
+- No horizontal scroll, no clipped figure, total or table cell, and only one icon (the mic).
+- Save / Change appear only after failed playback, and a double tap saves once.
+
+Screenshots go to `docs/screens/v4/`. The classic layout is still reachable with `?ui=v3`.
 
 ## 5. Voice output
 

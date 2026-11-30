@@ -1,14 +1,14 @@
 import { useState, type ReactNode } from "react";
 import type { Entry, Household, Lang } from "../lib/types";
-import { householdName, taskIcon, taskLabelUi, typeLabel } from "../lib/phrases";
-import { getUi } from "../lib/i18n";
+import { householdLabel, taskIcon, taskLabelUi, typeLabel } from "../lib/phrases";
+import { getUi, t } from "../lib/i18n";
 import { formatINR } from "../lib/numbers";
 import { fromIso } from "../lib/dates";
 
 const TYPE_ICON: Record<Entry["type"], string> = { work: "✅", leave: "🏖️", advance: "💸", extra: "➕" };
 
-export function EntryRow({ e, lang, households, showHousehold, extra }: {
-  e: Entry; lang: Lang; households: Household[]; showHousehold?: boolean; extra?: ReactNode;
+export function EntryRow({ e, households, showHousehold, extra }: {
+  e: Entry; lang?: Lang; households: Household[]; showHousehold?: boolean; extra?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const d = fromIso(e.date);
@@ -20,11 +20,12 @@ export function EntryRow({ e, lang, households, showHousehold, extra }: {
         <span className="entry-icon" aria-hidden>{TYPE_ICON[e.type]}</span>
         <span className="entry-date">{d.getDate()}/{d.getMonth() + 1}</span>
         <span className="entry-what">
-          {showHousehold && <b>{ui === "en" ? h?.display_name ?? "?" : householdName(h, lang, false)} · </b>}
+          {showHousehold && <b>{householdLabel(h, ui)} · </b>}
           {e.type === "work" || (e.type === "extra" && e.tasks.length)
-            ? e.tasks.map((tk) => `${taskIcon(tk)} ${taskLabelUi(tk, lang, ui)}`).join("  ")
-            : typeLabel(e.type, lang, ui)}
-          {e.type === "extra" && e.tasks.length ? ` · ${typeLabel("extra", lang, ui)}` : ""}
+            ? e.tasks.map((tk) => `${taskIcon(tk)} ${taskLabelUi(tk, ui)}`).join("  ") || typeLabel("work", ui)
+            : typeLabel(e.type, ui)}
+          {e.type === "extra" && e.tasks.length ? ` · ${typeLabel("extra", ui)}` : ""}
+          {!e.confirmed && !e.deleted && <small className="unconf-tag"> ⏳ {t("notCounted")}</small>}
         </span>
         {(e.type === "advance" || e.type === "extra") && <span className="entry-amt">₹{formatINR(e.amount)}</span>}
       </button>

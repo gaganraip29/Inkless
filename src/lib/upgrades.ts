@@ -1,7 +1,14 @@
 // FR-19: better accuracy WITH keys. Without keys the app behaves the same, minus the upgrade.
 //  - Sarvam speech-to-text replaces the browser recogniser (code-mixed Hindi/Marathi).
 //  - Claude parses a sentence ONLY when the rule-based parser is unsure, returning the same Entry JSON.
-// Keys come from VITE_* env vars at build time, or from Settings (stored only on this phone).
+// Keys are typed into Settings and stored only on this phone. They are deliberately NOT read from
+// VITE_* env vars: anything read at build time is baked into the public JavaScript bundle, so a shared
+// team key would leak to every visitor. A team-funded service needs its own backend (see README).
+//
+// What leaves the phone when a key is set:
+//  - Sarvam STT: the recorded audio clip of each spoken turn  -> api.sarvam.ai
+//  - Sarvam TTS: the text of each spoken reply                 -> api.sarvam.ai
+//  - Claude:     the text of a sentence the rules could not read, plus household names -> api.anthropic.com
 import type { Household, Lang, ParseResult } from "./types";
 import { getMeta } from "./db";
 import { iso } from "./dates";
@@ -22,9 +29,9 @@ const env = import.meta.env ?? {};
 export async function getKeys(): Promise<Keys> {
   const local = await getMeta<Partial<Keys>>("keys", {});
   return {
-    sarvam: local.sarvam || env.VITE_SARVAM_API_KEY || "",
+    sarvam: local.sarvam || "",
     sarvamModel: local.sarvamModel || env.VITE_SARVAM_STT_MODEL || "saarika:v2.5",
-    anthropic: local.anthropic || env.VITE_ANTHROPIC_API_KEY || "",
+    anthropic: local.anthropic || "",
     anthropicModel: local.anthropicModel || env.VITE_ANTHROPIC_MODEL || "claude-opus-5-5",
     sarvamTtsModel: local.sarvamTtsModel || env.VITE_SARVAM_TTS_MODEL || "bulbul:v2",
     sarvamSpeaker: local.sarvamSpeaker || env.VITE_SARVAM_SPEAKER || "anushka",
@@ -42,6 +49,9 @@ export interface Recorder {
  * Record until ~2 s of silence (or stop()), then transcribe with Sarvam.
  * Resolves the transcript through onFinal; any failure calls onError so the caller can fall back.
  */
+export const STT_TIMEOUT_MS = 10000;
+export const LLM_TIMEOUT_MS = 8000;
+
 export async function recordWithSarvam(
   lang: Lang,
   keys: Keys,
@@ -53,6 +63,7 @@ export async function recordWithSarvam(
   const rec = new MediaRecorder(stream);
   const chunks: Blob[] = [];
   let aborted = false;
+  const fetchAbort = new AbortController();
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ac = new AC();
   const src = ac.createMediaStreamSource(stream);
@@ -90,20 +101,24 @@ export async function recordWithSarvam(
       fd.append("file", blob, "speech.webm");
       fd.append("model", keys.sarvamModel);
       fd.append("language_code", lang === "hi" ? "hi-IN" : "mr-IN");
+      const timer = setTimeout(() => fetchAbort.abort(), STT_TIMEOUT_MS);
       const res = await fetch("https://api.sarvam.ai/speech-to-text", {
         method: "POST",
         headers: { "api-subscription-key": keys.sarvam },
         body: fd,
-      });
+        signal: fetchAbort.signal,
+      }).finally(() => clearTimeout(timer));
       if (!res.ok) throw new Error(`Sarvam ${res.status}`);
       const json = await res.json();
+      if (aborted) return; // a newer turn (or a button tap) took over while we waited
       h.onFinal(String(json.transcript ?? "").trim());
     } catch (err) {
-      h.onError(String(err));
+      if (aborted) return;
+      h.onError(fetchAbort.signal.aborted ? "timeout" : String(err));
     }
   };
   rec.start(250);
-  return { stop, abort: () => { aborted = true; stop(); cleanup(); } };
+  return { stop, abort: () => { aborted = true; fetchAbort.abort(); stop(); cleanup(); } };
 }
 
 // ------------------------------------------------------------------ Claude fallback parser
@@ -130,7 +145,8 @@ export async function llmParse(text: string, households: Household[], today: Dat
       confidence: z.number(),
     });
     // The key belongs to the worker's own phone; this is a browser-only app with no backend.
-    const client = new Anthropic({ apiKey: keys.anthropic, dangerouslyAllowBrowser: true });
+    // Bounded: no retries, 8 s. Without an answer the rule-based result stands.
+    const client = new Anthropic({ apiKey: keys.anthropic, dangerouslyAllowBrowser: true, timeout: LLM_TIMEOUT_MS, maxRetries: 0 });
     const taskIds = DOMESTIC.tasks.map((t) => `${t.id} (${t.label.en}; e.g. ${t.words.slice(0, 3).join(", ")})`).join("; ");
     const response = await client.messages.parse({
       model: keys.anthropicModel,
@@ -182,11 +198,12 @@ export async function llmParse(text: string, households: Household[], today: Dat
 
 // ------------------------------------------------------------------ Sarvam TTS (natural Indian voices)
 
-let currentAudio: HTMLAudioElement | null = null;
-
-/** Speak with Sarvam's neural voice. Returns false on any failure so the browser voice takes over. */
-export async function sarvamSpeak(text: string, lang: Lang, keys: Keys): Promise<boolean> {
-  if (!keys.sarvam) return false;
+/**
+ * Fetch Sarvam's neural voice for one reply. Returns an audio URL, or null so the browser voice takes over.
+ * Playback itself goes through speech.ts, so mute / replay / a newer turn stop it like the browser voice.
+ */
+export async function sarvamAudio(text: string, lang: Lang, keys: Keys, signal: AbortSignal): Promise<string | null> {
+  if (!keys.sarvam) return null;
   const res = await fetch("https://api.sarvam.ai/text-to-speech", {
     method: "POST",
     headers: { "api-subscription-key": keys.sarvam, "Content-Type": "application/json" },
@@ -197,17 +214,10 @@ export async function sarvamSpeak(text: string, lang: Lang, keys: Keys): Promise
       model: keys.sarvamTtsModel,
       pace: 0.95,
     }),
+    signal,
   });
-  if (!res.ok) return false;
+  if (!res.ok) return null;
   const json = await res.json();
   const b64: string | undefined = json.audios?.[0];
-  if (!b64) return false;
-  currentAudio?.pause();
-  const audio = new Audio(`data:audio/wav;base64,${b64}`);
-  currentAudio = audio;
-  return new Promise((resolve) => {
-    audio.onended = () => resolve(true);
-    audio.onerror = () => resolve(false);
-    audio.play().catch(() => resolve(false));
-  });
+  return b64 ? `data:audio/wav;base64,${b64}` : null;
 }

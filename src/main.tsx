@@ -1,7 +1,19 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import "./styles.css";
+// Fonts are self-hosted for offline use (plan.md Phase 5): Inter + Noto Sans Devanagari, variable weights.
+import "./v4/fonts.css";
+// Both interfaces ship in the entry bundle (so both are precached for offline use); only one is applied.
+import classicCss from "./styles.css?inline";
+import v4Css from "./v4/v4.css?inline";
+import { getShell } from "./lib/shell";
+
+const shell = getShell();
+document.documentElement.dataset.ui = shell;
+const style = document.createElement("style");
+style.dataset.shell = shell;
+style.textContent = shell === "v3" ? classicCss : v4Css;
+document.head.appendChild(style);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

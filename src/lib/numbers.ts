@@ -228,6 +228,28 @@ export function amountWords(n: number, lang: "hi" | "mr"): string {
   return formatINR(n);
 }
 
+const MR_WORDS = ("एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा सोळा सतरा अठरा एकोणीस वीस " +
+  "एकवीस बावीस तेवीस चोवीस पंचवीस सव्वीस सत्तावीस अठ्ठावीस एकोणतीस तीस एकतीस बत्तीस तेहतीस चौतीस पस्तीस छत्तीस सदतीस अडतीस एकोणचाळीस चाळीस " +
+  "एकेचाळीस बेचाळीस त्रेचाळीस चव्वेचाळीस पंचेचाळीस सेहेचाळीस सत्तेचाळीस अठ्ठेचाळीस एकोणपन्नास पन्नास एकावन्न बावन्न त्रेपन्न चौपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न एकोणसाठ साठ " +
+  "एकसष्ट बासष्ट त्रेसष्ट चौसष्ट पासष्ट सहासष्ट सदुसष्ट अडुसष्ट एकोणसत्तर सत्तर एकाहत्तर बहात्तर त्र्याहत्तर चौऱ्याहत्तर पंचाहत्तर शहात्तर सत्त्याहत्तर अठ्ठ्याहत्तर एकोणऐंशी ऐंशी " +
+  "एक्याऐंशी ब्याऐंशी त्र्याऐंशी चौऱ्याऐंशी पंच्याऐंशी शहाऐंशी सत्त्याऐंशी अठ्ठ्याऐंशी एकोणनव्वद नव्वद एक्याण्णव ब्याण्णव त्र्याण्णव चौऱ्याण्णव पंच्याण्णव शहाण्णव सत्त्याण्णव अठ्ठ्याण्णव नव्याण्णव").split(" ");
+const EN_SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+export function spokenNumber(n: number, l: "hi" | "mr" | "en"): string {
+  if (n < 0) return ({hi:"ऋण",mr:"उणे",en:"minus"}[l])+" "+spokenNumber(-n,l);
+  // Spoken the way people say it: "ज़ीरो रुपये" in Hindi; Marathi keeps "शून्य".
+  if (!n) return l === "en" ? "zero" : l === "hi" ? "ज़ीरो" : "शून्य";
+  for (const [size, label] of [[10000000,{hi:"करोड़",mr:"कोटी",en:"crore"}],[100000,{hi:"लाख",mr:"लाख",en:"lakh"}],[1000,{hi:"हजार",mr:"हजार",en:"thousand"}],[100,{hi:"सौ",mr:"शे",en:"hundred"}]] as const) {
+    if (n < size) continue;
+    const count=Math.floor(n/size), rest=n%size;
+    const top=l==="mr" && size===100 ? ["","शंभर","दोनशे","तीनशे","चारशे","पाचशे","सहाशे","सातशे","आठशे","नऊशे"][count] : spokenNumber(count,l)+" "+label[l];
+    return top+(rest ? " "+spokenNumber(rest,l) : "");
+  }
+  if(l==="mr") return MR_WORDS[n-1];
+  if(l==="hi") return HI_DEVA[n-1];
+  if(n<20) return EN_SMALL[n];
+  return "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ")[Math.floor(n/10)]+(n%10?" "+EN_SMALL[n%10]:"");
+}
+
 /** Indian digit grouping: 260000 -> 2,60,000 */
 export function formatINR(n: number): string {
   const neg = n < 0;

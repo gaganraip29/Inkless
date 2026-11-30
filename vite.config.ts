@@ -1,9 +1,54 @@
 /// <reference types="vitest" />
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+/**
+ * Writes the list of files needed to open the app into dist/sw.js, plus a build id that names the
+ * cache. Only the entry chunk, its static imports and their CSS are precached; lazily loaded chunks
+ * (the optional Claude SDK) are cached on first use instead, to keep the install small on a basic phone.
+ */
+function precacheManifest(): Plugin {
+  let files: string[] = [];
+  let outDir = "dist";
+  return {
+    name: "mera-hisaab-precache",
+    apply: "build",
+    configResolved(c) {
+      outDir = c.build.outDir;
+    },
+    generateBundle(_opts, bundle) {
+      const needed = new Set<string>();
+      const visit = (name: string) => {
+        const chunk = bundle[name];
+        if (!chunk || needed.has(name)) return;
+        needed.add(name);
+        if (chunk.type === "chunk") {
+          chunk.imports.forEach(visit);
+          chunk.viteMetadata?.importedCss.forEach((c) => needed.add(c));
+          chunk.viteMetadata?.importedAssets.forEach((a) => needed.add(a));
+        }
+      };
+      for (const [name, c] of Object.entries(bundle)) if (c.type === "chunk" && c.isEntry) visit(name);
+      files = [...needed].sort().map((f) => `/${f}`);
+    },
+    closeBundle() {
+      const sw = resolve(outDir, "sw.js");
+      if (!existsSync(sw)) return;
+      const raw = readFileSync(sw, "utf8");
+      const id = createHash("sha256").update(files.join("|")).update(raw).digest("hex").slice(0, 10);
+      const src = raw
+        .replace("__BUILD_ID__", id)
+        .replace("self.__PRECACHE__ || []", JSON.stringify(files));
+      writeFileSync(sw, src);
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), precacheManifest()],
   server: { port: 5173 },
   build: {
     target: "es2020",
