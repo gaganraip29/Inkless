@@ -3,7 +3,7 @@
 ### *"Bolo, hisaab likh jayega."* (Say it, and the record keeps itself.)
 
 **Team Inkless** · *India Runs on Voice* (Scaler × Wispr Flow), Round 2
-Slide deck: `docs/Mera-Hisaab-Pitch-Deck.pdf` · Repository: this repo · Live demo: `docker run -p 8080:8080 mera-hisaab` and open `/` · Parser test bench: `/#/bench`
+**Live demo: https://gaganraip29.github.io/Inkless/** · Slide deck: `docs/Mera-Hisaab-Pitch-Deck.pdf` · Code: https://github.com/gaganraip29/Inkless · Docker: `docker run -p 8080:8080 mera-hisaab` · Parser test bench: `/#/bench`
 
 ---
 
@@ -103,17 +103,30 @@ The same summary is also available in Hindi (मेरा हिसाब … �
 
 ---
 
+## 6b. What the second iteration added
+
+The first build proved the core loop. The second iteration (merged on 30 Nov) made it a product a worker can live with:
+
+* **One mic, one big answer.** The home screen is a single mic button; every answer is one large figure, one spoken sentence and a small money table. Light and dark mode, large type, usable at 360 px. Screenshots: `docs/screens/v4/`.
+* **Three languages, end to end.** The worker chooses the language she speaks and the screen language. Choosing **English** sets the screen, the microphone (Indian English) and the spoken replies to English; Hinglish/हिंदी and मराठी do the same in their language.
+* **It remembers the conversation.** "Aur batao" reads the rows behind the last answer; "uska advance?" knows who "uska" is. When two people share a name, it asks instead of guessing.
+* **Voice commands.** Repeat (phir se), detail (aur batao), mute (chup), stop (bas), help, change language, and moving between pages ("records dikhao", "Sharma ji kholo"), in a hands-free session.
+* **Money in both directions.** Salary received, advances, salary paid in parts, and money she owes others ("Ramesh bhai ko kitna dena baaki hai?") are kept apart. A pay raise applies from a month onward and leaves earlier months untouched.
+* **Safer data.** A save either fully happens or not at all; a double tap never duplicates an entry; demo data never mixes with her records; backup and restore to a file.
+* **First run starts clean.** No sample households are added to a real diary; "Try the demo diary" opens a separate, labelled demo.
+
 ## 7. Proof that it works (measurable today)
 
 | Check | Target in the PRD | Result |
 |---|---|---|
 | Utterances parsed correctly on the 30-sentence test set (Hinglish, Hindi in Devanagari, Marathi) | 25 / 30 (83%) | **30 / 30**. You can watch it live at `/#/bench`, with no setup. |
-| Unit tests (parser, numbers, dates, corrections, payday maths, summary) | — | **87 / 87 pass**, both locally and inside Docker |
+| Unit tests (parser, numbers, dates, corrections, payday maths, summary) | — | **490 / 490 pass**, both locally (Node 20) and inside Docker |
 | The PRD worked example (₹3,000; 2 leave allowed, 3 taken; ₹500 advance; ₹200 extra) | ₹2,600 | **₹2,600**, exactly, as a unit test |
 | Repo starts with no keys | Yes, from a fresh clone | **Yes.** `npm install && npm run dev` or `docker run` both work. `.env.example` lists optional keys only. |
 | Time from a finished sentence to the read-back | under 2 s (team target) | The parser runs locally in **under 1 ms**, so no network round-trip is needed for understanding. |
-| Docker: `docker run` to serving | — | **About 0.7 s** (static nginx image, health check at `/healthz`) |
-| App bundle | — | **About 110 KB gzipped**. The optional AI SDK is lazy-loaded only when a key is set. |
+| Docker: `docker run` to serving | — | **About 0.75 s** warm, 1.4 s on the first start (static nginx image, health check at `/healthz`) |
+| Download to open the app | — | **About 435 KB** (186 KB gzipped app code + 248 KB of self-hosted fonts for Latin and Devanagari). Cached after the first visit; the optional AI SDK loads only when a key is set. |
+| Live link | Optional bonus | **https://gaganraip29.github.io/Inkless/**, redeployed automatically after the tests pass on every push |
 | Entries survive a reload or closing the tab | Yes | **Yes.** They are written to IndexedDB the moment they are confirmed. |
 
 ---
@@ -209,7 +222,7 @@ The principle is that **the worker never pays to own her own record**.
 
 ## 14. Roadmap
 
-* **Now (Round 2 MVP):** the full voice loop in Hindi/Hinglish and Marathi; payday answer; employer summary in three languages; on-device storage; PWA; keyless; test bench.
+* **Now (built and live):** the full voice loop in English, Hinglish/Hindi and Marathi; spoken payday answer with money tables; employer summary in three languages; voice commands and follow-up questions; money she owes and salary paid in parts; on-device storage with backup; installable PWA; keyless; live link; test bench.
 * **Next:** offline voice queue (record now, transcribe when back online); month close and archive; optional 4-digit PIN; Sarvam TTS for phones with no Indic voice; a native speaker's review of the Marathi lexicon; more languages (Bengali and Tamil are supported by the speech engine but not yet tested).
 * **Later:** garage and tailor personas through vocabulary files; an employer-side read-only view through a link (still no employer app); a consent-based income record.
 
@@ -223,7 +236,7 @@ The principle is that **the worker never pays to own her own record**.
 | One core flow that works end to end | Log → read-back → correct → confirm → ask the total → share the summary |
 | Code on GitHub, public, starts with no secret keys | Keyless mode (FR-15); `.env.example` lists optional keys only; Docker image needs no env vars |
 | Pitch covering the problem, users, dependencies and launch plan | This document: sections 2, 3, 10 and 11 |
-| Live link (optional bonus) | A static build that deploys to any host; the Docker image serves it on port 8080 |
+| Live link (optional bonus) | **https://gaganraip29.github.io/Inkless/** (GitHub Pages); the Docker image serves the same build on port 8080 |
 
 ---
 

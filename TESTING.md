@@ -6,7 +6,7 @@ No API keys or environment variables are needed for anything on this page.
 
 | Platform | Command | What it checks |
 |---|---|---|
-| Linux / macOS / WSL | `bash scripts/verify.sh` | install → type-check → 121 unit tests → production build → Docker build, run, HTTP and content-type probes |
+| Linux / macOS / WSL | `bash scripts/verify.sh` | install → type-check → 490 unit tests → production build → Docker build, run, HTTP and content-type probes |
 | Windows PowerShell | `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` | the same |
 | Docker only | `docker build -f Dockerfile.test -t mera-hisaab-test .` | type-check + all unit tests inside a container |
 

@@ -36,5 +36,19 @@ Dated notes on how the Round 2 MVP was built. The hackathon asks every member to
 - [ ] 3–5 worker interviews. Add real utterances to `src/lib/testset.ts` and one quote to the deck.
 - [ ] A native Marathi speaker reviews the task words and number words in `src/vocab/domestic.ts` and `src/lib/numbers.ts`.
 - [ ] Record a demo video (under 3:00) in one continuous take on a real phone.
-- [ ] Deploy a live link (any static host; `npm run build` produces `dist/`).
+- [x] Deploy a live link: https://gaganraip29.github.io/Inkless/
 - [ ] Add Wispr Flow usage screenshots under `docs/flow/`.
+
+## Mon 30 Nov 2026
+
+**Merged the second iteration (`dev`) into `main`:** context memory and follow-up questions, voice commands, money tables, the single-mic design, money owed and salary paid in parts, the small-jobs diary, backup/restore.
+
+**Fixes made while merging:**
+- Choosing English on screen now also sets the mic (en-IN) and the spoken replies to English; Hindi and Marathi likewise.
+- Clean installs build again: added `@types/node`; Node 20 pinned (`.nvmrc`, `engines`), because the tests use Node 19+ globals.
+- Relative asset and service-worker paths, so one build serves both Docker (`/`) and GitHub Pages (`/Inkless/`).
+- An empty "Which household? ?" question, household names that swallowed task words, and "Where did I work today?" answering with the last balance.
+
+**Verification:** 490/490 tests (Node 20); type-check and build clean; Docker image, HTTP and content-type probes pass and `Dockerfile.test` passes; full English flow and every screen checked on the live site.
+
+**Live link:** https://gaganraip29.github.io/Inkless/ (GitHub Actions redeploys it after the tests pass on every push to `main`).

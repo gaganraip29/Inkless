@@ -39,15 +39,15 @@ docker run --rm -p 8080:8080 mera-hisaab
 or `docker compose up --build`.
 
 * The image is built in two stages: Node 20 builds the static PWA, then **nginx-alpine** serves it. Node is not in the runtime image.
-* **Speed:** the app bundle builds in about 3 s. A cached rebuild takes about 14 s. The container goes from `docker run` to serving requests in about **0.7 s** (we measured 719 ms, including Docker's own overhead). It has a health endpoint at `/healthz`.
+* **Speed:** the app bundle builds in about 3 s. A cached rebuild takes about 14 s. The container goes from `docker run` to serving requests in about **0.75 s** warm (1.4 s on the very first start, measured including Docker's own overhead). It has a health endpoint at `/healthz`.
 * The image needs **no API keys and no environment variables**, at build time or at run time.
-* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 121 unit tests).
+* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 490 unit tests).
 
 ### Node
 
 ```bash
 npm install && npm run dev      # http://localhost:5173  (the PRD's "keyless start" check)
-npm test                        # 121 unit tests, including the 30-sentence test set
+npm test                        # 490 unit tests, including the 30-sentence test set
 npm run build && npm run preview  # production build on http://localhost:8080
 ```
 
@@ -205,7 +205,7 @@ src/
 
 ## 7. Tests
 
-`npm test` runs **121 tests**, and all of them pass:
+`npm test` runs **490 tests** (Node 20+), and all of them pass. Highlights:
 
 * All **30** sentences in the test set, across three groups: Hinglish in Latin script, Hindi in Devanagari (the output of Chrome's `hi-IN` recogniser), and Marathi. The PRD's demo target is 25 of 30; the parser gets **30 / 30**.
 * 22 number-word cases (dedh sau, saadhe teen hazaar, पाचशे, अडीच हजार, ₹1,500, ५००, 2k…).

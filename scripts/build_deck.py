@@ -7,6 +7,7 @@ import fitz  # PyMuPDF
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCR = os.path.join(ROOT, "docs", "screens")
+V4 = os.path.join("v4", "")
 OUT = os.path.join(ROOT, "docs", "Mera-Hisaab-Pitch-Deck.pdf")
 
 W, H = 960, 540
@@ -110,7 +111,7 @@ html(pg, fitz.Rect(56, 90, 600, 470), """
 <p style='font-size:16px;color:#ffffff;margin:0'>A voice-first work diary for India's domestic workers.<br/>Hindi · Hinglish · Marathi · on her own phone.</p>
 <p style='font-size:13px;color:#d9f2e1;margin:28px 0 0 0'>Team Inkless · India Runs on Voice (Scaler × Wispr Flow), Round 2</p>
 """)
-phone(pg, "3-payday-answer.jpg", fitz.Rect(660, 40, 880, 505))
+phone(pg, V4 + "390-answer.png", fitz.Rect(660, 40, 880, 505))
 
 # ---------------------------------------------------------------- 2 one sentence
 pg = new_slide("In one sentence")
@@ -198,7 +199,7 @@ html(pg, fitz.Rect(40, 95, 600, 500), """
 <li class='big' style='margin-bottom:14px'>Speaking to a phone is likely already familiar from <b>WhatsApp voice notes</b> (an assumption we will confirm in interviews).</li>
 <li class='big'>The <b>only</b> control the core flow needs is the mic button. Sharing is one more tap, because sending must always be her choice.</li>
 </ul>""")
-phone(pg, "2-readback-correction.jpg", fitz.Rect(680, 80, 900, 505))
+phone(pg, V4 + "390-draft-voice-ok.png", fitz.Rect(680, 80, 900, 505))
 
 # ---------------------------------------------------------------- 8 every step is spoken
 pg = new_slide("Every step of the task is spoken")
@@ -236,35 +237,34 @@ one sentence a day built that record.</p>
 <p class='muted'>Read-back starts the moment she stops speaking: the parser runs on the phone in under 1 ms.</p>""")
 
 # ---------------------------------------------------------------- 10-12 screenshots
-pg = new_slide("The app: logging, read-back and spoken correction", "Real screenshots of the running app (390 px phone viewport)")
-phone(pg, "1-onboarding.jpg", fitz.Rect(40, 80, 250, 505))
-phone(pg, "2-readback-correction.jpg", fitz.Rect(275, 80, 485, 505))
+pg = new_slide("The app: one mic, read-back and spoken correction", "Real screenshots of the running app (390 px phone viewport, single-mic design)")
+phone(pg, V4 + "390-onboarding.png", fitz.Rect(40, 80, 250, 505))
+phone(pg, V4 + "390-draft-voice-ok.png", fitz.Rect(275, 80, 485, 505))
 html(pg, fitz.Rect(510, 90, W - 40, 500), """
-<h3>① First run: pick a language. That's the only setup.</h3>
-<p>Three demo households load. The privacy promise is shown and spoken in her language.</p>
-<h3>② Speak, hear it back, fix it by voice</h3>
-<p>The read-back repeats household, tasks, amount (in words) and type. "Nahi, teen sau" changes only the amount, then it is read back again.</p>
-<p>Big ✓ / ✗ buttons are always there too. The 132 px mic changes colour and sound for listening, thinking and speaking.</p>""")
+<h3>① First run: two choices, then Start</h3>
+<p>The language she speaks (Hindi/Hinglish or Marathi) and the screen language (English, Hinglish or मराठी). Choosing <b>English</b> makes the mic and the voice English too. No account, no sample data unless she asks for the demo.</p>
+<h3>② One mic. Speak, hear it back, fix it by voice</h3>
+<p>The entry is shown big (<b>₹100 Advance · Sharma ji · Aaj</b>) and read back: "likh doon?". "Nahi, teen sau" changes only the amount. Nothing is saved without her yes.</p>""")
 
-pg = new_slide("The app: payday answer and every house at a glance")
-phone(pg, "3-payday-answer.jpg", fitz.Rect(40, 80, 250, 505))
-phone(pg, "4-households.jpg", fitz.Rect(275, 80, 485, 505))
+pg = new_slide("The app: the payday answer and the month at a glance")
+phone(pg, V4 + "390-answer.png", fitz.Rect(40, 80, 250, 505))
+phone(pg, V4 + "390-overview.png", fitz.Rect(275, 80, 485, 505))
 html(pg, fitz.Rect(510, 90, W - 40, 500), """
-<h3>③ "Sharma ji ka kitna hua?"</h3>
-<p>The answer is spoken and shown: days worked, leave (against allowed leave), advances, extras, any leave deduction, and <b>the amount due</b>.</p>
-<h3>④ Mere ghar · Is mahine</h3>
-<p>Every household with this month's balance and icons for days ✅, leave 🏖️, advance 💸 and extra ➕. It can be understood without reading.</p>""")
+<h3>③ "Mehta ji ka kitna hua?"</h3>
+<p>One big number (<b>₹4,000 milna baaki</b>), one spoken sentence, and a small money table: salary, advances, what is due, what is left. The voice, the screen and the WhatsApp summary all use the same figures.</p>
+<h3>④ Saransh: the whole month</h3>
+<p>Money received, money paid, still to receive, still to pay, per household. "Phir suniye" replays the answer; "WhatsApp par bhejo" shares it.</p>""")
 
-pg = new_slide("The app: payday card, employer summary, full history")
-phone(pg, "5-payday-card.jpg", fitz.Rect(40, 80, 250, 505))
-phone(pg, "6-summary-history.jpg", fitz.Rect(275, 80, 485, 505))
+pg = new_slide("The app: correct by tap, money she owes, works in the dark")
+phone(pg, V4 + "390-change-sheet.png", fitz.Rect(40, 80, 250, 505))
+phone(pg, V4 + "390-to-pay-light.png", fitz.Rect(275, 80, 485, 505))
 html(pg, fitz.Rect(510, 90, W - 40, 500), """
-<h3>⑤ Transparent maths</h3>
-<p>The formula is shown under the total: <i>3,000 − 800 + 200 − 100</i>. It is labelled "your record", never a legal entitlement.</p>
-<h3>⑥ One tap to the employer</h3>
-<p>The summary is in the employer's language (English / हिंदी / मराठी) and goes through the share sheet or WhatsApp.</p>
+<h3>⑤ Check before saving</h3>
+<p>"Entry badliye" shows exactly what will be saved, with <b>Haan, sahi</b>, <b>Badlo</b>, <b>Phir suno</b>, <b>Chhodo</b>. If the phone has no voice in her language, the screen says so instead of staying silent.</p>
+<h3>⑥ Both directions of money</h3>
+<p>"Ramesh bhai ko kitna dena baaki hai?" → <b>₹300 dena baaki</b>, with the dated payments behind it. Salary received, advances and money she owes are kept apart.</p>
 <h3>⑦ History she can trust</h3>
-<p>Every entry keeps the words she said. Edits keep a history; deletes are soft and can be undone.</p>""")
+<p>Every entry keeps the words she said; edits keep a history. Light and dark mode, large type, 360 px phones.</p>""")
 
 # ---------------------------------------------------------------- 13 summary in 3 languages
 pg = new_slide("What the employer receives, in their own language")
@@ -303,11 +303,26 @@ for i, (t, d, f) in enumerate([
     card(pg, r, f)
     html(pg, fitz.Rect(r.x0 + 14, r.y0 + 14, r.x1 - 14, r.y1 - 10), f"<h3 style='font-size:18px'>{t}</h3><p style='font-size:15px'>{d}</p>")
 
+# ---------------------------------------------------------------- 15b what the redesign added
+pg = new_slide("Beyond the MVP: what the second iteration added")
+for i, (t, d, f) in enumerate([
+        ("🧠 Remembers the conversation", "\"Aur batao\" reads the rows behind the last answer; \"uska advance?\" knows who \"uska\" is. Duplicate names are asked about, never guessed.", WHITE),
+        ("🗣️ Voice commands", "Phir se (repeat), aur batao (detail), chup (mute), bas (stop), help, language change, and \"records dikhao\" / \"Sharma ji kholo\" to move between pages. Hands-free sessions.", LIGHT),
+        ("💰 Money both ways", "Salary received vs advances vs money she owes others (\"Ramesh bhai ko 500 diye\"). Salary paid in parts; pay raises from a month onward, earlier months untouched.", YELLOW),
+        ("🌐 Three languages, end to end", "English, Hinglish/हिंदी or मराठी: one choice sets the screen, the mic and the voice. Employer summaries in each household's own language.", LIGHT),
+        ("🔧 Small jobs diary", "\"Splendor ki service 1200, mile 1000\": price, received and balance per job, for the garage persona.", WHITE),
+        ("🛡️ Safer saving", "A save either fully happens or not at all; double taps never duplicate; demo data is kept apart from her real records; backup and restore.", (0.85, 0.95, 0.88))]):
+    x = 40 + (i % 3) * 298
+    y = 90 + (i // 3) * 205
+    r = fitz.Rect(x, y, x + 280, y + 192)
+    card(pg, r, f)
+    html(pg, fitz.Rect(r.x0 + 12, r.y0 + 10, r.x1 - 12, r.y1 - 8), f"<h3 style='font-size:15px'>{t}</h3><p style='font-size:12.5px'>{d}</p>")
+
 # ---------------------------------------------------------------- 16 proof
 pg = new_slide("Proof that it works, measured today")
-stats = [("30 / 30", "test sentences parsed correctly<br/>(PRD target 25/30)"), ("87 / 87", "unit tests pass,<br/>locally and in Docker"),
+stats = [("30 / 30", "test sentences parsed correctly<br/>(PRD target 25/30)"), ("490 / 490", "unit tests pass,<br/>locally and in Docker"),
          ("₹2,600", "PRD worked example,<br/>exact, as a unit test"), ("&lt; 1 ms", "to understand a sentence<br/>on the phone, no network"),
-         ("~0.7 s", "Docker: run → serving<br/>(nginx, /healthz)"), ("110 KB", "app bundle gzipped;<br/>AI SDK lazy-loaded")]
+         ("~0.75 s", "Docker: run → serving<br/>(nginx, /healthz)"), ("LIVE", "gaganraip29.github.io<br/>/Inkless/")]
 for i, (num, lab) in enumerate(stats):
     x = 40 + (i % 3) * 205
     y = 88 + (i // 3) * 140
@@ -315,7 +330,8 @@ for i, (num, lab) in enumerate(stats):
 html(pg, fitz.Rect(40, 375, 650, 505), """
 <p>✅ Repo starts with <b>no keys</b>: <code>npm install &amp;&amp; npm run dev</code> or <code>docker run</code>.</p>
 <p>✅ Entries <b>survive a reload</b> and closing the tab (written the moment they are confirmed).</p>
-<p>✅ Anyone can watch the parser score itself live at <code>/#/bench</code>, with no setup.</p>""")
+<p>✅ Anyone can watch the parser score itself live at <code>/#/bench</code>, with no setup.</p>
+<p>✅ Opens again with no internet after one visit (service worker caches the app; entries live on the phone).</p>""")
 phone(pg, "7-test-bench.jpg", fitz.Rect(690, 80, 900, 505))
 
 # ---------------------------------------------------------------- 17 architecture
@@ -459,10 +475,10 @@ html(pg, fitz.Rect(40, 86, W - 40, 505), """
 # ---------------------------------------------------------------- 26 roadmap
 pg = new_slide("Roadmap")
 for i, (t, items, f) in enumerate([
-        ("✅ Now: Round 2 MVP", ["Full voice loop in Hindi/Hinglish and Marathi", "Spoken payday answer", "Employer summary in 3 languages",
-                                 "On-device storage, edit history", "Installable PWA, keyless", "Live parser test bench"], (0.85, 0.95, 0.88)),
+        ("✅ Now: built and live", ["Full voice loop in English, Hinglish/Hindi and Marathi", "Spoken payday answer + money tables", "Employer summary in 3 languages",
+                                 "Voice commands, follow-up questions", "Money she owes, salary paid in parts", "On-device storage, backup, edit history", "Installable PWA, keyless, live link"], (0.85, 0.95, 0.88)),
         ("⏭️ Next", ["Offline voice queue (record now, transcribe later)", "Month close and archive", "Optional 4-digit PIN",
-                    "Native-speaker review of the Marathi lexicon", "Bengali and Tamil (engine-supported, untested)"], YELLOW),
+                    "Native-speaker review of the Marathi lexicon", "Pilot with 50 workers", "Bengali and Tamil (engine-supported, untested)"], YELLOW),
         ("🔭 Later", ["Garage and tailor personas via vocabulary files", "Employer read-only view through a link (still no employer app)",
                      "Consent-based income record"], LIGHT)]):
     x = 40 + i * 298
@@ -478,15 +494,16 @@ html(pg, fitz.Rect(40, 86, 560, 505), """
 <tr><td>Main task done by speaking</td><td>Log, confirm, correct, ask the total, daily recap: all spoken. The mic is the only control needed.</td></tr>
 <tr><td>One core flow, end to end</td><td>Log → read-back → correct → confirm → ask total → share summary</td></tr>
 <tr><td>Public GitHub, no secret keys</td><td>Keyless mode; .env.example lists optional keys only; Docker needs no env vars</td></tr>
-<tr><td>Pitch: problem, users, dependencies, launch</td><td>Slides 3–6, 21, 22–23</td></tr>
-<tr><td>Live link (bonus)</td><td>Static build deploys anywhere; Docker serves it on :8080</td></tr>
+<tr><td>Pitch: problem, users, dependencies, launch</td><td>Slides 3–6, 22, 23–24</td></tr>
+<tr><td>Live link (bonus)</td><td><b>gaganraip29.github.io/Inkless/</b> (GitHub Pages, redeployed on every push); Docker serves the same build on :8080</td></tr>
 </table>""")
 card(pg, fitz.Rect(580, 86, W - 40, 505), INK)
 html(pg, fitz.Rect(596, 98, W - 56, 500), """
 <p style='color:#e0a526;font-size:15px;font-weight:bold'>Try it</p>
+<p style='color:#ffffff;font-size:12.5px'>Live: <b style='color:#e0a526'>gaganraip29.github.io/Inkless/</b></p>
 <p style='color:#ffffff;font-family:monospace;font-size:12px'>docker build -t mera-hisaab .<br/>docker run -p 8080:8080 mera-hisaab</p>
-<p style='color:#d9f2e1;font-size:12px'>Open localhost:8080 → हिंदी → tap 🎤 (or ⌨️) and say:</p>
-<p style='color:#ffffff;font-size:12.5px'>1. Sharma ji, jhaadu-bartan ho gaya, paanch sau advance mila<br/>2. nahi, teen sau<br/>3. haan<br/>4. Sharma ji ka kitna hua?</p>
+<p style='color:#d9f2e1;font-size:12px'>Hindi + screen English → Start. Menu → Try the demo diary, or add a house first. Tap 🎤 (or Menu → Type) and say:</p>
+<p style='color:#ffffff;font-size:12.5px'>1. New house, Sharma ji, 3000 a month<br/>2. Sharma ji, sweeping and dishes done, got 500 advance<br/>3. no, 300 → yes<br/>4. How much does Sharma ji owe me?</p>
 <p style='color:#d9f2e1;font-size:12px'>Parser score live: <b style='color:#e0a526'>/#/bench</b><br/>All tests: <code style='color:#ffffff'>npm test</code></p>""")
 
 # ---------------------------------------------------------------- 28 the ask
