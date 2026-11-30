@@ -158,7 +158,7 @@ function askHouseholdLocal(households: Household[], lang: Lang, heard: string | 
   return { display: `${pre}कोणतं घर? ${list(shortD, lang, false)}?`, speech: `${pre}कोणतं घर? ${list(shortS, lang, true)}?` };
 }
 
-const P_EN: Record<string, string> = {"askAmount": "How many rupees?", "askType": "Work, leave, advance or extra?", "askWhat": "What should change? Say the household, the amount or the day.", "askName": "Name of the new household?", "askPay": "How many rupees a month?", "saved": "Saved ✓", "householdSaved": "New household added ✓", "cancelled": "Cancelled. Nothing was saved.", "notUnderstood": "Didn't understand. Please say it again, e.g. \"Sharma ji, jhaadu-bartan ho gaya\".", "repeatConfirm": "Is that right? Say yes (haan) or no (nahi).", "leftUnsaved": "Not saved yet. If it is correct, tap ✓.", "noSpeech": "Voice input isn't available on this device. You can type below instead.", "welcome": "Your records are saved only on your phone. Tap the mic and speak."};
+const P_EN: Record<string, string> = {"askAmount": "How many rupees?", "askType": "Work, leave, advance or extra?", "askWhat": "What should change? Say the household, the amount or the day.", "askName": "Name of the new household?", "askPay": "How many rupees a month?", "saved": "Saved ✓", "householdSaved": "New household added ✓", "cancelled": "Cancelled. Nothing was saved.", "notUnderstood": "Didn't understand. Please say it again, e.g. \"Sharma ji, sweeping and dishes done\".", "repeatConfirm": "Is that right? Please say yes or no.", "leftUnsaved": "Not saved yet. If it is correct, tap ✓.", "noSpeech": "Voice input isn't available on this device. You can type below instead.", "welcome": "Your records are saved only on your phone. Tap the mic and speak."};
 
 export const P: Record<string, Record<Lang, Phrase>> = {
   askAmount: { hi: { display: "Kitne rupaye?", speech: "कितने रुपये?" }, mr: { display: "किती रुपये?", speech: "किती रुपये?" } },
@@ -202,7 +202,7 @@ for (const [k, v] of Object.entries(P)) {
 /** FR-12: "Sharma ji ka kitna hua?" -> days worked, leave, advances, extras and the amount owed. */
 export function paydayPhrase(h: Household, p: Payday, lang: Lang): Phrase {
   const [, mm] = p.month.split("-").map(Number);
-  const en = `${h.display_name}, ${MONTH_NAMES.en[mm - 1]}: ${p.days_worked} days worked, ${p.leave_days} leave (${p.allowed_leave} allowed), ₹${formatINR(p.advances)} advance, ₹${formatINR(p.extras)} extra${p.leave_deduction ? `, leave deduction ₹${formatINR(p.leave_deduction)}` : ""}. Amount due: ₹${formatINR(p.owed)}.${p.unconfirmed ? ` (${p.unconfirmed} entries not yet confirmed)` : ""}`;
+  const en = `${h.display_name}, ${MONTH_NAMES.en[mm - 1]}: ${p.days_worked} day${p.days_worked === 1 ? "" : "s"} worked, ${p.leave_days} leave (${p.allowed_leave} allowed), ₹${formatINR(p.advances)} advance, ₹${formatINR(p.extras)} extra${p.leave_deduction ? `, leave deduction ₹${formatINR(p.leave_deduction)}` : ""}. Amount due: ₹${formatINR(p.owed)}.${p.unconfirmed ? ` (${p.unconfirmed} entries not yet confirmed)` : ""}`;
   return { ...paydayLocal(h, p, lang), en };
 }
 

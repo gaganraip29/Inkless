@@ -12,6 +12,14 @@ import { householdName } from "../lib/phrases";
 type Convo = ReturnType<typeof useConversation>;
 
 const EXAMPLES = {
+  en: [
+    "Sharma ji, sweeping and dishes done, got 500 advance",
+    "Verma ji, leave today",
+    "Gupta ji, party work, 200 extra",
+    "How much does Sharma ji owe me?",
+    "Where did I work today?",
+    "New house, Mehta ji, 4000 a month, sweeping and dishes, 2 leave",
+  ],
   hi: [
     "Sharma ji, jhaadu-bartan ho gaya, paanch sau advance mila",
     "Aaj Verma ji ke yahan chutti",
@@ -69,7 +77,6 @@ export function Home({ convo, worker, households, entries }: { convo: Convo; wor
               </span>
               <span>
                 {getUi() === "en" && tu.en ? tu.en : tu.text}
-                {getUi() === "en" && tu.en && tu.en !== tu.text && <small className="spoken">🔊 {tu.text}</small>}
               </span>
               {tu.via === "llm" && <span className="via">AI</span>}
             </div>
@@ -119,7 +126,7 @@ export function Home({ convo, worker, households, entries }: { convo: Convo; wor
       <details className="examples">
         <summary>💡 {t("trySaying", lang)}</summary>
         <div className="chips">
-          {EXAMPLES[lang].map((ex) => (
+          {(getUi() === "en" ? EXAMPLES.en : EXAMPLES[lang]).map((ex) => (
             <button key={ex} className="chip" onClick={() => convo.submitText(ex)}>{ex}</button>
           ))}
         </div>

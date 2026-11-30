@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import type { EmployerLang, Household, Lang, Worker } from "../lib/types";
+import type { EmployerLang, Household, Worker } from "../lib/types";
 import { db, exportAll, getMeta, loadSampleMonth, resetAll, saveWorker, setMeta, uid } from "../lib/db";
 import { DOMESTIC } from "../vocab/domestic";
 import { speechSupported, voiceFor } from "../lib/speech";
 import { getKeys } from "../lib/upgrades";
 
-export function Settings({ worker, households, onWorker }: { worker: Worker; households: Household[]; onWorker: (w: Worker) => void }) {
+export function Settings({ worker, households, onWorker, current, onLanguage }: {
+  worker: Worker; households: Household[]; onWorker: (w: Worker) => void; current: "en" | "hi" | "mr"; onLanguage: (c: "en" | "hi" | "mr") => void;
+}) {
   const [msg, setMsg] = useState("");
   const [keys, setKeys] = useState({ sarvam: "", anthropic: "" });
   const [active, setActive] = useState({ sarvam: false, anthropic: false });
@@ -14,11 +16,7 @@ export function Settings({ worker, households, onWorker }: { worker: Worker; hou
     getKeys().then((k) => setActive({ sarvam: !!k.sarvam, anthropic: !!k.anthropic }));
   }, []);
 
-  const setLang = async (language: Lang) => {
-    const w = { ...worker, language };
-    await saveWorker(w);
-    onWorker(w);
-  };
+
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(""), 2500); };
 
   const download = async () => {
@@ -38,8 +36,9 @@ export function Settings({ worker, households, onWorker }: { worker: Worker; hou
       <section className="card">
         <h2>🗣️ Language · भाषा</h2>
         <div className="row">
-          <button className={`small-btn ${worker.language === "hi" ? "primary" : ""}`} onClick={() => void setLang("hi")}>हिंदी / Hinglish</button>
-          <button className={`small-btn ${worker.language === "mr" ? "primary" : ""}`} onClick={() => void setLang("mr")}>मराठी</button>
+          <button className={`small-btn ${current === "en" ? "primary" : ""}`} onClick={() => onLanguage("en")}>English</button>
+          <button className={`small-btn ${current === "hi" ? "primary" : ""}`} onClick={() => onLanguage("hi")}>हिंदी / Hinglish</button>
+          <button className={`small-btn ${current === "mr" ? "primary" : ""}`} onClick={() => onLanguage("mr")}>मराठी</button>
         </div>
         <label className="field">
           Name (used in the employer summary)
@@ -47,6 +46,7 @@ export function Settings({ worker, households, onWorker }: { worker: Worker; hou
         </label>
         <p className="muted small">
           Speech recognition: {speechSupported() ? "✅ available" : "❌ not in this browser (use Chrome on Android)"} ·
+          English voice: {voiceFor("en") ? `✅ ${voiceFor("en")!.name}` : "❌ none"} ·
           Hindi voice: {voiceFor("hi") ? `✅ ${voiceFor("hi")!.name}` : "❌ none (on-screen text + tones)"} ·
           Marathi voice: {voiceFor("mr") ? `✅ ${voiceFor("mr")!.name}` : "❌ none"}
         </p>

@@ -2,7 +2,10 @@
 // plus short tones so every state has a sound (accessibility: the core flow needs no reading).
 import type { Lang } from "./types";
 
-export const RECOGNITION_LANG: Record<Lang, string> = { hi: "hi-IN", mr: "mr-IN" };
+/** The language the app LISTENS and SPEAKS in: the worker's language, or English. */
+export type VoiceLang = Lang | "en";
+
+export const RECOGNITION_LANG: Record<VoiceLang, string> = { hi: "hi-IN", mr: "mr-IN", en: "en-IN" };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecognition = any;
@@ -32,7 +35,7 @@ export interface Listener {
  * FR-03: one tap starts; stops after ~2 s of silence or a second tap.
  * `noSpeechMs` ends the session early when nothing at all is said (used for the 5 s confirm wait).
  */
-export function listen(lang: Lang, h: ListenHandlers, opts: { silenceMs?: number; noSpeechMs?: number } = {}): Listener | null {
+export function listen(lang: VoiceLang, h: ListenHandlers, opts: { silenceMs?: number; noSpeechMs?: number } = {}): Listener | null {
   const Ctor = recognitionCtor();
   if (!Ctor) return null;
   const silenceMs = opts.silenceMs ?? 2000;
@@ -120,12 +123,12 @@ function voiceScore(v: SpeechSynthesisVoice): number {
   if (!v.localService) s += 5;
   // Prefer a warm female voice (no key needed): Google हिन्दी (Android/Chrome), Microsoft Swara / Aarohi
   // (Edge/Windows "Natural"), Apple Lekha / Kiyara. Known male voices are pushed down.
-  if (/female|swara|aarohi|kalpana|lekha|kiyara|heera|ananya|neerja|google/.test(n)) s += 40;
+  if (/female|swara|aarohi|kalpana|lekha|kiyara|heera|ananya|neerja|google|zira|aria|jenny|sonia|libby|samantha|veena|isha/.test(n)) s += 40;
   if (/(^|[^e])male|hemant|madhur|prabhat|rishi|manohar|\sravi/.test(n)) s -= 60;
   return s;
 }
 
-export function voiceFor(lang: Lang): SpeechSynthesisVoice | null {
+export function voiceFor(lang: VoiceLang): SpeechSynthesisVoice | null {
   const voices = loadVoices();
   const code = RECOGNITION_LANG[lang].toLowerCase();
   const norm = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().replace("_", "-");
@@ -136,6 +139,7 @@ export function voiceFor(lang: Lang): SpeechSynthesisVoice | null {
     pick((v) => norm(v).startsWith(lang)) ||
     // Marathi is often missing on phones; a Hindi voice reads Devanagari Marathi acceptably.
     (lang === "mr" ? pick((v) => norm(v).startsWith("hi")) : undefined) ||
+    (lang === "en" ? pick((v) => norm(v).startsWith("en")) : undefined) ||
     null
   );
 }
@@ -147,13 +151,13 @@ export function setMuted(m: boolean) {
 }
 
 /** Speak and resolve when finished. Resolves false if no suitable voice exists (caller shows text + tone). */
-let neuralTTS: ((text: string, lang: Lang) => Promise<boolean>) | null = null;
+let neuralTTS: ((text: string, lang: VoiceLang) => Promise<boolean>) | null = null;
 /** Optional upgrade: a neural TTS (Sarvam) that replaces the browser voice when a key is set. */
 export function setNeuralTTS(fn: typeof neuralTTS) {
   neuralTTS = fn;
 }
 
-export async function speak(text: string, lang: Lang): Promise<boolean> {
+export async function speak(text: string, lang: VoiceLang): Promise<boolean> {
   if (muted) return false;
   if (neuralTTS) {
     try {
@@ -163,7 +167,7 @@ export async function speak(text: string, lang: Lang): Promise<boolean> {
   return browserSpeak(text, lang);
 }
 
-function browserSpeak(text: string, lang: Lang): Promise<boolean> {
+function browserSpeak(text: string, lang: VoiceLang): Promise<boolean> {
   return new Promise((resolve) => {
     if (muted || typeof speechSynthesis === "undefined") return resolve(false);
     const voice = voiceFor(lang);

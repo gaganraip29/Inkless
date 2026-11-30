@@ -55,7 +55,11 @@ main { flex: 1; padding: 0.75rem; }
 .bubble.interim { opacity: 0.6; font-style: italic; }
 .bubble-icon { flex: none; }
 .spoken { display: block; font-size: 0.78rem; color: var(--muted); font-weight: 400; margin-top: 0.2rem; }
-.ui-toggle { font-size: 0.85rem; font-weight: 700; padding: 0 0.6rem; }
+.lang-switch { display: inline-flex; background: rgba(255,255,255,0.15); border-radius: 12px; padding: 3px; gap: 2px; }
+.lang-switch button { border: 0; background: none; color: #fff; min-height: 38px; min-width: 40px; border-radius: 9px; font-size: 0.82rem; font-weight: 700; }
+.lang-switch button.on { background: #fff; color: var(--green); }
+.lang-pick.three { grid-template-columns: 1fr 1fr 1fr; }
+.lang-pick.three .lang-big { font-size: 1.45rem; }
 .via { font-size: 0.65rem; background: var(--green); color: #fff; padding: 0 0.35rem; border-radius: 6px; align-self: center; }
 
 .confirm-bar { display: flex; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap; }

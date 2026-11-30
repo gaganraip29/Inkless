@@ -2,7 +2,8 @@
 //  - Sarvam speech-to-text replaces the browser recogniser (code-mixed Hindi/Marathi).
 //  - Claude parses a sentence ONLY when the rule-based parser is unsure, returning the same Entry JSON.
 // Keys come from VITE_* env vars at build time, or from Settings (stored only on this phone).
-import type { Household, Lang, ParseResult } from "./types";
+import type { Household, ParseResult } from "./types";
+import type { VoiceLang } from "./speech";
 import { getMeta } from "./db";
 import { iso } from "./dates";
 import { DOMESTIC } from "../vocab/domestic";
@@ -43,7 +44,7 @@ export interface Recorder {
  * Resolves the transcript through onFinal; any failure calls onError so the caller can fall back.
  */
 export async function recordWithSarvam(
-  lang: Lang,
+  lang: VoiceLang,
   keys: Keys,
   h: { onLevel?: (v: number) => void; onFinal: (text: string) => void; onError: (e: string) => void },
   silenceMs = 2000,
@@ -89,7 +90,7 @@ export async function recordWithSarvam(
       const fd = new FormData();
       fd.append("file", blob, "speech.webm");
       fd.append("model", keys.sarvamModel);
-      fd.append("language_code", lang === "hi" ? "hi-IN" : "mr-IN");
+      fd.append("language_code", `${lang}-IN`);
       const res = await fetch("https://api.sarvam.ai/speech-to-text", {
         method: "POST",
         headers: { "api-subscription-key": keys.sarvam },
@@ -185,14 +186,14 @@ export async function llmParse(text: string, households: Household[], today: Dat
 let currentAudio: HTMLAudioElement | null = null;
 
 /** Speak with Sarvam's neural voice. Returns false on any failure so the browser voice takes over. */
-export async function sarvamSpeak(text: string, lang: Lang, keys: Keys): Promise<boolean> {
+export async function sarvamSpeak(text: string, lang: VoiceLang, keys: Keys): Promise<boolean> {
   if (!keys.sarvam) return false;
   const res = await fetch("https://api.sarvam.ai/text-to-speech", {
     method: "POST",
     headers: { "api-subscription-key": keys.sarvam, "Content-Type": "application/json" },
     body: JSON.stringify({
       inputs: [text],
-      target_language_code: lang === "hi" ? "hi-IN" : "mr-IN",
+      target_language_code: `${lang}-IN`,
       speaker: keys.sarvamSpeaker,
       model: keys.sarvamTtsModel,
       pace: 0.95,

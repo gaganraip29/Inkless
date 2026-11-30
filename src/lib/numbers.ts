@@ -27,7 +27,7 @@ const MR: Record<string, number> = {
 };
 
 const EXTRA_ROMAN: Record<string, number> = {
-  char: 4, chaar: 4, panch: 5, paanch: 5, paach: 5, chhe: 6, che: 6, chah: 6, chhah: 6, chheh: 6, chha: 6, sat: 7, aat: 8, aath: 8,
+  char: 4, chaar: 4, panch: 5, paanch: 5, paach: 5, chhe: 6, che: 6, chah: 6, chhah: 6, chheh: 6, chha: 6, sat: 7, aath: 8,
   ek: 1, do: 2, dho: 2, tin: 3, teen: 3, das: 10, bis: 20, bees: 20, tis: 30, tees: 30, chalis: 40, chaalis: 40, pachas: 50, pachaas: 50,
   pachis: 25, pachees: 25, pacchis: 25, sath: 60, saath: 60, sattar: 70, assi: 80, asi: 80, nabbe: 90, nabe: 90, pachattar: 75, pachhattar: 75,
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, fifty: 50,
@@ -42,7 +42,7 @@ const MULT: Record<string, number> = {
 
 // Fractions used as a stand-alone value: dedh sau = 150, dhai hazaar = 2500.
 const FRACTION: Record<string, number> = {
-  dedh: 1.5, derh: 1.5, dhed: 1.5, deedh: 1.5, ded: 1.5, deed: 1.5, did: 1.5,
+  dedh: 1.5, derh: 1.5, dhed: 1.5, deedh: 1.5, ded: 1.5, deed: 1.5,
   dhai: 2.5, dhaai: 2.5, dhaee: 2.5, dhayi: 2.5, adhai: 2.5, adich: 2.5, adeech: 2.5, aadich: 2.5,
   "डेढ़": 1.5, "डेढ": 1.5, "दीड": 1.5, "ढाई": 2.5, "अढ़ाई": 2.5, "अडीच": 2.5,
 };

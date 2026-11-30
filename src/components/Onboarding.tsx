@@ -4,12 +4,12 @@ import type { Lang, Worker } from "../lib/types";
 import { speak } from "../lib/speech";
 
 // "No setup beyond picking her language." The privacy line is stated on first run, in her language.
-export function Onboarding({ onDone }: { onDone: (w: Worker) => void }) {
+export function Onboarding({ onDone }: { onDone: (w: Worker, code: "en" | "hi" | "mr") => void }) {
   const [busy, setBusy] = useState(false);
-  const pick = async (language: Lang) => {
+  const pick = async (code: Lang | "en") => {
     setBusy(true);
-    const w = await firstRun(language);
-    onDone(w);
+    const w = await firstRun(code === "en" ? "hi" : code);
+    onDone(w, code);
   };
   return (
     <div className="onboard">
@@ -19,7 +19,11 @@ export function Onboarding({ onDone }: { onDone: (w: Worker) => void }) {
         <p className="onboard-sub">Mera Hisaab — bolo, hisaab likh jayega</p>
       </div>
       <p className="onboard-q">Which language will you speak? · अपनी भाषा चुनिए · तुमची भाषा निवडा</p>
-      <div className="lang-pick">
+      <div className="lang-pick three">
+        <button className="lang-btn" disabled={busy} onClick={() => pick("en")} data-testid="pick-en">
+          <span className="lang-big">English</span>
+          <span className="lang-small">Indian English</span>
+        </button>
         <button
           className="lang-btn"
           disabled={busy}
@@ -44,7 +48,7 @@ export function Onboarding({ onDone }: { onDone: (w: Worker) => void }) {
         <li>🚫 No account or login · कोई अकाउंट या लॉगिन नहीं · खाते किंवा लॉगिन नाही</li>
         <li>🎙️ Speaking needs internet; entries stay on the phone · बोलने के लिए इंटरनेट चाहिए, एंट्री फ़ोन पर रहती हैं · बोलण्यासाठी इंटरनेट लागतं, नोंदी फोनवर राहतात</li>
       </ul>
-      <p className="muted small">The screen can be switched between English and हिंदी any time with the EN / हिं button at the top.</p>
+      <p className="muted small">Change the language any time with EN / हिं / मरा at the top. The screen, the listening and the voice all switch together.</p>
       <a className="bench-link" href="#/bench">🧪 Parser test bench (30 sentences)</a>
     </div>
   );

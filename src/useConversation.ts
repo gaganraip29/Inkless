@@ -16,6 +16,8 @@ import { computePayday } from "./lib/payday";
 import { listen, speak, speechSupported, stopSpeaking, tone, vibrate, type Listener } from "./lib/speech";
 import { getKeys, llmParse, recordWithSarvam } from "./lib/upgrades";
 import { monthKey } from "./lib/dates";
+import { getUi } from "./lib/i18n";
+import type { VoiceLang } from "./lib/speech";
 
 export type Phase = "idle" | "listening" | "thinking" | "speaking";
 type Awaiting = "command" | "confirm" | "correction" | "household" | "amount" | "type" | "name" | "pay";
@@ -37,6 +39,11 @@ export interface Pending {
 }
 
 let turnId = 0;
+
+/** English interface = listen and speak in (Indian) English; otherwise the worker's own language. */
+function voiceLangFor(worker: Worker | null): VoiceLang {
+  return getUi() === "en" ? "en" : worker?.language ?? "hi";
+}
 
 export function useConversation(worker: Worker | null, households: Household[], entries: Entry[]) {
   const lang: Lang = worker?.language ?? "hi";
@@ -62,6 +69,7 @@ export function useConversation(worker: Worker | null, households: Household[], 
   useEffect(() => { hhRef.current = households; }, [households]);
   useEffect(() => { entriesRef.current = entries; }, [entries]);
   useEffect(() => { workerRef.current = worker; }, [worker]);
+  const voiceLang = () => voiceLangFor(workerRef.current);
 
   const setPend = (p: Pending | null) => { pendingRef.current = p; setPending(p); };
   const addTurn = (t: Omit<Turn, "id">) => setTurns((ts) => [...ts.slice(-30), { ...t, id: ++turnId }]);
@@ -71,7 +79,8 @@ export function useConversation(worker: Worker | null, households: Household[], 
     if (kind === "saved") { tone("saved"); vibrate([40, 40, 80]); }
     if (kind === "error") tone("error");
     setPhase("speaking");
-    const ok = await speak(p.speech, workerRef.current?.language ?? "hi");
+    const v = voiceLang();
+    const ok = await speak(v === "en" ? p.en ?? p.display : p.speech, v);
     if (!ok && kind === "question") tone("question");
     setPhase("idle");
   }, []);
@@ -92,7 +101,7 @@ export function useConversation(worker: Worker | null, households: Household[], 
       try {
         tone("listen");
         setPhase("listening");
-        const rec = await recordWithSarvam(l, keys, {
+        const rec = await recordWithSarvam(voiceLang(), keys, {
           onFinal: (text) => { listener.current = null; void handleRef.current(text, "voice"); },
           onError: () => { listener.current = null; setPhase("idle"); void say(P.noSpeech[l], "error"); },
         });
@@ -107,7 +116,7 @@ export function useConversation(worker: Worker | null, households: Household[], 
     tone("listen");
     vibrate(30);
     setPhase("listening");
-    listener.current = listen(l, {
+    listener.current = listen(voiceLang(), {
       onInterim: (t) => setInterim(t),
       onFinal: (t) => {
         listener.current = null;

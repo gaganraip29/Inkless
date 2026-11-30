@@ -33,7 +33,7 @@ const S = {
   thinking: { hi: "Samajh rahi hoon…", mr: "समजून घेते…", en: "Understanding…" },
   speaking: { hi: "Bol rahi hoon…", mr: "बोलते आहे…", en: "Speaking…" },
   typeInstead: { hi: "⌨️ Likh kar", mr: "⌨️ टाइप करा", en: "⌨️ Type instead" },
-  typePlaceholder: { hi: "jaise: Sharma ji, jhaadu-bartan ho gaya", mr: "जसं: शर्मा जी, झाडू-भांडी झाली", en: "e.g. Sharma ji, jhaadu-bartan ho gaya" },
+  typePlaceholder: { hi: "jaise: Sharma ji, jhaadu-bartan ho gaya", mr: "जसं: शर्मा जी, झाडू-भांडी झाली", en: "e.g. Sharma ji, sweeping and dishes done" },
   send: { hi: "Bhejo", mr: "पाठवा", en: "Send" },
   yes: { hi: "Haan, sahi", mr: "हो, बरोबर", en: "Yes, correct" },
   no: { hi: "Nahi, badlo", mr: "नाही, बदला", en: "No, change" },

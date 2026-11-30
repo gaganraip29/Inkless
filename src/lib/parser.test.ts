@@ -104,3 +104,41 @@ describe("persona swap: vocabulary, not code", () => {
     expect(r.draft!.household_id).toBe("c-ravi");
   });
 });
+
+describe("English (en-IN) speech, used when the interface is English", () => {
+  it("log work + advance", () => {
+    const d = parseUtterance("Sharma ji, sweeping and dishes done, got 500 advance", ctx).draft!;
+    expect(d).toMatchObject({ household_id: "h-sharma", type: "advance", amount: 500, tasks: ["jhaadu", "bartan"] });
+  });
+  it("log leave", () => {
+    expect(parseUtterance("Verma ji, leave today", ctx).draft).toMatchObject({ household_id: "h-verma", type: "leave", date: "2026-11-28" });
+  });
+  it("log extra", () => {
+    expect(parseUtterance("Gupta ji, party work, 200 extra", ctx).draft).toMatchObject({ household_id: "h-gupta", type: "extra", amount: 200, tasks: ["party"] });
+  });
+  it("log work yesterday", () => {
+    expect(parseUtterance("Yesterday I did cooking at Gupta ji's house", ctx).draft).toMatchObject({ household_id: "h-gupta", type: "work", tasks: ["khana"], date: "2026-11-27" });
+  });
+  it("payday question", () => {
+    const r = parseUtterance("How much does Sharma ji owe me?", ctx);
+    expect(r.intent).toBe("total");
+    expect(r.household_id).toBe("h-sharma");
+  });
+  it("today recap", () => expect(parseUtterance("Where did I work today?", ctx).intent).toBe("today"));
+  it("add household", () => {
+    const r = parseUtterance("New house, Mehta ji, 4000 a month, sweeping and dishes, 2 leave", ctx);
+    expect(r.householdDraft).toMatchObject({ display_name: "Mehta ji", monthly_pay: 4000, allowed_leave_days: 2, agreed_tasks: ["jhaadu", "bartan"] });
+  });
+  it("yes / no / correction", () => {
+    expect(parseYesNo("yes")).toBe("yes");
+    expect(parseYesNo("correct")).toBe("yes");
+    expect(parseYesNo("no, 300")).toBe("no");
+    const first = parseUtterance("Sharma ji, got 500 advance", ctx).draft!;
+    expect(applyCorrection("no, 300", first, ctx)!.draft.amount).toBe(300);
+    expect(applyCorrection("no, Verma ji", first, ctx)!.draft.household_id).toBe("h-verma");
+  });
+  it("English read-back text", () => {
+    const d = parseUtterance("Sharma ji, sweeping and dishes done, got 500 advance", ctx).draft!;
+    expect(readBack(d, H, "hi", TEST_TODAY).en).toBe("Sharma ji — sweeping, dishes, ₹500 advance. Is that right?");
+  });
+});

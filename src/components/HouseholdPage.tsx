@@ -9,7 +9,7 @@ import { EntryRow } from "./EntryRow";
 import { addEntries, db, deleteEntry, editEntry, restoreEntry, uid } from "../lib/db";
 import { DOMESTIC } from "../vocab/domestic";
 
-const APP_URL = typeof window !== "undefined" ? window.location.origin : "https://mera-hisaab.app";
+const APP_URL = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "https://gaganraip29.github.io/Inkless/";
 
 export function HouseholdPage({ id, worker, households, entries, say }: {
   id: string; worker: Worker; households: Household[]; entries: Entry[]; say: (p: Phrase, kind?: "answer") => Promise<void>;

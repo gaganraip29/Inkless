@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, getWorker } from "./lib/db";
+import { db, getWorker, saveWorker } from "./lib/db";
 import type { Worker } from "./lib/types";
 import { useConversation } from "./useConversation";
 import { Onboarding } from "./components/Onboarding";
@@ -30,7 +30,18 @@ export default function App() {
   const [worker, setWorker] = useState<Worker | null | undefined>(undefined);
   const [muted, setMute] = useState(false);
   const [ui, setUiState] = useState<UiLang>(getUi());
-  const toggleUi = () => { const v: UiLang = ui === "en" ? "native" : "en"; setUi(v); setUiState(v); };
+  /** One choice controls everything: screen text, the language the app listens in, and the voice that answers. */
+  const chooseLanguage = async (code: "en" | "hi" | "mr", w: Worker | null = worker ?? null) => {
+    const v: UiLang = code === "en" ? "en" : "native";
+    setUi(v);
+    setUiState(v);
+    if (w && code !== "en" && w.language !== code) {
+      const nw = { ...w, language: code };
+      await saveWorker(nw);
+      setWorker(nw);
+    }
+  };
+  const current: "en" | "hi" | "mr" = ui === "en" ? "en" : worker?.language ?? "hi";
   const households = useLiveQuery(() => db.households.orderBy("display_name").toArray(), [], []);
   const entries = useLiveQuery(() => db.entries.toArray(), [], []);
   const convo = useConversation(worker ?? null, households, entries);
@@ -52,7 +63,7 @@ export default function App() {
   // The test bench needs no setup, so an evaluator can open #/bench straight away.
   if (route.startsWith("/bench")) return <TestBench households={households} />;
 
-  if (!worker) return <Onboarding onDone={(w) => { setWorker(w); setTimeout(() => convo.welcome(), 50); }} />;
+  if (!worker) return <Onboarding onDone={(w, code) => { setWorker(w); void chooseLanguage(code, w); setTimeout(() => convo.welcome(), 50); }} />;
 
   const lang = worker.language;
   let page;
@@ -60,7 +71,7 @@ export default function App() {
     const id = decodeURIComponent(route.slice("/house/".length));
     page = <HouseholdPage id={id} worker={worker} households={households} entries={entries} say={convo.say} />;
   } else if (route.startsWith("/settings")) {
-    page = <Settings worker={worker} households={households} onWorker={setWorker} />;
+    page = <Settings worker={worker} households={households} onWorker={setWorker} current={current} onLanguage={(c) => void chooseLanguage(c)} />;
   } else {
     page = <Home convo={convo} worker={worker} households={households} entries={entries} />;
   }
@@ -76,18 +87,22 @@ export default function App() {
           </span>
         </a>
         <div className="topbar-actions">
-          <button className="icon-btn ui-toggle" onClick={toggleUi} data-testid="ui-toggle"
-            aria-label={ui === "en" ? "Switch interface to Hindi/Marathi" : "Switch interface to English"}
-            title={ui === "en" ? "Interface: English (tap for हिंदी)" : "Interface: हिंदी/मराठी (tap for English)"}>
-            {ui === "en" ? "हिं" : "EN"}
-          </button>
+          <div className="lang-switch" role="group" aria-label="Language" data-testid="ui-toggle">
+            {(["en", "hi", "mr"] as const).map((c) => (
+              <button key={c} className={current === c ? "on" : ""} aria-pressed={current === c}
+                data-testid={`lang-${c}`} onClick={() => void chooseLanguage(c)}
+                title={c === "en" ? "English: screen, listening and voice" : c === "hi" ? "हिंदी: स्क्रीन, सुनना और आवाज़" : "मराठी: स्क्रीन, ऐकणं आणि आवाज"}>
+                {c === "en" ? "EN" : c === "hi" ? "हिं" : "मरा"}
+              </button>
+            ))}
+          </div>
           <button className="icon-btn" aria-label={muted ? "Unmute voice" : "Mute voice"} onClick={() => setMute(!muted)}>
             {muted ? "🔇" : "🔊"}
           </button>
           <a className="icon-btn" href="#/settings" aria-label="Settings">⚙️</a>
         </div>
       </header>
-      <main key={ui}>{page}</main>
+      <main key={current}>{page}</main>
       <footer className="foot">{t("privacy", lang)}</footer>
     </div>
   );

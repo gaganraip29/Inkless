@@ -1,5 +1,7 @@
 # Mera Hisaab · मेरा हिसाब
 
+**🔗 Live demo: https://gaganraip29.github.io/Inkless/** (open in Chrome; allow the microphone)
+
 **A voice-first work diary for domestic workers.** After each job, the worker says one short sentence in Hindi, Hinglish or Marathi. The app keeps a dated record of work, leave, advances and extra tasks for each household. On payday she asks *"Sharma ji ka kitna hua?"*, hears the total read aloud, and sends the employer a clear summary on WhatsApp.
 
 > Team **Inkless** · *India Runs on Voice* (Scaler × Wispr Flow), Round 2
@@ -55,7 +57,7 @@ Speech recognition needs **Chrome**, either on Android or on desktop, served fro
 
 ## 2. A 3-minute guide for evaluators (human or AI)
 
-**Don't read Hindi?** The interface opens in **English** by default. The **EN / हिं** button in the top bar switches the screen language at any time. The worker still speaks Hindi or Marathi and the app still answers aloud in her language; every reply on screen shows the English translation with the spoken line underneath.
+**Three languages, one switch.** Pick **English**, **हिंदी** or **मराठी** on the first screen, or any time with **EN / हिं / मरा** in the top bar. The choice changes everything together: the screen text, the language the app listens in (en-IN / hi-IN / mr-IN), and the voice that answers (a natural female voice in that language). In English you can say *"Sharma ji, sweeping and dishes done, got 500 advance"* → *"no, 300"* → *"yes"* → *"How much does Sharma ji owe me?"*.
 
 
 | Step | What to do | What you should see |
