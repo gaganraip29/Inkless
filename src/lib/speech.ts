@@ -1,11 +1,18 @@
-// Speech in (Web Speech API, hi-IN / mr-IN) and speech out (speechSynthesis),
-// plus short tones so every state has a sound (accessibility: the core flow needs no reading).
+// Speech in (Web Speech API, hi-IN / mr-IN) and speech out (speechSynthesis, or an optional cloud voice),
+// plus short tones so every state has a sound.
+//
+// Playback reports what actually happened, never just "done":
+//   finished     - the engine said it started and later said it ended
+//   timeout      - it started, but never reported an end in a reasonable time (some Android builds)
+//   failed       - it never started (no voice, blocked, engine error, network voice too slow)
+//   interrupted  - stopped on purpose (mute, replay, new recording, navigation, a newer reply)
+//   muted        - the worker muted replies; nothing was played
+//   unavailable  - this browser has no speech output at all
+// Even "finished" only means the phone REPORTED playback. Whether a person heard it is a separate question
+// the UI asks her (Test voice) - it is never inferred from a browser event.
 import type { Lang } from "./types";
 
-/** The language the app LISTENS and SPEAKS in: the worker's language, or English. */
-export type VoiceLang = Lang | "en";
-
-export const RECOGNITION_LANG: Record<VoiceLang, string> = { hi: "hi-IN", mr: "mr-IN", en: "en-IN" };
+export const RECOGNITION_LANG: Record<Lang | "en", string> = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecognition = any;
@@ -35,7 +42,7 @@ export interface Listener {
  * FR-03: one tap starts; stops after ~2 s of silence or a second tap.
  * `noSpeechMs` ends the session early when nothing at all is said (used for the 5 s confirm wait).
  */
-export function listen(lang: VoiceLang, h: ListenHandlers, opts: { silenceMs?: number; noSpeechMs?: number } = {}): Listener | null {
+export function listen(lang: Lang | "en", h: ListenHandlers, opts: { silenceMs?: number; noSpeechMs?: number } = {}): Listener | null {
   const Ctor = recognitionCtor();
   if (!Ctor) return null;
   const silenceMs = opts.silenceMs ?? 2000;
@@ -48,6 +55,7 @@ export function listen(lang: VoiceLang, h: ListenHandlers, opts: { silenceMs?: n
   let finalText = "";
   let interimText = "";
   let done = false;
+  let errored = false;
   let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   let noSpeechTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -56,6 +64,7 @@ export function listen(lang: VoiceLang, h: ListenHandlers, opts: { silenceMs?: n
     done = true;
     clearTimeout(silenceTimer);
     clearTimeout(noSpeechTimer);
+    if (errored) return; // the error handler already told the caller
     h.onFinal((finalText + " " + interimText).replace(/\s+/g, " ").trim());
   };
   const armSilence = () => {
@@ -78,7 +87,11 @@ export function listen(lang: VoiceLang, h: ListenHandlers, opts: { silenceMs?: n
     armSilence();
   };
   rec.onerror = (ev: AnyRecognition) => {
-    if (ev.error !== "no-speech" && ev.error !== "aborted") h.onError?.(ev.error);
+    if (ev.error === "no-speech" || ev.error === "aborted") return;
+    // Keep anything already heard; otherwise report the error (network, not-allowed, audio-capture...).
+    if ((finalText + interimText).trim()) return;
+    errored = true;
+    h.onError?.(ev.error);
   };
   rec.onend = finish;
 
@@ -99,98 +112,289 @@ export function listen(lang: VoiceLang, h: ListenHandlers, opts: { silenceMs?: n
   };
 }
 
-// ------------------------------------------------------------------ speech out
+// ------------------------------------------------------------------ environment (swappable in tests)
+
+interface SynthLike {
+  speak(u: SpeechSynthesisUtterance): void;
+  cancel(): void;
+  getVoices(): SpeechSynthesisVoice[];
+  onvoiceschanged: unknown;
+}
+interface AudioLike {
+  play(): Promise<void>;
+  pause(): void;
+  duration: number;
+  onplaying: (() => void) | null;
+  onended: (() => void) | null;
+  onerror: (() => void) | null;
+  onloadedmetadata: (() => void) | null;
+}
+interface Env {
+  synth: SynthLike | null;
+  Utterance: (new (text: string) => SpeechSynthesisUtterance) | null;
+  Audio: (new (src: string) => AudioLike) | null;
+  online: () => boolean;
+}
+
+let env: Env = {
+  synth: typeof speechSynthesis !== "undefined" ? speechSynthesis : null,
+  Utterance: typeof SpeechSynthesisUtterance !== "undefined" ? SpeechSynthesisUtterance : null,
+  Audio: typeof Audio !== "undefined" ? (Audio as unknown as Env["Audio"]) : null,
+  online: () => (typeof navigator === "undefined" ? true : navigator.onLine !== false),
+};
+
+/** Tests only. */
+export function _setSpeechEnv(next: Partial<Env>) {
+  env = { ...env, ...next };
+  voicesCache = [];
+}
+
+// ------------------------------------------------------------------ voices
 
 let voicesCache: SpeechSynthesisVoice[] = [];
 function loadVoices(): SpeechSynthesisVoice[] {
-  if (typeof speechSynthesis === "undefined") return [];
-  const v = speechSynthesis.getVoices();
+  if (!env.synth) return [];
+  const v = env.synth.getVoices();
   if (v.length) voicesCache = v;
   return voicesCache;
 }
-if (typeof speechSynthesis !== "undefined") {
+if (env.synth) {
   loadVoices();
-  speechSynthesis.onvoiceschanged = () => loadVoices();
+  env.synth.onvoiceschanged = () => loadVoices();
 }
 
 /** Score a voice: natural/neural/online voices sound far less robotic than legacy offline ones. */
-function voiceScore(v: SpeechSynthesisVoice): number {
+function voiceScore(v: SpeechSynthesisVoice, preferLocal: boolean): number {
   const n = v.name.toLowerCase();
   let s = 0;
   if (/natural|neural|wavenet|premium|enhanced/.test(n)) s += 50; // e.g. "Microsoft Swara Online (Natural)"
   if (/google/.test(n)) s += 30; // Google हिन्दी on Android/Chrome
   if (/online/.test(n)) s += 15;
   if (!v.localService) s += 5;
-  // Prefer a warm female voice (no key needed): Google हिन्दी (Android/Chrome), Microsoft Swara / Aarohi
-  // (Edge/Windows "Natural"), Apple Lekha / Kiyara. Known male voices are pushed down.
-  if (/female|swara|aarohi|kalpana|lekha|kiyara|heera|ananya|neerja|google|zira|aria|jenny|sonia|libby|samantha|veena|isha/.test(n)) s += 40;
+  if (/female|swara|aarohi|kalpana|lekha|kiyara|heera|ananya|neerja|google/.test(n)) s += 40;
   if (/(^|[^e])male|hemant|madhur|prabhat|rishi|manohar|\sravi/.test(n)) s -= 60;
+  // Without a connection a network voice cannot start: an offline voice is the only one that can be heard.
+  if (preferLocal) s += v.localService ? 200 : -200;
   return s;
 }
 
-export function voiceFor(lang: VoiceLang): SpeechSynthesisVoice | null {
-  const voices = loadVoices();
+export function voiceFor(lang: Lang | "en", opts: { preferLocal?: boolean; exclude?: SpeechSynthesisVoice } = {}): SpeechSynthesisVoice | null {
+  const voices = loadVoices().filter((v) => v !== opts.exclude);
+  const preferLocal = opts.preferLocal ?? !env.online();
   const code = RECOGNITION_LANG[lang].toLowerCase();
   const norm = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().replace("_", "-");
   const pick = (pred: (v: SpeechSynthesisVoice) => boolean) =>
-    voices.filter(pred).sort((a, b) => voiceScore(b) - voiceScore(a))[0];
+    voices.filter(pred).sort((a, b) => voiceScore(b, preferLocal) - voiceScore(a, preferLocal))[0];
   return (
     pick((v) => norm(v) === code) ||
     pick((v) => norm(v).startsWith(lang)) ||
     // Marathi is often missing on phones; a Hindi voice reads Devanagari Marathi acceptably.
     (lang === "mr" ? pick((v) => norm(v).startsWith("hi")) : undefined) ||
-    (lang === "en" ? pick((v) => norm(v).startsWith("en")) : undefined) ||
     null
   );
 }
 
+// ------------------------------------------------------------------ playback
+
+export type PlayResult = "finished" | "timeout" | "failed" | "interrupted" | "muted" | "unavailable";
+export interface PlayOutcome {
+  result: PlayResult;
+  started: boolean; // the engine reported that sound began
+  engine: "cloud" | "browser" | null;
+  reason?: string; // no-voice | no-start | blocked | engine error code | offline
+}
+
+/** Did the phone report that this reply played? (Not proof that anyone heard it.) */
+export function played(o: PlayOutcome): boolean {
+  return o.started && (o.result === "finished" || o.result === "timeout");
+}
+
+export const TIMING = {
+  browserStartMs: 3500, // a network voice on a slow link can take this long to begin; longer = failed
+  audioStartMs: 4000,
+  cloudFetchMs: 7000, // bounded cloud TTS request; then the browser voice takes over
+  endPerCharMs: 110,
+  endBaseMs: 4000,
+  endMaxMs: 30000,
+  instantEndMs: 250, // an "end" this soon with no "start" is a silent failure, not speech
+};
+
 let muted = false;
 export function setMuted(m: boolean) {
   muted = m;
-  if (m && typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+  if (m) stopSpeaking();
+}
+export function isMuted() {
+  return muted;
 }
 
-/** Speak and resolve when finished. Resolves false if no suitable voice exists (caller shows text + tone). */
-let neuralTTS: ((text: string, lang: VoiceLang) => Promise<boolean>) | null = null;
-/** Optional upgrade: a neural TTS (Sarvam) that replaces the browser voice when a key is set. */
-export function setNeuralTTS(fn: typeof neuralTTS) {
-  neuralTTS = fn;
+export type CloudVoice = (text: string, lang: Lang, signal: AbortSignal) => Promise<string | null>;
+let cloudVoice: CloudVoice | null = null;
+/** Optional upgrade: a neural TTS (Sarvam) that returns an audio URL; played through the same path. */
+export function setCloudVoice(fn: CloudVoice | null) {
+  cloudVoice = fn;
 }
 
-export async function speak(text: string, lang: VoiceLang): Promise<boolean> {
-  if (muted) return false;
-  if (neuralTTS) {
-    try {
-      if (await neuralTTS(text, lang)) return true;
-    } catch { /* fall back to the browser voice */ }
+let gen = 0; // every new reply / stop bumps this; anything older that resolves later is stale
+let cloudAbort: AbortController | null = null;
+let currentAudio: AudioLike | null = null;
+let activeFinish: ((r: PlayOutcome) => void) | null = null;
+let activeEngine: PlayOutcome["engine"] = null;
+let activeStarted = false;
+
+/** Stops browser speech AND cloud audio, cancels a pending cloud request, and marks older replies stale. */
+export function stopSpeaking() {
+  gen++;
+  try { env.synth?.cancel(); } catch { /* noop */ }
+  cloudAbort?.abort();
+  cloudAbort = null;
+  if (currentAudio) {
+    try { currentAudio.pause(); } catch { /* noop */ }
+    currentAudio = null;
   }
-  return browserSpeak(text, lang);
+  const f = activeFinish;
+  activeFinish = null;
+  f?.({ result: "interrupted", started: activeStarted, engine: activeEngine });
 }
 
-function browserSpeak(text: string, lang: VoiceLang): Promise<boolean> {
+export interface SpeakOptions {
+  onStart?: (engine: "cloud" | "browser") => void;
+}
+
+/** Speak one reply. Interrupts any older reply first. Resolves with what actually happened. */
+export async function speak(text: string, lang: Lang | "en", opts: SpeakOptions = {}): Promise<PlayOutcome> {
+  stopSpeaking();
+  const my = gen;
+  if (muted) return { result: "muted", started: false, engine: null };
+  if (lang !== "en" && cloudVoice && env.online()) {
+    const ac = new AbortController();
+    cloudAbort = ac;
+    const timer = setTimeout(() => ac.abort(), TIMING.cloudFetchMs);
+    let src: string | null = null;
+    try {
+      src = await cloudVoice(text, lang, ac.signal);
+    } catch { /* timeout / network / provider error -> browser voice */ }
+    clearTimeout(timer);
+    if (cloudAbort === ac) cloudAbort = null;
+    if (my !== gen) return { result: "interrupted", started: false, engine: "cloud" }; // a newer turn won
+    if (src) {
+      const o = await playAudio(src, my, opts);
+      if (o.result !== "failed") return o;
+      if (my !== gen) return { ...o, result: "interrupted" };
+    }
+  }
+  if (muted) return { result: "muted", started: false, engine: null };
+  const first = await browserSpeak(text, lang, my, opts);
+  // A network voice that never started (slow or no connection): try an offline voice once.
+  if (first.result === "failed" && first.reason === "no-start" && my === gen) {
+    const used = voiceFor(lang);
+    const local = voiceFor(lang, { preferLocal: true, exclude: used ?? undefined });
+    if (local && local.localService && local !== used) return browserSpeak(text, lang, my, opts, local);
+  }
+  return first;
+}
+
+function playAudio(src: string, my: number, opts: SpeakOptions): Promise<PlayOutcome> {
   return new Promise((resolve) => {
-    if (muted || typeof speechSynthesis === "undefined") return resolve(false);
-    const voice = voiceFor(lang);
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    if (!env.Audio) return resolve({ result: "failed", started: false, engine: "cloud", reason: "no-audio" });
+    const a = new env.Audio(src);
+    currentAudio = a;
+    let started = false;
+    let settled = false;
+    let maxTimer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (o: PlayOutcome) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(startTimer);
+      clearTimeout(maxTimer);
+      if (activeFinish === finish) activeFinish = null;
+      if (currentAudio === a && o.result !== "finished") { try { a.pause(); } catch { /* noop */ } }
+      if (currentAudio === a) currentAudio = null;
+      resolve(o);
+    };
+    activeFinish = finish;
+    activeEngine = "cloud";
+    activeStarted = false;
+    const startTimer = setTimeout(() => finish({ result: "failed", started: false, engine: "cloud", reason: "no-start" }), TIMING.audioStartMs);
+    a.onplaying = () => {
+      if (started || my !== gen) return;
+      started = true;
+      activeStarted = true;
+      clearTimeout(startTimer);
+      opts.onStart?.("cloud");
+      const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration * 1000 + 3000 : TIMING.endMaxMs;
+      maxTimer = setTimeout(() => finish({ result: "timeout", started: true, engine: "cloud" }), Math.min(dur, TIMING.endMaxMs));
+    };
+    a.onended = () => finish({ result: started ? "finished" : "failed", started, engine: "cloud", reason: started ? undefined : "no-start" });
+    a.onerror = () => finish({ result: "failed", started, engine: "cloud", reason: "audio-error" });
+    a.play().catch((err: unknown) =>
+      finish({ result: "failed", started: false, engine: "cloud", reason: (err as { name?: string })?.name === "NotAllowedError" ? "blocked" : "audio-error" }),
+    );
+  });
+}
+
+function browserSpeak(text: string, lang: Lang | "en", my: number, opts: SpeakOptions, forced?: SpeechSynthesisVoice): Promise<PlayOutcome> {
+  return new Promise((resolve) => {
+    if (!env.synth || !env.Utterance) return resolve({ result: "unavailable", started: false, engine: null, reason: "no-synth" });
+    const voice = forced ?? voiceFor(lang);
+    const u = new env.Utterance(text);
     u.lang = voice?.lang ?? RECOGNITION_LANG[lang];
     if (voice) u.voice = voice;
     // Slightly slower with a touch more pitch reads warmer and clearer than the default monotone.
     u.rate = 0.92;
     u.pitch = 1.08;
+    const t0 = Date.now();
+    let started = false;
     let settled = false;
-    const end = (ok: boolean) => { if (!settled) { settled = true; resolve(ok); } };
-    u.onend = () => end(true);
-    u.onerror = () => end(false);
-    // Safety net: some Android builds never fire onend.
-    setTimeout(() => end(true), Math.min(15000, 1500 + text.length * 90));
-    speechSynthesis.speak(u);
-    if (!voice && !voicesCache.length) setTimeout(() => end(false), 400);
+    let maxTimer: ReturnType<typeof setTimeout> | undefined;
+    const noVoice = !voice ? "no-voice" : undefined;
+    const finish = (o: PlayOutcome) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(startTimer);
+      clearTimeout(maxTimer);
+      if (activeFinish === finish) activeFinish = null;
+      if (o.result === "failed" || o.result === "timeout") { try { env.synth?.cancel(); } catch { /* noop */ } }
+      resolve(o);
+    };
+    activeFinish = finish;
+    activeEngine = "browser";
+    activeStarted = false;
+    const markStarted = () => {
+      if (started) return;
+      started = true;
+      activeStarted = true;
+      clearTimeout(startTimer);
+      opts.onStart?.("browser");
+      const max = Math.min(TIMING.endMaxMs, TIMING.endBaseMs + text.length * TIMING.endPerCharMs);
+      maxTimer = setTimeout(() => finish({ result: "timeout", started: true, engine: "browser" }), max);
+    };
+    // No "start" in time = it did not play. This used to resolve as success; now it is a failure.
+    const startTimer = setTimeout(
+      () => finish({ result: "failed", started: false, engine: "browser", reason: noVoice ?? (env.online() ? "no-start" : "offline") }),
+      TIMING.browserStartMs,
+    );
+    u.onstart = () => { if (my === gen) markStarted(); };
+    u.onend = () => {
+      if (!started) {
+        // Some engines skip onstart. An end long enough after speak() is consistent with real speech;
+        // an instant end is a silent failure (common when no voice for the language is installed).
+        if (Date.now() - t0 < TIMING.instantEndMs) return finish({ result: "failed", started: false, engine: "browser", reason: noVoice ?? "ended-instantly" });
+        started = true;
+      }
+      finish({ result: "finished", started: true, engine: "browser" });
+    };
+    u.onerror = (ev: SpeechSynthesisErrorEvent) => {
+      const code = ev?.error ?? "error";
+      if (my !== gen || code === "interrupted" || code === "canceled") return finish({ result: "interrupted", started, engine: "browser" });
+      finish({ result: "failed", started, engine: "browser", reason: code === "not-allowed" ? "blocked" : noVoice ?? code });
+    };
+    try {
+      env.synth.speak(u);
+    } catch {
+      finish({ result: "failed", started: false, engine: "browser", reason: "engine-error" });
+    }
   });
-}
-
-export function stopSpeaking() {
-  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
 }
 
 // ------------------------------------------------------------------ tones

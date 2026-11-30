@@ -1,6 +1,6 @@
 # Mera Hisaab · मेरा हिसाब
 
-**🔗 Live demo: https://gaganraip29.github.io/Inkless/** (open in Chrome; allow the microphone)
+**🔗 Live demo: https://gaganraip29.github.io/Inkless/** (Chrome recommended; allow the microphone) · Requires **Node 20+** to build locally (see `.nvmrc`), or just use Docker.
 
 **A voice-first work diary for domestic workers.** After each job, the worker says one short sentence in Hindi, Hinglish or Marathi. The app keeps a dated record of work, leave, advances and extra tasks for each household. On payday she asks *"Sharma ji ka kitna hua?"*, hears the total read aloud, and sends the employer a clear summary on WhatsApp.
 
@@ -41,13 +41,13 @@ or `docker compose up --build`.
 * The image is built in two stages: Node 20 builds the static PWA, then **nginx-alpine** serves it. Node is not in the runtime image.
 * **Speed:** the app bundle builds in about 3 s. A cached rebuild takes about 14 s. The container goes from `docker run` to serving requests in about **0.7 s** (we measured 719 ms, including Docker's own overhead). It has a health endpoint at `/healthz`.
 * The image needs **no API keys and no environment variables**, at build time or at run time.
-* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 87 unit tests).
+* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 121 unit tests).
 
 ### Node
 
 ```bash
 npm install && npm run dev      # http://localhost:5173  (the PRD's "keyless start" check)
-npm test                        # 87 unit tests, including the 30-sentence test set
+npm test                        # 121 unit tests, including the 30-sentence test set
 npm run build && npm run preview  # production build on http://localhost:8080
 ```
 
@@ -57,12 +57,12 @@ Speech recognition needs **Chrome**, either on Android or on desktop, served fro
 
 ## 2. A 3-minute guide for evaluators (human or AI)
 
-**Three languages, one switch.** Pick **English**, **हिंदी** or **मराठी** on the first screen, or any time with **EN / हिं / मरा** in the top bar. The choice changes everything together: the screen text, the language the app listens in (en-IN / hi-IN / mr-IN), and the voice that answers (a natural female voice in that language). In English you can say *"Sharma ji, sweeping and dishes done, got 500 advance"* → *"no, 300"* → *"yes"* → *"How much does Sharma ji owe me?"*.
+**Don't read Hindi?** Choose **English** as the screen language (first screen, or Menu → Screen language). English then applies to everything: the screen, the microphone (Indian English) and the spoken replies. Choosing **Hinglish/हिंदी** or **मराठी** does the same in that language. Each household also has its own employer-summary language. Switching language keeps any unsaved draft.
 
 
 | Step | What to do | What you should see |
 |---|---|---|
-| 1 | Open `/` and tap **हिंदी** | Three demo households (Sharma, Verma, Gupta) load. The privacy line is spoken and shown: *"entries are saved on your phone"*. |
+| 1 | Open `/`, tap **हिंदी**, pick a screen language, optionally **🔊 Test voice**, then **Start** | Home asks for her first real household (by voice or by hand). **🧪 Try a demo** adds three sample households in a separate, labelled DEMO section that never mixes with real balances. |
 | 2 | Tap the 🎤 mic and say, or tap **⌨️ Likh kar** and type: `Sharma ji, jhaadu-bartan ho gaya, paanch sau advance mila` | The read-back: *"Sharma ji — jhaadu, bartan, paanch sau rupaye advance. Sahi hai?"* It is spoken aloud, and ✓ / ✗ buttons appear. |
 | 3 | Say or type `nahi, teen sau` | The entry is read back again with **teen sau** (300). |
 | 4 | Say or type `haan` | ✅ *"Likh liya."* Two entries are written to IndexedDB: a work entry (jhaadu, bartan) and a ₹300 advance. |
@@ -71,11 +71,11 @@ Speech recognition needs **Chrome**, either on Android or on desktop, served fro
 | 7 | Tap the **Sharma ji** card | You get the payday card, the formula, the employer summary (choose English, हिंदी or मराठी), **📤 Share (WhatsApp)**, and the full history. Each entry can be edited or deleted, keeps its edit history, and stores the raw transcript. |
 | 8 | Reload the page or close the tab | Everything is still there. Storage is IndexedDB, with no login. |
 | 9 | Open **`/#/bench`** | The parser test bench runs the **30-sentence test set** live in the browser and shows **30 / 30**. You can type any sentence and see the extracted JSON. |
-| 10 | Go to ⚙️ → **Load a sample month** | This loads a realistic month of entries, so the payday totals and summaries have data to show. |
+| 10 | On a household page tap **＋ Salary received** | Due, received and balance sit together at the top; partial payments add up and an overpayment is shown as "received more than due". **Change pay or leave terms** asks from which month they apply; earlier months keep their figures. |
 
 The example chips under **💡 Aise boliye** run each PRD sentence with one tap.
 
-Stable `data-testid` hooks for automated checks: `mic`, `type-input`, `conversation-log`, `turn-me`, `turn-app`, `confirm-bar`, `household-h-sharma`, `payday-card`, `owed`, `summary`, `entry-row`, `bench-score`, `bench-input`, `bench-json`.
+Stable `data-testid` hooks for automated checks: `mic`, `type-input`, `screen-lang`, `mute`, `draft-card`, `draft-amount`, `draft-type`, `draft-house`, `confirm`, `correct`, `hear-again`, `voice-status`, `notice`, `conversation-log`, `turn-me`, `turn-app`, `confirm-bar`, `household-<id>`, `quick-advance-<id>`, `quick-amount-<id>`, `payday-card`, `owed`, `received`, `balance`, `add-payment`, `summary`, `entry-row`, `test-voice-btn`, `export`, `restore-file`, `bench-score`, `bench-input`, `bench-json`. See [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) for the v2 changes.
 
 ---
 
@@ -174,7 +174,7 @@ leave deduction = max(0, leave days − allowed leave) × round(monthly pay / wo
 | Layer | Default (no key) | Optional upgrade |
 |---|---|---|
 | App shell | Vite + React 18 + TypeScript PWA | — |
-| Speech in | Browser Web Speech API, `hi-IN` / `mr-IN` | Sarvam speech-to-text (`VITE_SARVAM_API_KEY`, or enter it in Settings) |
+| Speech in | Browser Web Speech API, `hi-IN` / `mr-IN` | Sarvam speech-to-text (a key entered in Settings, stored on that phone only) |
 | Understanding | Rule-based parser with a bilingual lexicon | Claude (`claude-opus-5-5`, low effort, structured JSON output), used only when the rules are unsure |
 | Speech out | `speechSynthesis`, auto-selecting the most natural **female** Hindi/Marathi voice on the device (no key); tones when none exists | Sarvam neural TTS (same Sarvam key) |
 | Storage | IndexedDB through Dexie | — |
@@ -205,7 +205,7 @@ src/
 
 ## 7. Tests
 
-`npm test` runs **87 tests**, and all of them pass:
+`npm test` runs **121 tests**, and all of them pass:
 
 * All **30** sentences in the test set, across three groups: Hinglish in Latin script, Hindi in Devanagari (the output of Chrome's `hi-IN` recogniser), and Marathi. The PRD's demo target is 25 of 30; the parser gets **30 / 30**.
 * 22 number-word cases (dedh sau, saadhe teen hazaar, पाचशे, अडीच हजार, ₹1,500, ५००, 2k…).
@@ -213,15 +213,15 @@ src/
 * The read-back template, adding a household by voice, and the persona-swap test.
 * Payday: the PRD worked example, the no-deduction default, unconfirmed entries, deleted entries and other months, per-day rounding, and two entries on the same day.
 * The English employer summary, checked against the PRD's example text.
+* v2: playback states with a fake speech engine (never-started speech is a failure, start-without-end, engine error, missing voice, mute and replay interrupting, a slow cloud reply never speaking over a newer turn, a hung cloud request falling back); duplicate confirmation and storage errors (one draft saves once); salary payments (partial, excess, corrected); pay terms per month (a December raise leaves November intact); backup export/restore (no keys, idempotent, rollback on failure, v1 files) and the v1 → v2 database migration.
 
 ## 8. Optional keys (quality upgrades only)
 
-Copy `.env.example` to `.env`, or enter the keys in **⚙️ Settings → Optional upgrades**. Keys entered there are stored only on that phone.
+Enter keys in **⚙️ Settings → Advanced → Optional cloud speech**. They are stored only on that phone and are never put in a backup file. Keys are **not** read from `VITE_*` build variables any more: anything read at build time is baked into the public JavaScript bundle, so a shared team key would leak to every visitor.
 
-```
-VITE_SARVAM_API_KEY=        # Sarvam speech-to-text instead of the browser recogniser
-VITE_ANTHROPIC_API_KEY=     # Claude parses a sentence only when the rule-based parser is unsure
-```
+What leaves the phone when a key is set: with Sarvam, each spoken turn's audio clip (speech-to-text) and each reply's text (voice); with Anthropic, only sentences the rules could not read, plus household names. Without keys, Chrome's own recogniser is used, which sends audio to Google.
+
+**Team-funded cloud speech** needs a separately deployed backend (a small proxy that holds the provider key and forwards audio/text). That backend is not part of this repository; the keyless release does not depend on it.
 
 Without keys, the app behaves exactly the same, minus the upgrade. If an upgrade call fails (network, quota, refusal), the app falls back silently to the keyless path.
 

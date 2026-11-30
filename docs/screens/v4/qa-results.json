@@ -1,0 +1,1264 @@
+[
+  {
+    "label": "390 onboarding",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 empty diary",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 hi 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "360 hi 100% overview (T5)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "360 hi 100% job (T4)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000",
+      "Kul ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "360 hi 100% records",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "360 hi 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "360 hi 130% overview (T5)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "360 hi 130% job (T4)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000",
+      "Kul ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "360 hi 130% records",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "360 mr 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "360 mr 100% overview (T5)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "360 mr 100% job (T4)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000",
+      "एकूण ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "360 mr 100% records",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "360 mr 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "360 mr 130% overview (T5)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "360 mr 130% job (T4)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000",
+      "एकूण ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "360 mr 130% records",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "360 en 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "360 en 100% overview (T5)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "360 en 100% job (T4)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000",
+      "Total ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "360 en 100% records",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "360 en 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "360 en 130% overview (T5)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "360 en 130% job (T4)",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000",
+      "Total ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "360 en 130% records",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "390 hi 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "390 hi answer dark",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "390 hi 100% overview (T5)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "390 hi 100% job (T4)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000",
+      "Kul ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "390 hi 100% records",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "390 hi 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "390 hi 130% overview (T5)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "390 hi 130% job (T4)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000",
+      "Kul ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "390 hi 130% records",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "390 mr 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "390 mr 100% overview (T5)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "390 mr 100% job (T4)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000",
+      "एकूण ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "390 mr 100% records",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "390 mr 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "390 mr 130% overview (T5)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "390 mr 130% job (T4)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000",
+      "एकूण ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "390 mr 130% records",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "390 en 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "390 en 100% overview (T5)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "390 en 100% job (T4)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000",
+      "Total ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "390 en 100% records",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "390 en 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "390 en 130% overview (T5)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "390 en 130% job (T4)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000",
+      "Total ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "390 en 130% records",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "768 hi 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "768 hi 100% overview (T5)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "768 hi 100% job (T4)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000",
+      "Kul ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "768 hi 100% records",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "768 hi 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "768 hi 130% overview (T5)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "768 hi 130% job (T4)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000",
+      "Kul ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "768 hi 130% records",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "768 mr 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "768 mr 100% overview (T5)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "768 mr 100% job (T4)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000",
+      "एकूण ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "768 mr 100% records",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "768 mr 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "768 mr 130% overview (T5)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "768 mr 130% job (T4)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000",
+      "एकूण ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "768 mr 130% records",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "768 en 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "768 en 100% overview (T5)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "768 en 100% job (T4)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000",
+      "Total ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "768 en 100% records",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "768 en 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "768 en 130% overview (T5)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "768 en 130% job (T4)",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000",
+      "Total ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "768 en 130% records",
+    "ok": true,
+    "vw": 768,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 hi 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 hi 100% overview (T5)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 hi 100% job (T4)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000",
+      "Kul ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "1440 hi 100% records",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 hi 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 hi 130% overview (T5)",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 hi 130% job (T4)",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000",
+      "Kul ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "1440 hi 130% records",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Milna baaki ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 mr 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 mr 100% overview (T5)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 mr 100% job (T4)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000",
+      "एकूण ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "1440 mr 100% records",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 mr 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 mr 130% overview (T5)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 mr 130% job (T4)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000",
+      "एकूण ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "1440 mr 130% records",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "मिळायचे बाकी ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 en 100% answer (T1, long name)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 en 100% overview (T5)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 en 100% job (T4)",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000",
+      "Total ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "1440 en 100% records",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 en 130% answer (T1, long name)",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 en 130% overview (T5)",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "1440 en 130% job (T4)",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000",
+      "Total ₹700 ₹700 ₹0"
+    ]
+  },
+  {
+    "label": "1440 en 130% records",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Still to receive ₹4,000"
+    ]
+  },
+  {
+    "label": "390 to pay (T3)",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Dena baaki, aaj tak ₹300"
+    ]
+  },
+  {
+    "label": "390 to pay dark",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": [
+      "Dena baaki, aaj tak ₹300"
+    ]
+  },
+  {
+    "label": "390 draft, voice failed",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 change sheet",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 records panel",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  }
+]

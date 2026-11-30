@@ -7,6 +7,9 @@ function Step($m) { Write-Host "`n> $m" -ForegroundColor Cyan }
 function Ok($m) { Write-Host "  OK  $m" -ForegroundColor Green }
 function Run($cmd) { cmd /c $cmd; if ($LASTEXITCODE -ne 0) { throw "FAILED: $cmd" } }
 
+$major = [int]((node -v).TrimStart("v").Split(".")[0])
+if ($major -lt 20) { throw "Node 20 or newer is required (found $(node -v)). Use Docker, or install Node 20 (see .nvmrc)." }
+
 Step "1/5 Install"
 if (Test-Path node_modules) { Ok "node_modules present (delete it to force a clean install)" } else { Run "npm ci --no-audit --no-fund --loglevel=error"; Ok "dependencies installed" }
 Step "2/5 Type-check";     Run "npx tsc --noEmit"; Ok "TypeScript clean"
@@ -25,6 +28,19 @@ try {
   $page = Invoke-WebRequest -UseBasicParsing http://localhost:18089/
   if ($page.Content -notmatch 'id="root"') { throw "app not served" }; Ok "/ serves the app"
   (Invoke-WebRequest -UseBasicParsing http://localhost:18089/house/h-sharma) | Out-Null; Ok "deep links work"
-  (Invoke-WebRequest -UseBasicParsing http://localhost:18089/manifest.webmanifest) | Out-Null; Ok "manifest served"
+  # Content types matter: a module script served as application/octet-stream leaves the page blank.
+  function Need($path, $want) {
+    $r = Invoke-WebRequest -UseBasicParsing "http://localhost:18089/$path"
+    if ($r.Headers["Content-Type"] -notmatch $want) { throw "$path -> $($r.Headers['Content-Type']) (want $want)" }
+    Ok "/$path -> $want"
+  }
+  Need "" "text/html"
+  Need "manifest.webmanifest" "application/manifest\+json"
+  Need "sw.js" "javascript"
+  $js = [regex]::Match($page.Content, 'assets/index-[^"]*\.js').Value
+  $css = [regex]::Match($page.Content, 'assets/index-[^"]*\.css').Value
+  Need $js "javascript"
+  Need $css "text/css"
+  if ((Invoke-WebRequest -UseBasicParsing http://localhost:18089/sw.js).Content -notmatch [regex]::Escape($js)) { throw "sw.js does not precache $js" }; Ok "service worker precaches $js"
 } finally { cmd /c "docker rm -f mh-verify >NUL 2>&1" }
 Write-Host "`nALL CHECKS PASSED" -ForegroundColor Green

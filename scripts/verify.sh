@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 ok() { printf '  \033[32m✔\033[0m %s\n' "$1"; }
 step() { printf '\n\033[1m▶ %s\033[0m\n' "$1"; }
 
+NODE_MAJOR=$(node -p "process.versions.node.split('.')[0]")
+if [ "$NODE_MAJOR" -lt 20 ]; then echo "Node 20 or newer is required (found $(node -v)). Use Docker, or install Node 20 (see .nvmrc)."; exit 1; fi
+
 step "1/5 Install (npm ci)"
 if [ -d node_modules ]; then ok "node_modules present (delete it to force a clean install)"; else npm ci --no-audit --no-fund --loglevel=error && ok "dependencies installed"; fi
 
@@ -33,8 +36,16 @@ for i in $(seq 1 50); do curl -sf localhost:18089/healthz >/dev/null && break; s
 curl -sf localhost:18089/healthz | grep -q ok && ok "/healthz ok"
 curl -sf localhost:18089/ | grep -q 'id="root"' && ok "/ serves the app"
 curl -sf -o /dev/null localhost:18089/house/h-sharma && ok "deep links fall back to the app (SPA)"
-curl -sfI localhost:18089/manifest.webmanifest | grep -qi 'application/manifest+json' && ok "PWA manifest served"
-curl -sf -o /dev/null localhost:18089/sw.js && ok "service worker served"
+# Content types matter: a module script served as application/octet-stream leaves the page blank
+# while /healthz still answers ok.
+ctype() { curl -sfI "localhost:18089/$1" | tr -d '\r' | grep -i '^content-type:' | head -1; }
+need() { ctype "$1" | grep -qi "$2" || { echo "  FAIL $1 -> $(ctype "$1") (want $2)"; exit 1; }; ok "$1 -> $2"; }
+need "" "text/html"
+need manifest.webmanifest "application/manifest+json"
+need sw.js "javascript"
 JS=$(curl -sf localhost:18089/ | grep -o 'assets/index-[^"]*\.js' | head -1)
-curl -sf -o /dev/null "localhost:18089/$JS" && ok "app bundle served ($JS)"
+CSS=$(curl -sf localhost:18089/ | grep -o 'assets/index-[^"]*\.css' | head -1)
+need "$JS" "javascript"
+need "$CSS" "text/css"
+curl -sf localhost:18089/sw.js | grep -q "$JS" && ok "service worker precaches $JS"
 printf '\n\033[32mALL CHECKS PASSED\033[0m\n'

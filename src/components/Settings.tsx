@@ -1,22 +1,41 @@
-import { useEffect, useState } from "react";
-import type { EmployerLang, Household, Worker } from "../lib/types";
-import { db, exportAll, getMeta, loadSampleMonth, resetAll, saveWorker, setMeta, uid } from "../lib/db";
+import { useEffect, useRef, useState } from "react";
+import type { EmployerLang, Household, Lang, ScreenLang, Worker } from "../lib/types";
+import {
+  db, exportAll, getMeta, parseBackup, planRestore, removeDemo, resetAll, restoreBackup, saveWorker, setMeta,
+  type Backup, type RestorePlan,
+} from "../lib/db";
 import { DOMESTIC } from "../vocab/domestic";
 import { speechSupported, voiceFor } from "../lib/speech";
 import { getKeys } from "../lib/upgrades";
+import { SCREEN_LANG_LABEL, SPOKEN_LANG_LABEL, t, getUi, tr } from "../lib/i18n";
+import { getShell, setShell } from "../lib/shell";
+import { householdLabel, taskLabelUi } from "../lib/phrases";
+import { formatINR } from "../lib/numbers";
+import { termsFor } from "../lib/payday";
+import { monthKey } from "../lib/dates";
+import { TestVoice } from "./TestVoice";
+import { AddHouseForm } from "./Home";
 
-export function Settings({ worker, households, onWorker, current, onLanguage }: {
-  worker: Worker; households: Household[]; onWorker: (w: Worker) => void; current: "en" | "hi" | "mr"; onLanguage: (c: "en" | "hi" | "mr") => void;
+export function Settings({ worker, households, onWorker, screen, onScreen, onDemo, demo }: {
+  worker: Worker; households: Household[]; onWorker: (w: Worker) => void; screen: ScreenLang; onScreen: (s: ScreenLang) => void;
+  onDemo: () => void; demo: boolean;
 }) {
   const [msg, setMsg] = useState("");
   const [keys, setKeys] = useState({ sarvam: "", anthropic: "" });
   const [active, setActive] = useState({ sarvam: false, anthropic: false });
+  const [restore, setRestore] = useState<{ backup: Backup; plan: RestorePlan; name: string } | null>(null);
+  const [restoreErr, setRestoreErr] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     getMeta<{ sarvam?: string; anthropic?: string }>("keys", {}).then((k) => setKeys({ sarvam: k.sarvam ?? "", anthropic: k.anthropic ?? "" }));
     getKeys().then((k) => setActive({ sarvam: !!k.sarvam, anthropic: !!k.anthropic }));
   }, []);
 
-
+  const setLang = async (language: Lang) => {
+    const w = { ...worker, language };
+    await saveWorker(w);
+    onWorker(w);
+  };
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(""), 2500); };
 
   const download = async () => {
@@ -27,51 +46,128 @@ export function Settings({ worker, households, onWorker, current, onLanguage }: 
     a.click();
   };
 
+  const pickFile = async (f: File | undefined) => {
+    setRestore(null);
+    setRestoreErr("");
+    if (!f) return;
+    const check = parseBackup(await f.text());
+    if (!check.ok) { setRestoreErr(t("restoreBad")); return; }
+    setRestore({ backup: check.backup, plan: await planRestore(check.backup), name: f.name });
+  };
+  const doRestore = async () => {
+    if (!restore) return;
+    try {
+      await restoreBackup(restore.backup);
+      setRestore(null);
+      flash(t("restoreDone"));
+    } catch {
+      setRestoreErr(t("restoreFailed"));
+    }
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const real = households.filter((h) => !h.demo);
+  const hasDemo = households.some((h) => h.demo);
+  const hiVoice = voiceFor("hi");
+  const mrVoice = voiceFor("mr");
+
   return (
     <div className="settings">
-      <a href="#/" className="back">← Back</a>
-      <h1>⚙️ Settings</h1>
-      {msg && <div className="toast">{msg}</div>}
+      <a href="#/" className="back">{t("back")}</a>
+      <h1>{t("settingsTitle")}</h1>
+      {msg && <div className="toast" role="status">{msg}</div>}
 
       <section className="card">
-        <h2>🗣️ Language · भाषा</h2>
-        <div className="row">
-          <button className={`small-btn ${current === "en" ? "primary" : ""}`} onClick={() => onLanguage("en")}>English</button>
-          <button className={`small-btn ${current === "hi" ? "primary" : ""}`} onClick={() => onLanguage("hi")}>हिंदी / Hinglish</button>
-          <button className={`small-btn ${current === "mr" ? "primary" : ""}`} onClick={() => onLanguage("mr")}>मराठी</button>
+        <h2>{t("language")}</h2>
+        <div className="field">{t("spokenLang")}
+          <div className="seg">
+            {(["hi", "mr"] as Lang[]).map((l) => (
+              <button key={l} className={`seg-btn ${worker.language === l ? "on" : ""}`} aria-pressed={worker.language === l} onClick={() => void setLang(l)} data-testid={`set-spoken-${l}`}>
+                {SPOKEN_LANG_LABEL[l]}
+              </button>
+            ))}
+          </div>
         </div>
-        <label className="field">
-          Name (used in the employer summary)
-          <input value={worker.name} placeholder="e.g. Sunita" onChange={(e) => { const w = { ...worker, name: e.target.value }; onWorker(w); void saveWorker(w); }} />
+        <div className="field">{t("screenLang")}
+          <div className="seg">
+            {(["en", "hi", "mr"] as ScreenLang[]).map((l) => (
+              <button key={l} className={`seg-btn ${screen === l ? "on" : ""}`} aria-pressed={screen === l} onClick={() => onScreen(l)}>{SCREEN_LANG_LABEL[l]}</button>
+            ))}
+          </div>
+        </div>
+        <label className="field">{t("yourName")}
+          <input value={worker.name} placeholder="Sunita" onChange={(e) => { const w = { ...worker, name: e.target.value }; onWorker(w); void saveWorker(w); }} />
         </label>
-        <p className="muted small">
-          Speech recognition: {speechSupported() ? "✅ available" : "❌ not in this browser (use Chrome on Android)"} ·
-          English voice: {voiceFor("en") ? `✅ ${voiceFor("en")!.name}` : "❌ none"} ·
-          Hindi voice: {voiceFor("hi") ? `✅ ${voiceFor("hi")!.name}` : "❌ none (on-screen text + tones)"} ·
-          Marathi voice: {voiceFor("mr") ? `✅ ${voiceFor("mr")!.name}` : "❌ none"}
-        </p>
-        <p className="muted small">Bengali, Tamil and others: supported by the speech engine, not yet tested.</p>
-      </section>
-
-      <section className="card">
-        <div className="row spread">
-          <h2>🏠 Households</h2>
-          <button className="small-btn primary" onClick={() => void db.households.put({
-            id: uid("h"), display_name: "New ji", aliases: ["new"], monthly_pay: 3000, agreed_tasks: ["jhaadu", "bartan"],
-            allowed_leave_days: 2, working_days_per_month: 30, deduct_leave: false, employer_language: "hi", created_at: new Date().toISOString(),
-          })}>＋ Add</button>
+        <div className="field">{t("voiceCheck")}
+          <TestVoice lang={worker.language} />
         </div>
-        <p className="muted small">Tip: you can also add one by voice — “Naya ghar, Mehta ji, chaar hazaar mahina, jhaadu-bartan, do chutti”.</p>
-        {households.map((h) => <HouseholdEditor key={h.id} h={h} />)}
       </section>
 
       <section className="card">
-        <h2>🔑 Optional upgrades (keys stay on this phone)</h2>
-        <p className="muted small">The app works fully without these. With a key, Sarvam speech-to-text replaces the browser recogniser and Claude parses sentences the rules are unsure about.</p>
-        <label className="field">Sarvam API key {active.sarvam && "✅"}
+        <h2>{t("householdsTitle")}</h2>
+        {real.map((h) => <HouseholdEditor key={h.id} h={h} />)}
+        <AddHouseForm onAdded={() => flash(t("saved"))} />
+      </section>
+
+      <section className="card">
+        <h2>{t("dataTitle")}</h2>
+        <p className="muted small">{t("backupExplain")}</p>
+        <div className="row wrap">
+          <button className="small-btn" onClick={() => void download()} data-testid="export">{t("exportBtn")}</button>
+          <label className="small-btn file-btn">
+            {t("restoreBtn")}
+            <input ref={fileRef} type="file" accept="application/json,.json" onChange={(e) => void pickFile(e.target.files?.[0])} data-testid="restore-file" />
+          </label>
+        </div>
+        {restoreErr && <p className="voice-line warn" role="alert" data-testid="restore-error">{restoreErr}</p>}
+        {restore && (
+          <div className="restore-plan" data-testid="restore-plan">
+            <p><b>{restore.name}</b>{restore.backup.exported_at ? ` · ${new Date(restore.backup.exported_at).toLocaleString()}` : ""}</p>
+            <p>{t("restoreWill")}</p>
+            <ul>
+              <li>{restore.plan.households.add} {t("housesN")} ({restore.plan.households.keep} {t("alreadyHere")})</li>
+              <li>{restore.plan.entries.add} {t("entriesN")} ({restore.plan.entries.keep} {t("alreadyHere")})</li>
+              <li>{restore.plan.services.add} {({en:"service jobs",hi:"service kaam",mr:"सेवा कामे"})[screen]} ({restore.plan.services.keep} {t("alreadyHere")})</li>
+              <li>{restore.plan.payments.add} {t("paymentsN")} ({restore.plan.payments.keep} {t("alreadyHere")})</li>
+            </ul>
+            <p className="muted small">{t("restoreKeep")}</p>
+            <div className="row">
+              <button className="small-btn primary" onClick={() => void doRestore()} data-testid="restore-go">{t("restoreGo")}</button>
+              <button className="small-btn" onClick={() => setRestore(null)}>{t("cancel")}</button>
+            </div>
+          </div>
+        )}
+        <div className="row wrap">
+          <span className="muted small">{t("demoData")}:</span>
+          {!demo && <button className="small-btn" onClick={onDemo}>🧪 {t("tryDemo")}</button>}
+          {/* Older installs may still hold sample households inside the real diary; they can be removed. */}
+          {hasDemo && <button className="small-btn" onClick={() => void removeDemo()}>{t("removeDemo")}</button>}
+        </div>
+      </section>
+
+      <section className="card" data-testid="interface-choice">
+        <h2>{tr({ en: "Layout", hi: "Layout", mr: "मांडणी" })}</h2>
+        <p className="muted small">{tr({ en: "Single mic: one button, answers in large type, pages by voice or from Menu. Classic: the earlier layout with a navigation bar.", hi: "Single mic: ek button, bade akshar mein jawab, pages awaaz se ya Menu se. Classic: pehle wala layout, navigation bar ke saath.", mr: "एक माइक: एकच बटण, मोठ्या अक्षरात उत्तर, पाने आवाजाने किंवा मेनूमधून. जुनी: आधीची मांडणी, नेव्हिगेशन पट्टीसह." })}</p>
+        <div className="seg" role="group" aria-label={tr({ en: "Layout", hi: "Layout", mr: "मांडणी" })}>
+          <button className={`seg-btn ${getShell() === "v4" ? "on" : ""}`} aria-pressed={getShell() === "v4"} onClick={() => getShell() !== "v4" && setShell("v4")} data-testid="ui-v4">{tr({ en: "Single mic", hi: "Single mic", mr: "एक माइक" })}</button>
+          <button className={`seg-btn ${getShell() === "v3" ? "on" : ""}`} aria-pressed={getShell() === "v3"} onClick={() => getShell() !== "v3" && setShell("v3")} data-testid="ui-v3">{tr({ en: "Classic", hi: "Classic", mr: "जुनी" })}</button>
+        </div>
+      </section>
+
+      <details className="card advanced">
+        <summary><b>🛠️ {t("advanced")}</b></summary>
+        <h3>{t("diagnostics")}</h3>
+        <p className="muted small">
+          Speech recognition: {speechSupported() ? "yes" : "no (Chrome on Android recommended)"} ·
+          Hindi voice: {hiVoice ? hiVoice.name : "none"} · Marathi voice: {mrVoice ? `${mrVoice.name}${mrVoice.lang.startsWith("hi") ? " (Hindi voice reading Marathi)" : ""}` : "none"} ·
+          {navigator.onLine === false ? " offline" : " online"}
+        </p>
+        <h3>🔑 {t("keysTitle")}</h3>
+        <p className="muted small">{t("keysExplain")}</p>
+        <label className="field">Sarvam API key {active.sarvam && "(saved)"}
           <input type="password" value={keys.sarvam} onChange={(e) => setKeys({ ...keys, sarvam: e.target.value })} autoComplete="off" />
         </label>
-        <label className="field">Anthropic API key {active.anthropic && "✅"}
+        <label className="field">Anthropic API key {active.anthropic && "(saved)"}
           <input type="password" value={keys.anthropic} onChange={(e) => setKeys({ ...keys, anthropic: e.target.value })} autoComplete="off" />
         </label>
         <button className="small-btn primary" onClick={async () => {
@@ -79,48 +175,40 @@ export function Settings({ worker, households, onWorker, current, onLanguage }: 
           await setMeta("keys", { ...prev, sarvam: keys.sarvam.trim(), anthropic: keys.anthropic.trim() });
           const k = await getKeys();
           setActive({ sarvam: !!k.sarvam, anthropic: !!k.anthropic });
-          flash("Saved");
-        }}>Save keys</button>
-      </section>
-
-      <section className="card">
-        <h2>🧰 Data</h2>
+          flash(t("saved"));
+        }}>{t("saveKeys")}</button>
         <div className="row wrap">
-          <button className="small-btn" onClick={async () => flash(`Loaded ${await loadSampleMonth()} sample entries`)}>📅 Load a sample month</button>
-          <button className="small-btn" onClick={() => void download()}>⬇️ Export (JSON)</button>
-          <a className="small-btn" href="#/bench">🧪 Parser test bench</a>
+          <a className="small-btn" href="#/bench">{t("bench")}</a>
           <button className="small-btn danger" onClick={async () => {
-            if (!confirm("Delete ALL entries and households on this phone?")) return;
+            if (!confirm(t("resetAsk"))) return;
             await resetAll();
             location.hash = "#/";
             location.reload();
-          }}>🗑️ Reset everything</button>
+          }}>{t("reset")}</button>
         </div>
-      </section>
+      </details>
     </div>
   );
 }
 
+/** Name, spellings, summary language, tasks. Pay and leave terms are changed on the household page, with an effective month. */
 function HouseholdEditor({ h }: { h: Household }) {
   const [open, setOpen] = useState(false);
   const up = (patch: Partial<Household>) => void db.households.update(h.id, patch);
+  const ui = getUi();
   return (
     <div className="hh-edit">
-      <button className="entry-main" onClick={() => setOpen(!open)}>
-        <b>{h.display_name}</b> · ₹{h.monthly_pay}/month · {h.agreed_tasks.map((t) => DOMESTIC.tasks.find((x) => x.id === t)?.icon).join("")}
+      <button className="entry-main" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <b>{householdLabel(h, ui)}</b> · ₹{formatINR(termsFor(h, monthKey(new Date())).monthly_pay)}{t("perMonth")} · {h.agreed_tasks.map((x) => DOMESTIC.tasks.find((d) => d.id === x)?.icon).join("")}
         <span className="muted"> {open ? "▲" : "▼"}</span>
       </button>
       {open && (
         <div className="hh-fields">
-          <label className="field">Name<input value={h.display_name} onChange={(e) => up({ display_name: e.target.value })} /></label>
-          <label className="field">Spellings (comma separated, both scripts)
+          <label className="field">{t("houseName")}<input value={h.display_name} onChange={(e) => up({ display_name: e.target.value })} /></label>
+          <label className="field">{t("aliases")}
             <input value={h.aliases.join(", ")} onChange={(e) => up({ aliases: e.target.value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean) })} />
           </label>
-          <label className="field">Monthly pay (₹)<input type="number" min={0} value={h.monthly_pay} onChange={(e) => up({ monthly_pay: Math.round(Number(e.target.value)) })} /></label>
-          <label className="field">Allowed leave days<input type="number" min={0} value={h.allowed_leave_days} onChange={(e) => up({ allowed_leave_days: Number(e.target.value) })} /></label>
-          <label className="field">Working days per month<input type="number" min={1} value={h.working_days_per_month} onChange={(e) => up({ working_days_per_month: Math.max(1, Number(e.target.value)) })} /></label>
-          <label className="check"><input type="checkbox" checked={h.deduct_leave} onChange={(e) => up({ deduct_leave: e.target.checked })} /> Deduct extra leave from pay (off = show only)</label>
-          <label className="field">Employer's language
+          <label className="field">{t("employerLang")}
             <select value={h.employer_language} onChange={(e) => up({ employer_language: e.target.value as EmployerLang })}>
               <option value="en">English</option><option value="hi">हिंदी</option><option value="mr">मराठी</option>
             </select>
@@ -130,11 +218,14 @@ function HouseholdEditor({ h }: { h: Household }) {
               <label key={tk.id} className={`task-pick ${h.agreed_tasks.includes(tk.id) ? "on" : ""}`}>
                 <input type="checkbox" checked={h.agreed_tasks.includes(tk.id)}
                   onChange={(e) => up({ agreed_tasks: e.target.checked ? [...h.agreed_tasks, tk.id] : h.agreed_tasks.filter((x) => x !== tk.id) })} />
-                {tk.icon} {tk.label.roman}
+                {tk.icon} {taskLabelUi(tk.id, ui)}
               </label>
             ))}
           </div>
-          <button className="small-btn danger" onClick={() => { if (confirm(`Remove ${h.display_name}? Entries stay in the export.`)) void db.households.delete(h.id); }}>Remove household</button>
+          <div className="row wrap">
+            <a className="small-btn" href={`#/house/${encodeURIComponent(h.id)}`}>📄 {t("changeTerms")}</a>
+            <button className="small-btn danger" onClick={() => { if (confirm(t("removeHouseAsk"))) void db.households.delete(h.id); }}>{t("removeHouse")}</button>
+          </div>
         </div>
       )}
     </div>

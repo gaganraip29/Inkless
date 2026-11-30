@@ -1,55 +1,70 @@
 import { useState } from "react";
 import { firstRun } from "../lib/db";
-import type { Lang, Worker } from "../lib/types";
-import { speak } from "../lib/speech";
+import type { Lang, ScreenLang, Worker } from "../lib/types";
+import { SCREEN_LANG_LABEL, t } from "../lib/i18n";
+import { TestVoice } from "./TestVoice";
 
-// "No setup beyond picking her language." The privacy line is stated on first run, in her language.
-export function Onboarding({ onDone }: { onDone: (w: Worker, code: "en" | "hi" | "mr") => void }) {
+// First use: spoken language + screen language (independent), an optional voice test, then Start.
+// No sample households are added; the first real one is added on Home (by voice or by hand),
+// and sample data is only ever loaded through an explicit "Try a demo".
+export function Onboarding({ screen, onScreen, onDone }: { screen: ScreenLang; onScreen: (s: ScreenLang) => void; onDone: (w: Worker) => void }) {
+  const [spoken, setSpoken] = useState<Lang | null>(null);
   const [busy, setBusy] = useState(false);
-  const pick = async (code: Lang | "en") => {
+  const pickSpoken = (l: Lang) => {
+    setSpoken(l);
+    // A sensible default the worker can change right below: Marathi speakers usually read Marathi.
+    if (l === "mr" && screen === "hi") onScreen("mr");
+    if (l === "hi" && screen === "mr") onScreen("hi");
+  };
+  const start = async () => {
+    if (!spoken) return;
     setBusy(true);
-    const w = await firstRun(code === "en" ? "hi" : code);
-    onDone(w, code);
+    onDone(await firstRun(spoken, screen));
   };
   return (
     <div className="onboard">
       <div className="onboard-hero">
         <div className="onboard-logo" aria-hidden>📒🎤</div>
-        <h1>मेरा हिसाब</h1>
-        <p className="onboard-sub">Mera Hisaab — bolo, hisaab likh jayega</p>
+        <h1>{screen === "mr" ? "माझा हिशोब" : "मेरा हिसाब"}</h1>
+        <p className="onboard-sub">Mera Hisaab — {t("tagline")}</p>
       </div>
-      <p className="onboard-q">Which language will you speak? · अपनी भाषा चुनिए · तुमची भाषा निवडा</p>
-      <div className="lang-pick three">
-        <button className="lang-btn" disabled={busy} onClick={() => pick("en")} data-testid="pick-en">
-          <span className="lang-big">English</span>
-          <span className="lang-small">Indian English</span>
-        </button>
-        <button
-          className="lang-btn"
-          disabled={busy}
-          onClick={() => pick("hi")}
-          onMouseEnter={() => void speak("हिंदी", "hi")}
-        >
+
+      <p className="onboard-q">{t("chooseSpoken")} · अपनी भाषा चुनिए · तुमची भाषा निवडा</p>
+      <div className="lang-pick" role="radiogroup" aria-label={t("chooseSpoken")}>
+        <button className={`lang-btn ${spoken === "hi" ? "on" : ""}`} role="radio" aria-checked={spoken === "hi"} onClick={() => pickSpoken("hi")} data-testid="spoken-hi">
           <span className="lang-big">हिंदी</span>
           <span className="lang-small">Hindi / Hinglish</span>
         </button>
-        <button
-          className="lang-btn"
-          disabled={busy}
-          onClick={() => pick("mr")}
-          onMouseEnter={() => void speak("मराठी", "mr")}
-        >
+        <button className={`lang-btn ${spoken === "mr" ? "on" : ""}`} role="radio" aria-checked={spoken === "mr"} onClick={() => pickSpoken("mr")} data-testid="spoken-mr">
           <span className="lang-big">मराठी</span>
           <span className="lang-small">Marathi</span>
         </button>
       </div>
+
+      <p className="onboard-q">{t("chooseScreen")}</p>
+      <div className="seg" role="radiogroup" aria-label={t("chooseScreen")}>
+        {(["en", "hi", "mr"] as ScreenLang[]).map((l) => (
+          <button key={l} role="radio" aria-checked={screen === l} className={`seg-btn ${screen === l ? "on" : ""}`} onClick={() => onScreen(l)} data-testid={`screen-${l}`}>
+            {SCREEN_LANG_LABEL[l]}
+          </button>
+        ))}
+      </div>
+
+      {spoken && (
+        <div className="card onboard-voice">
+          <TestVoice lang={spoken} />
+        </div>
+      )}
+
+      <button className="big-btn start-btn" disabled={!spoken || busy} onClick={() => void start()} data-testid="start">
+        {t("start")} →
+      </button>
+
       <ul className="onboard-points">
-        <li>🔒 Entries stay on your phone · आपका हिसाब सिर्फ़ आपके फ़ोन पर सेव होता है · तुमचा हिशोब फक्त तुमच्या फोनवर जतन होतो</li>
-        <li>🚫 No account or login · कोई अकाउंट या लॉगिन नहीं · खाते किंवा लॉगिन नाही</li>
-        <li>🎙️ Speaking needs internet; entries stay on the phone · बोलने के लिए इंटरनेट चाहिए, एंट्री फ़ोन पर रहती हैं · बोलण्यासाठी इंटरनेट लागतं, नोंदी फोनवर राहतात</li>
+        <li>{t("privacy")}</li>
+        <li>{t("noAccount")}</li>
+        <li>{t("needsNet")}</li>
       </ul>
-      <p className="muted small">Change the language any time with EN / हिं / मरा at the top. The screen, the listening and the voice all switch together.</p>
-      <a className="bench-link" href="#/bench">🧪 Parser test bench (30 sentences)</a>
     </div>
   );
 }

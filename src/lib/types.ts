@@ -1,21 +1,40 @@
 // Core records (PRD: "Data model and payday rules").
-// Three records live on the phone: Worker, Household, Entry.
+// Records on the phone: Worker, Household (with dated pay terms), Entry, SalaryPayment.
 
 export type Lang = "hi" | "mr";
+/** Screen (interface) language. Independent of the spoken language and the employer-summary language. */
+export type ScreenLang = "en" | "hi" | "mr";
 export type EmployerLang = "en" | "hi" | "mr";
 export type EntryType = "work" | "leave" | "advance" | "extra";
 
 export interface Worker {
   id: string;
   name: string;
-  language: Lang;
+  language: Lang; // spoken language (speech in and voice replies)
+  screen_language?: ScreenLang; // what the screen shows; missing on installs from before v2
   created_at: string;
 }
+
+/**
+ * The pay agreement that applies from `from_month` (YYYY-MM) until the next terms record.
+ * `from_month` "0000-01" means "from the start" (used by the v1 -> v2 migration and for a new household).
+ */
+export interface PayTerms {
+  from_month: string;
+  monthly_pay: number;
+  allowed_leave_days: number;
+  working_days_per_month: number;
+  deduct_leave: boolean;
+  set_at: string;
+}
+
+export const FROM_START = "0000-01";
 
 export interface Household {
   id: string;
   display_name: string; // e.g. "Sharma ji"
   aliases: string[]; // spellings in both scripts, e.g. ["sharma", "शर्मा"]
+  // The latest pay terms, kept on the record for older readers/exports. Payday maths uses `terms`.
   monthly_pay: number; // whole rupees
   agreed_tasks: string[]; // canonical task ids, e.g. ["jhaadu", "bartan"]
   allowed_leave_days: number;
@@ -23,6 +42,40 @@ export interface Household {
   deduct_leave: boolean;
   employer_language: EmployerLang;
   created_at: string;
+  terms?: PayTerms[]; // dated pay agreements (v2); always present after the migration
+  demo?: boolean; // sample household from "Try a demo"; kept apart from real balances
+  /** v4: "employer" (a household she works for; the default for every older record) or "person"
+   *  (someone she pays or owes, e.g. a shopkeeper). Persons have no salary. */
+  role?: "employer" | "person";
+}
+
+/**
+ * v4: money going OUT, kept apart from incoming advances (Entry "advance"), salary received
+ * (SalaryPayment) and service receipts (ServiceJob):
+ *   obligation  - "Sharma ji ko ₹800 dena hai": planned / owed, nothing has been paid yet
+ *   payment_out - "Maine Sharma ji ko ₹500 diye": money actually paid; `settles` names the obligation
+ *                 it counts against (null = a payment on its own)
+ * A promised payment is never treated as completed, and an old incoming advance is never re-read as outgoing.
+ */
+export interface LedgerEntry {
+  id: string;
+  party_id: string;
+  kind: "obligation" | "payment_out";
+  amount: number; // whole rupees
+  date: string; // YYYY-MM-DD
+  label: string; // e.g. "advance" when she said "advance dena hai"; "" otherwise
+  note: string;
+  settles: string | null;
+  raw_text: string; // her words, never edited
+  language: ScreenLang;
+  created_at: string;
+  source: "voice" | "typed" | "manual";
+  deleted?: boolean;
+  history?: { at: string; amount: number; date: string; settles: string | null; note: string }[];
+}
+
+export function isEmployer(h: Household): boolean {
+  return h.role !== "person";
 }
 
 export interface EntryVersion {
@@ -52,6 +105,27 @@ export interface Entry {
   history?: EntryVersion[]; // edits keep history (trust & audit)
 }
 
+export interface PaymentVersion {
+  at: string;
+  amount: number;
+  date: string;
+  pay_month: string;
+  note: string;
+}
+
+/** Salary received for a pay month. Distinct from an advance (which reduces what is due). */
+export interface SalaryPayment {
+  id: string;
+  household_id: string;
+  pay_month: string; // YYYY-MM the payment settles
+  date: string; // YYYY-MM-DD it was received
+  amount: number; // whole rupees
+  note: string;
+  created_at: string;
+  deleted?: boolean;
+  history?: PaymentVersion[];
+}
+
 // The parser's output. Matches the "Entry JSON shared by the parser and the LLM".
 export type Intent =
   | "log"
@@ -63,6 +137,8 @@ export type Intent =
   | "unknown";
 
 export interface Draft {
+  /** Stable id given when the draft is first read back; corrections keep it, so one draft saves exactly once. */
+  id?: string;
   household_id: string | null;
   household_guess: string | null; // what she said, when it matched nothing
   date: string;
@@ -74,6 +150,7 @@ export interface Draft {
 }
 
 export interface HouseholdDraft {
+  id?: string; // stable id, so a double-confirmed household is added once
   display_name: string;
   aliases: string[];
   monthly_pay: number | null;

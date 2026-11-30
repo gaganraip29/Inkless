@@ -1,16 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getWorker, saveWorker } from "./lib/db";
-import type { Worker } from "./lib/types";
+import type { ScreenLang, Worker } from "./lib/types";
 import { useConversation } from "./useConversation";
 import { Onboarding } from "./components/Onboarding";
 import { Home } from "./components/Home";
-import { HouseholdPage } from "./components/HouseholdPage";
 import { Settings } from "./components/Settings";
 import { TestBench } from "./components/TestBench";
-import { getUi, setUi, t, type UiLang } from "./lib/i18n";
-import { setMuted, setNeuralTTS } from "./lib/speech";
-import { getKeys, sarvamSpeak } from "./lib/upgrades";
+import { Records } from "./components/Records";
+import { People } from "./components/People";
+import { Overview } from "./components/Overview";
+import { getUi, resolveScreenLang, SCREEN_LANG_LABEL, setUi, t, tr } from "./lib/i18n";
+import { setCloudVoice, setMuted } from "./lib/speech";
+import { getKeys, sarvamAudio } from "./lib/upgrades";
+import { enterDemo, getMode, leaveDemo, type Mode } from "./lib/demo";
+import { parseQuery } from "./lib/records";
+import { getShell } from "./lib/shell";
+import { V4Shell } from "./v4/Shell";
+import { V4Frame } from "./v4/Frame";
+
+const SHELL = getShell();
 
 function useHashRoute(): string {
   const [hash, setHash] = useState(() => window.location.hash.replace(/^#/, "") || "/");
@@ -25,85 +34,192 @@ function useHashRoute(): string {
   return hash;
 }
 
+function useOnline(): boolean {
+  const [on, setOn] = useState(() => navigator.onLine !== false);
+  useEffect(() => {
+    const up = () => setOn(true);
+    const down = () => setOn(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  return on;
+}
+
+const NAV = [
+  { path: "/", icon: "🎤", label: { en: "Assistant", hi: "Sahayak", mr: "सहाय्यक" }, testid: "nav-assistant" },
+  { path: "/records", icon: "📜", label: { en: "Records", hi: "Records", mr: "नोंदी" }, testid: "nav-records" },
+  { path: "/people", icon: "👥", label: { en: "People & jobs", hi: "Log, kaam", mr: "लोक, कामे" }, testid: "nav-people" },
+  { path: "/overview", icon: "📊", label: { en: "Overview", hi: "Saransh", mr: "आढावा" }, testid: "nav-overview" },
+];
+
 export default function App() {
   const route = useHashRoute();
   const [worker, setWorker] = useState<Worker | null | undefined>(undefined);
   const [muted, setMute] = useState(false);
-  const [ui, setUiState] = useState<UiLang>(getUi());
-  /** One choice controls everything: screen text, the language the app listens in, and the voice that answers. */
-  const chooseLanguage = async (code: "en" | "hi" | "mr", w: Worker | null = worker ?? null) => {
-    const v: UiLang = code === "en" ? "en" : "native";
+  const [screen, setScreenState] = useState<ScreenLang>(getUi());
+  const [mode, setModeState] = useState<Mode | null>(null);
+  const [justOnboarded, setJustOnboarded] = useState(false);
+
+  const setScreen = (v: ScreenLang) => {
     setUi(v);
-    setUiState(v);
-    if (w && code !== "en" && w.language !== code) {
-      const nw = { ...w, language: code };
-      await saveWorker(nw);
-      setWorker(nw);
+    setScreenState(v); // re-renders in place: drafts, typed amounts and open forms are kept
+    if (worker && worker.screen_language !== v && mode === "real") {
+      const w = { ...worker, screen_language: v };
+      setWorker(w);
+      void saveWorker(w);
     }
   };
-  const current: "en" | "hi" | "mr" = ui === "en" ? "en" : worker?.language ?? "hi";
-  const households = useLiveQuery(() => db.households.orderBy("display_name").toArray(), [], []);
-  const entries = useLiveQuery(() => db.entries.toArray(), [], []);
-  const convo = useConversation(worker ?? null, households, entries);
 
   useEffect(() => {
-    getWorker().then((w) => setWorker(w));
+    getWorker().then(async (w) => {
+      if (w) {
+        const s = resolveScreenLang(w.screen_language, w.language);
+        setUi(s);
+        setScreenState(s);
+      }
+      setWorker(w);
+      if (w && getMode() === "demo") await enterDemo(w);
+      setModeState(w ? getMode() : "real");
+    });
   }, []);
-  useEffect(() => setMuted(muted), [muted]);
-  // With a Sarvam key, read-back uses a natural neural voice instead of the phone's built-in one.
+  useEffect(() => { setMuted(muted); }, [muted]);
   useEffect(() => {
-    getKeys().then((k) => setNeuralTTS(k.sarvam ? (text, l) => sarvamSpeak(text, l, k) : null));
-  }, [route]);
-  useEffect(() => {
-    if (worker) document.documentElement.lang = worker.language === "hi" ? "hi" : "mr";
-  }, [worker]);
+    getKeys().then((k) => setCloudVoice(k.sarvam ? (text, l, signal) => sarvamAudio(text, l, k, signal) : null));
+  }, [route, mode]);
 
-  if (worker === undefined) return <div className="boot">…</div>;
-
-  // The test bench needs no setup, so an evaluator can open #/bench straight away.
-  if (route.startsWith("/bench")) return <TestBench households={households} />;
-
-  if (!worker) return <Onboarding onDone={(w, code) => { setWorker(w); void chooseLanguage(code, w); setTimeout(() => convo.welcome(), 50); }} />;
-
-  const lang = worker.language;
-  let page;
-  if (route.startsWith("/house/")) {
-    const id = decodeURIComponent(route.slice("/house/".length));
-    page = <HouseholdPage id={id} worker={worker} households={households} entries={entries} say={convo.say} />;
-  } else if (route.startsWith("/settings")) {
-    page = <Settings worker={worker} households={households} onWorker={setWorker} current={current} onLanguage={(c) => void chooseLanguage(c)} />;
-  } else {
-    page = <Home convo={convo} worker={worker} households={households} entries={entries} />;
+  if (worker === undefined || mode === null) return <div className="boot">…</div>;
+  if (route.startsWith("/bench")) return <TestBench households={[]} />;
+  if (!worker) {
+    const ob = <Onboarding screen={screen} onScreen={setScreen} onDone={(w) => { setWorker(w); setModeState("real"); setJustOnboarded(true); }} />;
+    return SHELL === "v4" ? <V4Frame>{ob}</V4Frame> : ob;
   }
 
+  const switchMode = async (m: Mode) => {
+    if (m === "demo") await enterDemo(worker);
+    else leaveDemo();
+    setModeState(m);
+    window.location.hash = "#/";
+  };
+
   return (
-    <div className="app">
+    <Diary key={mode} mode={mode} worker={worker} setWorker={setWorker} route={route} screen={screen} setScreen={setScreen}
+      muted={muted} setMute={setMute} switchMode={switchMode} welcome={justOnboarded} />
+  );
+}
+
+/** Everything that reads the database. Keyed by mode, so the demo and the real diary never share live queries. */
+function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMute, switchMode, welcome }: {
+  mode: Mode; worker: Worker; setWorker: (w: Worker) => void; route: string; screen: ScreenLang; setScreen: (s: ScreenLang) => void;
+  muted: boolean; setMute: (m: boolean) => void; switchMode: (m: Mode) => Promise<void>; welcome: boolean;
+}) {
+  const online = useOnline();
+  const households = useLiveQuery(() => db.households.orderBy("display_name").toArray(), [], []);
+  // Voice commands may change the page or mute the voice ("records dikhao", "chup").
+  // One choice drives everything: Hindi or Marathi on screen = that language for the mic and the voice;
+  // English on screen = English mic and English voice (the parser understands all three).
+  const convo = useConversation(screen === "en" ? worker.language : screen, households, mode, {
+    screen,
+    navigate: (hash) => { window.location.hash = hash; },
+    setMuted: setMute,
+  });
+  const path = route.split("?")[0];
+  const query = parseQuery(route);
+  useEffect(() => { if (welcome && mode === "real") convo.welcome(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // Leaving a screen stops anything being said or heard (the draft itself is kept).
+  const first = useRef(true);
+  const quiet = useRef(false);
+  const quietNav = (hash: string) => { if (window.location.hash !== hash) { quiet.current = true; window.location.hash = hash; } };
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    // A page opened by voice is announced and the hands-free session goes on; a tap stops everything.
+    if (quiet.current) quiet.current = false;
+    else if (!convo.consumeVoiceAction("nav")) convo.interrupt();
+    // Move focus to the new page's heading so a screen reader (and the keyboard) starts there.
+    setTimeout(() => {
+      const target = (document.querySelector(".v4-sheet.open h1") ?? document.querySelector("main h1") ?? document.querySelector("main")) as HTMLElement | null;
+      if (target) { if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1"); target.focus({ preventScroll: true }); }
+    }, 80);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
+  useEffect(() => { if (muted && !convo.consumeVoiceAction("mute")) convo.interrupt(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [muted]);
+
+  let page;
+  let active = "/";
+  if (path.startsWith("/records")) { active = "/records"; page = <Records query={query} />; }
+  else if (path.startsWith("/people") || path.startsWith("/house/")) {
+    active = "/people";
+    const sel = path.startsWith("/house/") ? decodeURIComponent(path.slice(7)) : path.length > 8 ? path.slice(8) : null;
+    page = <People sel={sel && !sel.startsWith("job/") ? decodeURIComponent(sel) : sel} worker={worker} households={households} say={convo.say} />;
+  } else if (path.startsWith("/overview")) { active = "/overview"; page = <Overview query={query} />; }
+  else if (path.startsWith("/settings")) { active = "/settings"; page = <Settings worker={worker} households={households} onWorker={setWorker} screen={screen} onScreen={setScreen} onDemo={() => void switchMode("demo")} demo={mode === "demo"} />; }
+  else if (SHELL !== "v4") page = <Home convo={convo} worker={worker} households={households} online={online} demo={mode === "demo"} />;
+  if (SHELL === "v4") {
+    return (
+      <V4Shell convo={convo} worker={worker} households={households} online={online} mode={mode} path={path}
+        sheetPage={active === "/" ? null : page} screen={screen} setScreen={setScreen} muted={muted} setMute={setMute}
+        switchMode={switchMode} quietNav={quietNav} />
+    );
+  }
+  const pendingDot = !!convo.pending && active !== "/";
+
+  return (
+    <div className={`shell mode-${mode}`}>
+      <a className="skip-link" href="#main">{tr({ en: "Skip to content", hi: "Content par jaayein", mr: "मजकुराकडे जा" })}</a>
       <header className="topbar">
-        <a href="#/" className="brand" aria-label="Home">
+        <a href="#/" className="brand" aria-label={t("appName")}>
           <span className="logo" aria-hidden>📒</span>
-          <span>
-            <strong>{t("appName", lang)}</strong>
-            <small>Mera Hisaab</small>
-          </span>
+          <span><strong>{t("appName")}</strong>{screen === "mr" && <small>Mera Hisaab</small>}</span>
         </a>
         <div className="topbar-actions">
-          <div className="lang-switch" role="group" aria-label="Language" data-testid="ui-toggle">
-            {(["en", "hi", "mr"] as const).map((c) => (
-              <button key={c} className={current === c ? "on" : ""} aria-pressed={current === c}
-                data-testid={`lang-${c}`} onClick={() => void chooseLanguage(c)}
-                title={c === "en" ? "English: screen, listening and voice" : c === "hi" ? "हिंदी: स्क्रीन, सुनना और आवाज़" : "मराठी: स्क्रीन, ऐकणं आणि आवाज"}>
-                {c === "en" ? "EN" : c === "hi" ? "हिं" : "मरा"}
-              </button>
-            ))}
-          </div>
-          <button className="icon-btn" aria-label={muted ? "Unmute voice" : "Mute voice"} onClick={() => setMute(!muted)}>
-            {muted ? "🔇" : "🔊"}
+          {mode === "real"
+            ? <button className="pill-btn" onClick={() => void switchMode("demo")} data-testid="try-demo">🧪 {tr({ en: "Try demo", hi: "Demo dekho", mr: "डेमो पाहा" })}</button>
+            : null}
+          <label className="lang-select">
+            <span className="sr-only">{t("screenLang")}</span>
+            <select value={screen} onChange={(e) => setScreen(e.target.value as ScreenLang)} data-testid="screen-lang" aria-label={t("screenLang")}>
+              {(["en", "hi", "mr"] as ScreenLang[]).map((l) => <option key={l} value={l}>{SCREEN_LANG_LABEL[l]}</option>)}
+            </select>
+          </label>
+          <button className={`icon-btn ${muted ? "is-muted" : ""}`} aria-pressed={muted} aria-label={muted ? t("unmute") : t("mute")} onClick={() => setMute(!muted)} data-testid="mute">
+            <span aria-hidden>{muted ? "🔇" : "🔊"}</span>
           </button>
-          <a className="icon-btn" href="#/settings" aria-label="Settings">⚙️</a>
+          <a className={`icon-btn ${active === "/settings" ? "on" : ""}`} href="#/settings" aria-label={t("settings")} aria-current={active === "/settings" ? "page" : undefined}><span aria-hidden>⚙️</span></a>
         </div>
       </header>
-      <main key={current}>{page}</main>
-      <footer className="foot">{t("privacy", lang)}</footer>
+      {mode === "demo" && (
+        <div className="demo-bar" role="status" data-testid="demo-bar">
+          <span>🧪 <strong>{tr({ en: "Demo diary", hi: "Demo diary", mr: "डेमो वही" })}</strong> — {tr({ en: "sample records; your real diary is untouched.", hi: "sample records; aapki asli diary pe asar nahi.", mr: "नमुना नोंदी; तुमची खरी वही बदलत नाही." })}</span>
+          <button className="small-btn primary" onClick={() => void switchMode("real")} data-testid="leave-demo">← {tr({ en: "Back to my diary", hi: "Apni diary par wapas", mr: "माझ्या वहीत परत" })}</button>
+        </div>
+      )}
+      {!online && <div className="offline-bar" role="status">📴 {t("offline")}</div>}
+      {muted && <div className="muted-bar" role="status">🔇 {t("muted")}</div>}
+      <nav className="nav" aria-label={tr({ en: "Main", hi: "Mukhya", mr: "मुख्य" })}>
+        {NAV.map((n) => (
+          <a key={n.path} href={`#${n.path}`} className={`nav-item ${active === n.path ? "on" : ""}`} aria-current={active === n.path ? "page" : undefined} data-testid={n.testid}>
+            <span className="nav-icon" aria-hidden>{n.icon}</span>
+            <span className="nav-label">{tr(n.label)}</span>
+            {n.path === "/" && pendingDot && <span className="nav-dot" aria-label={tr({ en: "draft waiting", hi: "entry baaki", mr: "नोंद बाकी" })} />}
+          </a>
+        ))}
+      </nav>
+      {active !== "/" && (
+        // The mic is reachable from every page, so a hands-free session can start or continue anywhere.
+        <button className={`float-mic ${convo.phase} ${convo.session ? "in-session" : ""}`} onClick={convo.toggleMic} data-testid="float-mic"
+          aria-label={convo.phase === "listening" ? t("listening") : t("tapToSpeak")}>
+          <span aria-hidden>{convo.phase === "listening" ? "⏹" : convo.phase === "speaking" ? "🔊" : "🎤"}</span>
+          <span className="float-mic-label">{convo.phase === "listening" ? t("listening") : convo.phase === "speaking" ? t("speaking") : t("tapToSpeak")}</span>
+        </button>
+      )}
+      {convo.session && (
+        <div className="session-pill" role="status" data-testid="session-pill">
+          <span>🎙 {tr({ en: "Hands-free on — say “bas” to stop", hi: "Hands-free chalu — rokne ke liye “bas” boliye", mr: "हँड्स-फ्री चालू — थांबवायला “बस” म्हणा" })}</span>
+          <button className="small-btn" onClick={convo.endSession} data-testid="end-session">{tr({ en: "Stop", hi: "Roko", mr: "थांबवा" })}</button>
+        </div>
+      )}
+      <main id="main" tabIndex={-1} className={`page page-${active.slice(1) || "assistant"}`}>{page}</main>
+      <footer className="foot">{t("privacy")}</footer>
     </div>
   );
 }

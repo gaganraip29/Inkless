@@ -1,0 +1,149 @@
+import { normalize, comparable } from "./normalize";
+import { findNumbers, formatINR, spokenNumber } from "./numbers";
+import { resolveDate } from "./dates";
+import type { ScreenLang } from "./types";
+import type { PhraseFn } from "./phrases";
+
+export interface ServiceRow {
+  name: string;
+  charged: number | null;
+  received: number | null;
+  unspecified: number | null;
+}
+export interface ServiceBatch {
+  id: string;
+  date: string;
+  raw: string;
+  language: ScreenLang;
+  rows: ServiceRow[];
+}
+export interface ServiceJob extends ServiceRow {
+  id: string;
+  date: string;
+  raw: string;
+}
+
+export function validMoney(n: unknown): n is number {
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+}
+export function completeRow(r: ServiceRow): boolean {
+  return !!r.name.trim() && r.unspecified === null &&
+    (validMoney(r.charged) || validMoney(r.received)) &&
+    [r.charged, r.received].every(n => n === null || validMoney(n));
+}
+export function languageOf(s: string, fallback: ScreenLang): ScreenLang {
+  if (/किती|मिळ|उचल|आजचे|केले|झाल|आहे|माझ|पैसे आले|\b(kiti|milale|majhe)\b/i.test(s)) return "mr";
+  if (/कितन|मिले|किया|हुआ|रुपये मिले|\b(kitn[aei]|mila|mile|hua|batao)\b/i.test(s)) return "hi";
+  if (/\b(what|how much|did|received|charged|paid|price|outstanding|show me)\b/i.test(s)) return "en";
+  return fallback;
+}
+export const isQuestion = (s: string) => /[?？]|^did\b|\b(what|how much|how many|which|show|tell|retrieve|find|dikhao|kitn\w*|kiti|batao|bataiye)\b|कित[नीत]|कितना|बताओ|दिखाओ|दिखाइए|दाखव|सांग|क्या|काय|\bkya\b/i.test(s);
+
+const paid = /\b(paid|received|mila|mile|milale|got)\b|मिल[ेाी]|मिळाल[ेी]|जमा/i;
+const price = /\b(charged?|price|cost|rate|daam|kimat)\b|कीमत|किंमत|शुल्क|दाम|दर/iu;
+export function moneyKind(s: string): "charged" | "received" | "unspecified" {
+  return paid.test(s) ? "received" : price.test(s) ? "charged" : "unspecified";
+}
+
+// Orthographic aliases only. All other names come from the user's records.
+const variants = [["activa", "अ‍ॅक्टिव्हा", "ॲक्टिव्हा", "एक्टिवा", "ऐक्टिवा", "अॅक्टिवा", "अ‍ॅक्टिवा"], ["splendor", "splendour", "स्प्लेंडर", "स्प्लें डोर", "स्प्लेंडर"], ["royal enfield", "रॉयल एनफील्ड", "रॉयल एनफ़ील्ड"]];
+function baseName(s: string) {
+  return normalize(s.replace(/[\u200c\u200d]/g, "")).split(" ").map(comparable).join(" ");
+}
+export function nameKey(s: string) {
+  const key = baseName(s.replace(/(?:ाचे|ा[चस]ाठी|च्या|चे|चा|ची|ला)$/u, m => m.startsWith("ा") ? "ा" : ""));
+  return variants.find(group => group.some(alias => baseName(alias) === key))?.[0] ?? key;
+}
+export function mentions(text: string, name: string) {
+  const words = normalize(text).split(" ");
+  const count = normalize(name).split(" ").length;
+  return words.some((_, i) => nameKey(words.slice(i, i + count).join(" ")) === nameKey(name));
+}
+
+const filler = new Set("i they me for the paid received charged price cost is was it s rs of and about around today yesterday aaj kal ke ka ki ko ne se nahi got रुपये रुपए के का की को ने से आज कल नहीं चे चा ची पैसे मिळाले साठी on I मैंने मुझे मला".toLowerCase().split(" "));
+export function parseServices(raw: string): ServiceRow[] | null {
+  if (isQuestion(raw) || /advance|एडवांस|उचल|अग्रिम|salary|वेतन|नया घर|naya ghar|extra|एक्स्ट्रा|ज्यादा/i.test(raw)) return null;
+  const sharedReceipt = /i received these amounts|मुझे ये रकम|मला मिळालेल्या/i.test(raw);
+  const body = raw.replace(/\b\d{4}-\d{2}-\d{2}\b/g, "").replace(/^(?:.*?(?:ठीक कीं|ठीक किए|दुरुस्त केल्या|repaired today))\s*[।:,.]?\s*/iu, "")
+    .replace(/i received these amounts[:\s]*/i, "").replace(/(?<=\d),(?=\d{2,3}(?:\D|$))/g, "");
+  const parts = body.split(/\s*(?:[,;।]|\s+(?:and|aur|और|आणि)\s+)\s*/iu).filter(Boolean);
+  // Recognizers often omit a comma between jobs. Keep the trailing payment verb
+  // with its own amount, then start the next row at the following name.
+  const clauses = parts.flatMap(part => {
+    const words = normalize(part).split(" ");
+    const amounts = findNumbers(words);
+    if (amounts.length < 2) return [part];
+    const cuts = [0];
+    for (const amount of amounts.slice(0, -1)) {
+      let i = amount.end + 1;
+      while (i < words.length && /^(mile|mila|मिले|मिळाले|rupees|रुपये)$/.test(words[i])) i++;
+      cuts.push(i);
+    }
+    return cuts.map((start, i) => words.slice(start, cuts[i + 1] ?? words.length).join(" "));
+  });
+  const rows: ServiceRow[] = [];
+  for (const clause of clauses) {
+    const words = normalize(clause).split(" ");
+    const numbers = findNumbers(words);
+    if (!numbers.length) {
+      const zero = words.findIndex(w => /^(0|zero|शून्य)$/.test(w));
+      if (zero >= 0) numbers.push({ start: zero, end: zero, value: 0, hasDigits: true, hasMultiplier: false });
+    }
+    if (numbers.length !== 1) return null;
+    const run = numbers[0];
+    let label = words.slice(0, run.start).filter(w => w !== "₹" && !filler.has(w)).join(" ");
+    if (!label && /\bfor\s+/i.test(clause)) label = clause.split(/\bfor\s+/i).pop()!.trim();
+    const kind = moneyKind(clause);
+    if (!label && rows.length && kind !== "unspecified" && rows[rows.length - 1][kind] === null) {
+      rows[rows.length - 1][kind] = run.value;
+      continue;
+    }
+    if ((!label && kind === "unspecified") || !validMoney(run.value)) return null;
+    const name = label.replace(/^\p{Ll}/u, c => c.toUpperCase());
+    rows.push({ name, charged: null, received: null, unspecified: null, [kind]: run.value });
+  }
+  // In the Hindi/Marathi list construction, one trailing verb governs all the amounts.
+  if (sharedReceipt || (/\s(?:मिले|मिळाले|mile)[।.!\s]*$/i.test(body) && rows.every(r => r.charged === null))) {
+    for (const row of rows) if (row.unspecified !== null) { row.received = row.unspecified; row.unspecified = null; }
+  }
+  return rows.length ? rows : null;
+}
+
+export const copy = {
+  service: { en: "Service jobs", hi: "Service kaam", mr: "सेवेची कामे" },
+  name: { en: "Job or item", hi: "Kaam ya item", mr: "काम किंवा वस्तू" },
+  charged: { en: "Price", hi: "कीमत", mr: "किंमत" },
+  received: { en: "Received", hi: "मिले", mr: "मिळाले" },
+  unspecified: { en: "Price or receipt?", hi: "कीमत या मिले हुए पैसे?", mr: "किंमत की मिळाले?" },
+  total: { en: "Total", hi: "कुल", mr: "एकूण" },
+  add: { en: "Add job", hi: "Kaam jodein", mr: "काम जोडा" },
+  review: { en: "Review jobs", hi: "Kaam jaanchein", mr: "कामे तपासा" },
+  history: { en: "Service history", hi: "Pichhle kaam", mr: "कामांचा इतिहास" },
+  edit: { en: "Edit", hi: "Badlein", mr: "बदला" },
+  date: { en: "Date", hi: "Tareekh", mr: "तारीख" },
+};
+export function localized(fn: (l: ScreenLang, speech: boolean) => string, language: ScreenLang): PhraseFn {
+  return l => ({ display: fn(l, false), en: fn("en", false), speech: fn(language, true), speechLang: language });
+}
+export function money(n: number, l: ScreenLang, speech: boolean) {
+  return speech ? spokenNumber(n, l) + " " + ({ en: "rupees", hi: "रुपये", mr: "रुपये" }[l]) : "₹" + formatINR(n);
+}
+export function batchPhrase(batch: ServiceBatch): PhraseFn {
+  return localized((l, speech) => {
+    const columns = ["charged", "received"] as const;
+    const values = (r: ServiceRow) => columns.filter(k => r[k] !== null).map(k => money(r[k]!, l, speech) + " " + copy[k][l]);
+    const text = batch.rows.map(r => [r.name, ...values(r), ...(r.unspecified !== null ? [money(r.unspecified, l, speech)] : [])].join(" · "));
+    for (const k of columns) if (batch.rows.some(r => r[k] !== null))
+      text.push(copy.total[l] + " " + copy[k][l] + " " + money(batch.rows.reduce((a, r) => a + (r[k] ?? 0), 0), l, speech));
+    if (batch.rows.some(r => !r.name.trim())) {
+      text.push({ en: "What is the job name?", hi: "काम का नाम क्या है?", mr: "कामाचे नाव काय आहे?" }[l]);
+      return text.join(". ");
+    }
+    text.push(batch.rows.some(r => r.unspecified !== null) ? copy.unspecified[l] : { en: "Is that right?", hi: "सही है?", mr: "बरोबर आहे का?" }[l]);
+    return text.join(". ");
+  }, batch.language);
+}
+export function serviceDate(s: string, today: Date) {
+  return s.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0] ?? resolveDate(s, today).date;
+}
+
