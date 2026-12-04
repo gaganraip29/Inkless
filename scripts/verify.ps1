@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 function Step($m) { Write-Host "`n> $m" -ForegroundColor Cyan }
 function Ok($m) { Write-Host "  OK  $m" -ForegroundColor Green }
-function Run($cmd) { cmd /c $cmd; if ($LASTEXITCODE -ne 0) { throw "FAILED: $cmd" } }
+function Run($cmd) { [Environment]::CurrentDirectory = (Get-Location).Path; cmd /c $cmd; if ($LASTEXITCODE -ne 0) { throw "FAILED: $cmd" } }
 
 $major = [int]((node -v).TrimStart("v").Split(".")[0])
 if ($major -lt 20) { throw "Node 20 or newer is required (found $(node -v)). Use Docker, or install Node 20 (see .nvmrc)." }

@@ -14,15 +14,15 @@ $major = [int]((node -v).TrimStart("v").Split(".")[0])
 if ($major -lt 20) { throw "Node 20 or newer is required (found $(node -v))." }
 if (-not $env:JAVA_HOME -and (Test-Path "C:\Program Files\Java\jdk-21")) { $env:JAVA_HOME = "C:\Program Files\Java\jdk-21" }
 if (-not $env:ANDROID_HOME -and (Test-Path "$env:LOCALAPPDATA\Android\Sdk")) { $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk" }
-if (-not (Test-Path (Join-Path $root "node_modules"))) { cmd /c "npm ci --no-audit --no-fund"; if ($LASTEXITCODE -ne 0) { throw "npm ci failed" } }
 
-function Run($cmd) { cmd /c $cmd; if ($LASTEXITCODE -ne 0) { throw "FAILED: $cmd" } }
+function Run($cmd) { [Environment]::CurrentDirectory = (Get-Location).Path; cmd /c $cmd; if ($LASTEXITCODE -ne 0) { throw "FAILED: $cmd" } }
 
+if (-not (Test-Path (Join-Path $root "node_modules"))) { Write-Host "> Install packages" -ForegroundColor Cyan; Run "npm ci --no-audit --no-fund" }
 Write-Host "> Tests" -ForegroundColor Cyan;            Run "npx vitest run"
 Write-Host "> Web build" -ForegroundColor Cyan;        Run "npm run build"
 Write-Host "> Copy into Android" -ForegroundColor Cyan; Run "npx cap sync android"
 Set-Location (Join-Path $root "android")
-Write-Host "> Android bundle + APK" -ForegroundColor Cyan; Run "gradlew.bat :app:bundleRelease :app:assembleRelease"
+Write-Host "> Android bundle + APK" -ForegroundColor Cyan; Run ".\gradlew.bat :app:bundleRelease :app:assembleRelease"
 
 $signed = Test-Path (Join-Path $root "android\keystore.properties")
 Write-Host ""
