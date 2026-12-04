@@ -597,3 +597,17 @@ main h1:focus { outline: none; }
   .mt-T4 tr > td.num ~ td.num { grid-column: 1 / -1; grid-row: auto; display: flex; justify-content: space-between; color: var(--ink); font-size: 1rem; }
   .mt-T4 tr > td.num ~ td.num::before { content: attr(data-label); color: var(--ink-2); font-size: .92rem; }
 }
+/* ---- Echo Pod (Bluetooth mic, Android app) */
+.pod-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .875rem; margin-right: 12px; min-height: 32px; }
+.pod-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-2); display: inline-block; flex: none; }
+.pod-connected .pod-dot { background: #1f9d55; box-shadow: 0 0 0 3px rgba(31, 157, 85, .2); }
+.pod-connecting .pod-dot, .pod-scanning .pod-dot { background: #e0a526; animation: pod-blink 1s infinite; }
+.pod-bluetooth-off .pod-dot { background: #c0392b; }
+@keyframes pod-blink { 50% { opacity: .3; } }
+.pod-panel .pod-status { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 1.05rem; margin: 12px 0; }
+.pod-panel .pod-speech { font-size: 1.1rem; margin: 8px 0; }
+.pod-panel .pod-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.pod-panel .pod-found .v4-link { width: 100%; justify-content: flex-start; min-height: 48px; }
+.pod-panel .pod-error { color: #c0392b; }
+.pod-panel .pod-help { padding-left: 18px; }
+.pod-panel .pod-help li { margin: 6px 0; }

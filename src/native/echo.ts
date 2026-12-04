@@ -1,0 +1,71 @@
+// Binding to the native "Echo" plugin (android/app/src/main/java/com/inkless/merahisaab/echo/EchoPlugin.kt).
+// Only present inside the Android app; on the web every call is skipped (see isNative()).
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+
+export type PodConn = "bluetooth-off" | "idle" | "scanning" | "connecting" | "connected" | "unsupported";
+
+export interface PodState {
+  state: PodConn;
+  name?: string;
+  address?: string;
+  battery?: number | null;
+  charging?: boolean;
+  micFault?: boolean;
+  linkOk?: boolean;
+  saved?: boolean; // a pod is remembered and will reconnect
+}
+
+export interface FoundPod {
+  address: string;
+  name: string;
+  rssi: number;
+}
+
+export type PodSpeech =
+  | { phase: "listening" }
+  | { phase: "transcribing"; seconds?: number }
+  | { phase: "done"; text: string; engine: string }
+  | { phase: "error"; error: string; engine?: string };
+
+export interface NativeInfo {
+  native: boolean;
+  sdk: number;
+  recognition: boolean;
+  onDeviceRecognition: boolean;
+  podVoice: boolean;
+}
+
+export interface EchoPlugin {
+  getInfo(): Promise<NativeInfo>;
+  setOptions(o: { lang?: string; sarvamKey?: string | null }): Promise<void>;
+  // phone microphone
+  startRecognition(o: { lang: string }): Promise<void>;
+  stopRecognition(): Promise<void>;
+  abortRecognition(): Promise<void>;
+  // speech output
+  getVoices(): Promise<{ voices: { name: string; lang: string; local: boolean }[] }>;
+  speak(o: { id: string; text: string; lang: string; voice?: string; rate?: number; pitch?: number }): Promise<{ id: string }>;
+  stopSpeaking(): Promise<void>;
+  // Echo Pod
+  podScan(): Promise<void>;
+  podStopScan(): Promise<void>;
+  podConnect(o: { address: string; name: string }): Promise<void>;
+  podDisconnect(): Promise<void>;
+  podGetState(): Promise<PodState>;
+  podListen(): Promise<void>;
+  podStopListen(): Promise<void>;
+  podFind(): Promise<void>;
+
+  addListener(e: "recognition", fn: (ev: { type: "start" | "partial" | "final" | "error" | "end"; text?: string; error?: string }) => void): Promise<PluginListenerHandle>;
+  addListener(e: "tts", fn: (ev: { id: string; type: "start" | "end" | "error"; error?: string }) => void): Promise<PluginListenerHandle>;
+  addListener(e: "podState", fn: (s: PodState) => void): Promise<PluginListenerHandle>;
+  addListener(e: "podFound", fn: (ev: { devices: FoundPod[] }) => void): Promise<PluginListenerHandle>;
+  addListener(e: "podSpeech", fn: (s: PodSpeech) => void): Promise<PluginListenerHandle>;
+  addListener(e: "podButton", fn: (ev: { type: string }) => void): Promise<PluginListenerHandle>;
+}
+
+export const Echo = registerPlugin<EchoPlugin>("Echo");
+
+export function isNative(): boolean {
+  return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("Echo");
+}

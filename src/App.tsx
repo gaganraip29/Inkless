@@ -17,6 +17,8 @@ import { enterDemo, getMode, leaveDemo, type Mode } from "./lib/demo";
 import { parseQuery } from "./lib/records";
 import { getShell } from "./lib/shell";
 import { V4Shell } from "./v4/Shell";
+import { usePodBridge } from "./native/pod";
+import { PodPanel } from "./components/PodPanel";
 import { V4Frame } from "./v4/Frame";
 
 const SHELL = getShell();
@@ -123,6 +125,8 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
     navigate: (hash) => { window.location.hash = hash; },
     setMuted: setMute,
   });
+  // The Echo Pod (Bluetooth mic, Android app): its speech goes into this same conversation.
+  const pod = usePodBridge(convo, screen);
   const path = route.split("?")[0];
   const query = parseQuery(route);
   useEffect(() => { if (welcome && mode === "real") convo.welcome(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
@@ -153,12 +157,13 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
     page = <People sel={sel && !sel.startsWith("job/") ? decodeURIComponent(sel) : sel} worker={worker} households={households} say={convo.say} />;
   } else if (path.startsWith("/overview")) { active = "/overview"; page = <Overview query={query} />; }
   else if (path.startsWith("/settings")) { active = "/settings"; page = <Settings worker={worker} households={households} onWorker={setWorker} screen={screen} onScreen={setScreen} onDemo={() => void switchMode("demo")} demo={mode === "demo"} />; }
+  else if (path.startsWith("/pod")) { active = "/pod"; page = <PodPanel native={pod.native} state={pod.state} speech={pod.speech} />; }
   else if (SHELL !== "v4") page = <Home convo={convo} worker={worker} households={households} online={online} demo={mode === "demo"} />;
   if (SHELL === "v4") {
     return (
       <V4Shell convo={convo} worker={worker} households={households} online={online} mode={mode} path={path}
         sheetPage={active === "/" ? null : page} screen={screen} setScreen={setScreen} muted={muted} setMute={setMute}
-        switchMode={switchMode} quietNav={quietNav} />
+        switchMode={switchMode} quietNav={quietNav} pod={pod.state} />
     );
   }
   const pendingDot = !!convo.pending && active !== "/";

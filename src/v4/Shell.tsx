@@ -21,6 +21,7 @@ import { DEMO_QUESTIONS, type Mode } from "../lib/demo";
 import { stripIcons } from "../lib/shell";
 import { Mic, micLabel, type MicState } from "./Mic";
 import { useIconFilter } from "./iconFilter";
+import type { PodState } from "../native/echo";
 
 type Convo = ReturnType<typeof useConversation>;
 
@@ -121,6 +122,7 @@ export interface ShellProps {
   mode: Mode;
   path: string;
   sheetPage: ReactNode | null; // Records / People / Overview / Settings for the current route, or null
+  pod?: PodState; // Echo Pod connection (Android app); the chip opens #/pod
   screen: ScreenLang;
   setScreen: (s: ScreenLang) => void;
   muted: boolean;
@@ -204,6 +206,12 @@ export function V4Shell(props: ShellProps) {
       <div className="v4-stage">
         <header className="v4-top">
           <p className="v4-context" data-testid="context-line">{context}</p>
+          {props.pod && props.pod.state !== "unsupported" && (
+            <a className={`v4-link pod-chip pod-${props.pod.state}`} href="#/pod" data-testid="pod-chip"
+              aria-label={tr({ en: "Echo Pod", hi: "Echo Pod", mr: "Echo Pod" })}>
+              <span className="pod-dot" aria-hidden />{props.pod.state === "connected" ? tr({ en: "Pod", hi: "Pod", mr: "पॉड" }) : tr({ en: "Pod off", hi: "Pod band", mr: "पॉड बंद" })}
+            </a>
+          )}
           <a className="v4-link v4-menu-link" href="#/menu" data-testid="open-menu" aria-haspopup="dialog">{tr({ en: "Menu", hi: "Menu", mr: "मेनू" })}</a>
         </header>
         {(mode === "demo" || muted) && (
@@ -343,6 +351,7 @@ function Menu(props: ShellProps & { onType: () => void }) {
       <h1>{tr({ en: "Menu", hi: "Menu", mr: "मेनू" })}</h1>
       <ul className="v4-menu-list">
         {SHEET_LINKS.map((s) => <li key={s.path}><a href={`#${s.path}`}>{tr(s.label)}</a></li>)}
+        <li><a href="#/pod" data-testid="menu-pod">🎙️ {tr({ en: "Echo Pod (Bluetooth mic)", hi: "Echo Pod (Bluetooth mic)", mr: "Echo Pod (ब्लूटूथ माइक)" })}</a></li>
       </ul>
       <p className="v4-fine">{tr({ en: "You can also say: “records dikhao”, “overview”, “Sharma ji kholo”.", hi: "Aap bol bhi sakti hain: “records dikhao”, “overview”, “Sharma ji kholo”.", mr: "तुम्ही असंही म्हणू शकता: “नोंदी दाखवा”, “आढावा दाखवा”, “शर्मा जी उघडा”." })}</p>
       <h2>{tr({ en: "More", hi: "Aur", mr: "अधिक" })}</h2>

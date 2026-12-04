@@ -365,3 +365,18 @@ button { cursor: pointer; }
   .v4-mic.is-thinking .v4-arc { opacity: 1; }
   .v4-mic.is-speaking::after { opacity: .8; }
 }
+
+/* ---- Echo Pod (Bluetooth mic, Android app) */
+.pod-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .875rem; margin-right: 12px; min-height: 32px; }
+.pod-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-2); display: inline-block; flex: none; }
+.pod-connected .pod-dot { background: var(--in); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pod-connecting .pod-dot, .pod-scanning .pod-dot { background: var(--owed); animation: pod-blink 1s infinite; }
+.pod-bluetooth-off .pod-dot { background: var(--alert); }
+@keyframes pod-blink { 50% { opacity: .3; } }
+.pod-panel .pod-status { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 1.05rem; margin: 12px 0; }
+.pod-panel .pod-speech { font-size: 1.1rem; margin: 8px 0; }
+.pod-panel .pod-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.pod-panel .pod-found .v4-link { width: 100%; justify-content: flex-start; min-height: 48px; }
+.pod-panel .pod-error { color: var(--alert); }
+.pod-panel .pod-help { padding-left: 18px; }
+.pod-panel .pod-help li { margin: 6px 0; }

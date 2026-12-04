@@ -20,6 +20,12 @@
 📤  Share → Sharma ji gets the summary on WhatsApp, in English, Hindi or Marathi.
 ```
 
+
+## 📱 Android app (Play Store) + Echo Pod
+
+The same app is also a native Android app (Capacitor), with Android's own speech recognition and voices, plus a **Scan for Echo Pod** button. The Echo Pod is a Bluetooth LE microphone: hold its button, speak, and let go, and the sentence goes into the diary in Hindi, Marathi or English.
+Build, test and publish: **[android/PLAY_STORE.md](android/PLAY_STORE.md)** · one command: `powershell -ExecutionPolicy Bypass -File androiduild-release.ps1`
+
 ---
 
 ## 1. Run it (no keys, no env vars, nothing to configure)

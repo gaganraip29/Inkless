@@ -1055,6 +1055,24 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     void handle(text, "typed", g).catch(()=>{ if(g===turnGen.current) void say(x=>P.notUnderstood[x],"error"); });
   }, [handle]);
 
+  /**
+   * Speech that was recognised outside the phone microphone (the Echo Pod over Bluetooth): handled exactly
+   * like words spoken to the phone. `showPhase` lets the pod show "listening" / "thinking" on screen.
+   */
+  const submitVoice = useCallback((text: string) => {
+    const g = bump();
+    listener.current?.abort();
+    listener.current = null;
+    stopSpeaking();
+    setNotice(null);
+    setPhase("thinking");
+    void handle(text, "voice", g).catch(() => { if (g === turnGen.current) void say((x) => P.notUnderstood[x], "error"); });
+  }, [handle]);
+  const showPhase = useCallback((p: Phase) => {
+    if (p === "listening") { bump(); listener.current?.abort(); listener.current = null; stopSpeaking(); }
+    setPhase(p);
+  }, []);
+
   /** Stop everything the app is saying or listening to. Keeps the draft. (Mute, navigation.) */
   const interrupt = useCallback(() => {
     bump();
@@ -1132,7 +1150,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     choices, micLang, chooseMicLang,
     editBatch:(batch:ServiceBatch,read=false)=>{if(saving.current)return;interrupt();offer([]);void reviewBatch(batch,read);},
     phase, interim, turns, pending, lastAnswer, awaiting: awaitingState, voice, saveState, notice, setNotice,
-    toggleMic, submitText, confirmPending, cancelPending, welcome, say, interrupt, replay, startDraft, patchDraft,
+    toggleMic, submitText, submitVoice, showPhase, confirmPending, cancelPending, welcome, say, interrupt, replay, startDraft, patchDraft,
     rereadDraft, sayCorrection, insight, session, endSession,
     /** True once if the last route / mute change came from a voice command (so the shell does not interrupt it). */
     consumeVoiceAction: (kind: "nav" | "mute") => { if (voiceAction.current === kind) { voiceAction.current = null; return true; } return false; },

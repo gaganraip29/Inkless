@@ -7,6 +7,11 @@ import "./v4/fonts.css";
 import classicCss from "./styles.css?inline";
 import v4Css from "./v4/v4.css?inline";
 import { getShell } from "./lib/shell";
+import { isNative } from "./native/echo";
+import { installNativeSpeech } from "./native/speechShims";
+
+// Android app: the WebView has no speech recognition or speech output; Android's own engines stand in.
+if (isNative()) installNativeSpeech();
 
 const shell = getShell();
 document.documentElement.dataset.ui = shell;
@@ -23,7 +28,9 @@ createRoot(document.getElementById("root")!).render(
 
 // FR-20: installable PWA. The service worker caches the app shell so it opens with no connection;
 // entries live in IndexedDB on the phone either way. Registered only in production builds.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+// Not inside the Android app: its files are already on the phone, and a worker could serve stale files
+// after a Play Store update.
+if (import.meta.env.PROD && "serviceWorker" in navigator && !isNative()) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => undefined);
   });

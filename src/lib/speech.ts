@@ -173,6 +173,9 @@ function voiceScore(v: SpeechSynthesisVoice, preferLocal: boolean): number {
   if (!v.localService) s += 5;
   if (/female|swara|aarohi|kalpana|lekha|kiyara|heera|ananya|neerja|google/.test(n)) s += 40;
   if (/(^|[^e])male|hemant|madhur|prabhat|rishi|manohar|\sravi/.test(n)) s -= 60;
+  // Android (Google) voices are named like "hi-in-x-hia-local": a / c are female, d / e male.
+  if (/-x-[a-z]{2}[ac]-/.test(n)) s += 40;
+  if (/-x-[a-z]{2}[de]-/.test(n)) s -= 60;
   // Without a connection a network voice cannot start: an offline voice is the only one that can be heard.
   if (preferLocal) s += v.localService ? 200 : -200;
   return s;
