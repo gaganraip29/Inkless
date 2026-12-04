@@ -51,6 +51,7 @@ class EchoPlugin : Plugin() {
 
     @Volatile private var langTag = "hi-IN"
     @Volatile private var sarvamKey: String? = null
+    @Volatile private var keyterms: List<String> = emptyList()
 
     override fun load() {
         val ctx = context
@@ -112,7 +113,7 @@ class EchoPlugin : Plugin() {
             val pcm = runCatching { readWav16k(java.io.File(path).readBytes()) }
                 .getOrElse { android.util.Log.e("EchoTest", "cannot read $path", it); return@launch }
             android.util.Log.i("EchoTest", "transcribing ${pcm.size / 16000.0}s of audio in $lang (sdk ${Build.VERSION.SDK_INT})")
-            val r = transcriber.transcribe(pcm, lang, sarvamKey)
+            val r = transcriber.transcribe(pcm, lang, sarvamKey, keyterms)
             android.util.Log.i("EchoTest", "RESULT engine=${r.engine} error=${r.error} text=\"${r.text}\"")
             if (intent.getBooleanExtra("echoTestToApp", false) && r.error == null) {
                 delay(2_000) // the page is loaded and listening by now
@@ -168,6 +169,7 @@ class EchoPlugin : Plugin() {
     fun setOptions(call: PluginCall) {
         call.getString("lang")?.let { langTag = it }
         if (call.data.has("sarvamKey")) sarvamKey = call.getString("sarvamKey")?.takeIf { it.isNotBlank() }
+        call.getArray("keyterms")?.let { arr -> keyterms = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) } }
         call.resolve()
     }
 
@@ -401,7 +403,7 @@ class EchoPlugin : Plugin() {
                 ShortArray(total).also { out -> var o = 0; chunks.forEach { c -> c.copyInto(out, o); o += c.size }; chunks.clear() }
             }
             notifyListeners("podSpeech", JSObject().put("phase", "transcribing").put("seconds", pcm.size / 16_000.0))
-            val r = transcriber.transcribe(pcm, langTag, sarvamKey)
+            val r = transcriber.transcribe(pcm, langTag, sarvamKey, keyterms)
             if (r.error == null) {
                 notifyListeners("podSpeech", JSObject().put("phase", "done").put("text", r.text).put("engine", r.engine))
             } else {

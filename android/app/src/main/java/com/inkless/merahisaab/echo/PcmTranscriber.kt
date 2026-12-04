@@ -25,10 +25,11 @@ import java.net.URL
 /**
  * Turns audio recorded by the Echo Pod (16 kHz mono PCM) into text, in Hindi, Marathi or Indian English.
  *
- *  1. Android's own speech recognizer, fed the pod audio through a pipe (RecognizerIntent.EXTRA_AUDIO_SOURCE,
+ *  1. Sarvam saaras:v4 (cloud), when the user entered a Sarvam key in Settings: the most accurate engine for
+ *     Hindi, Marathi and code-mixed Indian speech, told to expect the household names (keyterms).
+ *  2. Android's own speech recognizer, fed the pod audio through a pipe (RecognizerIntent.EXTRA_AUDIO_SOURCE,
  *     Android 13+). On-device first (works offline when the language pack is installed), then the regular
  *     recognizer service.
- *  2. Sarvam speech-to-text (cloud), when the user entered a Sarvam key in Settings.
  *
  * Returns the text and which engine produced it, or an error code the app shows in plain words.
  */
@@ -36,9 +37,14 @@ class PcmTranscriber(private val context: Context) {
 
     data class Result(val text: String, val engine: String, val error: String? = null)
 
-    suspend fun transcribe(pcm: ShortArray, langTag: String, sarvamKey: String?): Result {
+    suspend fun transcribe(pcm: ShortArray, langTag: String, sarvamKey: String?, keyterms: List<String> = emptyList()): Result {
         if (pcm.size < 16_000 / 4) return Result("", "none", "too-short") // under 0.25 s: a tap, not speech
         var lastError = "unsupported"
+        if (!sarvamKey.isNullOrBlank()) {
+            val r = sarvam(pcm, langTag, sarvamKey, keyterms)
+            if (r.error == null) return r
+            lastError = r.error // no connection or a bad key: the phone's own recognizer still gets a go
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             if (SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
                 val r = runPlatform(pcm, langTag, onDevice = true)
@@ -50,11 +56,6 @@ class PcmTranscriber(private val context: Context) {
                 if (r.error == null && r.text.isNotBlank()) return r
                 lastError = r.error ?: "no-match"
             }
-        }
-        if (!sarvamKey.isNullOrBlank()) {
-            val r = sarvam(pcm, langTag, sarvamKey)
-            if (r.error == null) return r
-            lastError = r.error
         }
         return Result("", "none", lastError)
     }
@@ -147,7 +148,7 @@ class PcmTranscriber(private val context: Context) {
 
     // ------------------------------------------------------------------ Sarvam (optional, with the user's key)
 
-    private suspend fun sarvam(pcm: ShortArray, langTag: String, key: String): Result = withContext(Dispatchers.IO) {
+    private suspend fun sarvam(pcm: ShortArray, langTag: String, key: String, keyterms: List<String>): Result = withContext(Dispatchers.IO) {
         try {
             val boundary = "----merahisaab${System.currentTimeMillis()}"
             val conn = (URL("https://api.sarvam.ai/speech-to-text").openConnection() as HttpURLConnection).apply {
@@ -160,10 +161,13 @@ class PcmTranscriber(private val context: Context) {
             }
             DataOutputStream(conn.outputStream).use { out ->
                 fun field(name: String, value: String) {
-                    out.writeBytes("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
+                    // UTF-8: keyterms can be in Devanagari (writeBytes would drop the high byte)
+                    out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray(Charsets.UTF_8))
                 }
-                field("model", "saarika:v2.5")
+                field("model", SARVAM_STT_MODEL)
                 field("language_code", langTag)
+                field("mode", "transcribe")
+                if (keyterms.isNotEmpty()) field("keyterms", org.json.JSONArray(keyterms.take(50)).toString())
                 out.writeBytes("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"pod.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
                 out.write(wav(pcm))
                 out.writeBytes("\r\n--$boundary--\r\n")
@@ -181,6 +185,8 @@ class PcmTranscriber(private val context: Context) {
 
     companion object {
         private const val TAG = "PcmTranscriber"
+        /** Sarvam's newest and most accurate speech-to-text model (saarika:v2.5 is retired). */
+        const val SARVAM_STT_MODEL = "saaras:v4"
 
         fun toBytes(pcm: ShortArray): ByteArray {
             val b = ByteArray(pcm.size * 2)

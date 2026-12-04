@@ -9,7 +9,7 @@
 //  - Sarvam STT: the recorded audio clip of each spoken turn  -> api.sarvam.ai
 //  - Sarvam TTS: the text of each spoken reply                 -> api.sarvam.ai
 //  - Claude:     the text of a sentence the rules could not read, plus household names -> api.anthropic.com
-import type { Household, Lang, ParseResult } from "./types";
+import type { Household, ParseResult, ScreenLang } from "./types";
 import { getMeta } from "./db";
 import { iso } from "./dates";
 import { DOMESTIC } from "../vocab/domestic";
@@ -21,7 +21,36 @@ export interface Keys {
   anthropic: string;
   anthropicModel: string;
   sarvamTtsModel: string;
+  /** Optional override; by default a female voice is picked per language (SARVAM_VOICE). */
   sarvamSpeaker: string;
+}
+
+// Most accurate models available (checked against docs.sarvam.ai and the Claude model list, Dec 2026):
+//  - Sarvam saaras:v4        speech-to-text: newest, recommended; Hindi/Marathi/Indian English, code-mixed speech,
+//                            and "keyterms" so household names are heard correctly. (saarika:v2.5 is retired.)
+//  - Sarvam bulbul:v4-flash  text-to-speech: newest, natural Indian voices. Voices are per language.
+//  - Claude Opus 5.5         understanding, only for sentences the rules could not read.
+export const SARVAM_STT_MODEL = "saaras:v4";
+export const SARVAM_TTS_MODEL = "bulbul:v4-flash";
+export const ANTHROPIC_MODEL = "claude-opus-5-5";
+/** Female bulbul:v4-flash voices, one per language (Ishita: a warm, clear voice that exists in all three). */
+export const SARVAM_VOICE: Record<ScreenLang, string> = {
+  hi: "ishita_hi_social",
+  mr: "ishita_mr_conversational",
+  en: "ishita_en_customer",
+};
+export const SARVAM_LANG: Record<ScreenLang, string> = { hi: "hi-IN", mr: "mr-IN", en: "en-IN" };
+
+/** Words Sarvam should expect: household names and their aliases first (the words most often misheard). */
+export function sarvamKeyterms(households: Pick<Household, "display_name" | "aliases">[]): string[] {
+  const out: string[] = [];
+  const add = (w: string) => {
+    const t = w.trim().slice(0, 64);
+    if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+  };
+  for (const h of households) { add(h.display_name); h.aliases.forEach(add); }
+  ["jhaadu", "pocha", "bartan", "khaana", "kapde", "chutti", "advance", "tankhwah"].forEach(add);
+  return out.slice(0, 50); // the API takes at most 50
 }
 
 const env = import.meta.env ?? {};
@@ -30,11 +59,11 @@ export async function getKeys(): Promise<Keys> {
   const local = await getMeta<Partial<Keys>>("keys", {});
   return {
     sarvam: local.sarvam || "",
-    sarvamModel: local.sarvamModel || env.VITE_SARVAM_STT_MODEL || "saarika:v2.5",
+    sarvamModel: local.sarvamModel || env.VITE_SARVAM_STT_MODEL || SARVAM_STT_MODEL,
     anthropic: local.anthropic || "",
-    anthropicModel: local.anthropicModel || env.VITE_ANTHROPIC_MODEL || "claude-opus-5-5",
-    sarvamTtsModel: local.sarvamTtsModel || env.VITE_SARVAM_TTS_MODEL || "bulbul:v2",
-    sarvamSpeaker: local.sarvamSpeaker || env.VITE_SARVAM_SPEAKER || "anushka",
+    anthropicModel: local.anthropicModel || env.VITE_ANTHROPIC_MODEL || ANTHROPIC_MODEL,
+    sarvamTtsModel: local.sarvamTtsModel || env.VITE_SARVAM_TTS_MODEL || SARVAM_TTS_MODEL,
+    sarvamSpeaker: local.sarvamSpeaker || env.VITE_SARVAM_SPEAKER || "",
   };
 }
 
@@ -50,13 +79,14 @@ export interface Recorder {
  * Resolves the transcript through onFinal; any failure calls onError so the caller can fall back.
  */
 export const STT_TIMEOUT_MS = 10000;
-export const LLM_TIMEOUT_MS = 8000;
+export const LLM_TIMEOUT_MS = 12000; // medium effort thinks a little before answering
 
 export async function recordWithSarvam(
-  lang: Lang,
+  lang: ScreenLang,
   keys: Keys,
   h: { onLevel?: (v: number) => void; onFinal: (text: string) => void; onError: (e: string) => void },
   silenceMs = 2000,
+  keyterms: string[] = [],
 ): Promise<Recorder | null> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return null;
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -100,7 +130,9 @@ export async function recordWithSarvam(
       const fd = new FormData();
       fd.append("file", blob, "speech.webm");
       fd.append("model", keys.sarvamModel);
-      fd.append("language_code", lang === "hi" ? "hi-IN" : "mr-IN");
+      fd.append("language_code", SARVAM_LANG[lang]);
+      fd.append("mode", "transcribe"); // Hindi/Marathi in Devanagari, as the parser expects
+      if (keyterms.length && keys.sarvamModel.startsWith("saaras:v4")) fd.append("keyterms", JSON.stringify(keyterms));
       const timer = setTimeout(() => fetchAbort.abort(), STT_TIMEOUT_MS);
       const res = await fetch("https://api.sarvam.ai/speech-to-text", {
         method: "POST",
@@ -130,10 +162,10 @@ export async function recordWithSarvam(
 export async function llmParse(text: string, households: Household[], today: Date, keys: Keys): Promise<ParseResult | null> {
   if (!keys.anthropic) return null;
   try {
-    const [{ default: Anthropic }, { z }, { zodOutputFormat }] = await Promise.all([
+    const [{ default: Anthropic }, { z }, { betaZodOutputFormat }] = await Promise.all([
       import("@anthropic-ai/sdk"),
       import("zod"),
-      import("@anthropic-ai/sdk/helpers/zod"),
+      import("@anthropic-ai/sdk/helpers/beta/zod"),
     ]);
     const Schema = z.object({
       intent: z.enum(["log", "total", "today", "unknown"]),
@@ -145,13 +177,17 @@ export async function llmParse(text: string, households: Household[], today: Dat
       confidence: z.number(),
     });
     // The key belongs to the worker's own phone; this is a browser-only app with no backend.
-    // Bounded: no retries, 8 s. Without an answer the rule-based result stands.
+    // Bounded: no retries, 12 s. Without an answer the rule-based result stands.
     const client = new Anthropic({ apiKey: keys.anthropic, dangerouslyAllowBrowser: true, timeout: LLM_TIMEOUT_MS, maxRetries: 0 });
     const taskIds = DOMESTIC.tasks.map((t) => `${t.id} (${t.label.en}; e.g. ${t.words.slice(0, 3).join(", ")})`).join("; ");
-    const response = await client.messages.parse({
+    // Accuracy over speed here: this only runs for the few sentences the rules could not read, so the most
+    // capable model at medium effort. If the model declines, the API retries on a fallback model in the same call.
+    const response = await client.beta.messages.parse({
       model: keys.anthropicModel,
-      max_tokens: 1024,
-      output_config: { effort: "low", format: zodOutputFormat(Schema) },
+      max_tokens: 4096,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: betaZodOutputFormat(Schema) },
       system:
         "You convert one spoken sentence from an Indian domestic worker (Hindi, Hinglish or Marathi, possibly mis-transcribed) " +
         "into a work-diary entry. Households she works for: " +
@@ -202,15 +238,15 @@ export async function llmParse(text: string, households: Household[], today: Dat
  * Fetch Sarvam's neural voice for one reply. Returns an audio URL, or null so the browser voice takes over.
  * Playback itself goes through speech.ts, so mute / replay / a newer turn stop it like the browser voice.
  */
-export async function sarvamAudio(text: string, lang: Lang, keys: Keys, signal: AbortSignal): Promise<string | null> {
+export async function sarvamAudio(text: string, lang: ScreenLang, keys: Keys, signal: AbortSignal): Promise<string | null> {
   if (!keys.sarvam) return null;
   const res = await fetch("https://api.sarvam.ai/text-to-speech", {
     method: "POST",
     headers: { "api-subscription-key": keys.sarvam, "Content-Type": "application/json" },
     body: JSON.stringify({
-      inputs: [text],
-      target_language_code: lang === "hi" ? "hi-IN" : "mr-IN",
-      speaker: keys.sarvamSpeaker,
+      text,
+      language_code: SARVAM_LANG[lang],
+      speaker: keys.sarvamSpeaker || SARVAM_VOICE[lang],
       model: keys.sarvamTtsModel,
       pace: 0.95,
     }),

@@ -180,9 +180,9 @@ leave deduction = max(0, leave days − allowed leave) × round(monthly pay / wo
 | Layer | Default (no key) | Optional upgrade |
 |---|---|---|
 | App shell | Vite + React 18 + TypeScript PWA | — |
-| Speech in | Browser Web Speech API, `hi-IN` / `mr-IN` | Sarvam speech-to-text (a key entered in Settings, stored on that phone only) |
-| Understanding | Rule-based parser with a bilingual lexicon | Claude (`claude-opus-5-5`, low effort, structured JSON output), used only when the rules are unsure |
-| Speech out | `speechSynthesis`, auto-selecting the most natural **female** Hindi/Marathi voice on the device (no key); tones when none exists | Sarvam neural TTS (same Sarvam key) |
+| Speech in | Browser Web Speech API, `hi-IN` / `mr-IN` / `en-IN` | Sarvam **`saaras:v4`**, its newest and most accurate speech-to-text, told to expect the household names (keyterms). Key entered in Settings, stored on that phone only |
+| Understanding | Rule-based parser with a bilingual lexicon | Claude Opus 5.5 (`claude-opus-5-5`, medium effort, structured JSON output, automatic fallback model if it declines), used only when the rules are unsure |
+| Speech out | `speechSynthesis`, auto-selecting the most natural **female** Hindi/Marathi voice on the device (no key); tones when none exists | Sarvam **`bulbul:v4-flash`** neural voice (same key), a female Ishita voice in Hindi, Marathi or English |
 | Storage | IndexedDB through Dexie | — |
 | Share | Web Share API, or a `wa.me` link | — |
 | Hosting | Any static host; Docker image with nginx | — |
@@ -225,7 +225,7 @@ src/
 
 Enter keys in **⚙️ Settings → Advanced → Optional cloud speech**. They are stored only on that phone and are never put in a backup file. Keys are **not** read from `VITE_*` build variables any more: anything read at build time is baked into the public JavaScript bundle, so a shared team key would leak to every visitor.
 
-What leaves the phone when a key is set: with Sarvam, each spoken turn's audio clip (speech-to-text) and each reply's text (voice); with Anthropic, only sentences the rules could not read, plus household names. Without keys, Chrome's own recogniser is used, which sends audio to Google.
+What leaves the phone when a key is set: with Sarvam, each spoken turn's audio clip plus the household names (speech-to-text) and each reply's text (voice); with Anthropic, only sentences the rules could not read, plus household names. Without keys, Chrome's own recogniser is used, which sends audio to Google.
 
 **Team-funded cloud speech** needs a separately deployed backend (a small proxy that holds the provider key and forwards audio/text). That backend is not part of this repository; the keyless release does not depend on it.
 

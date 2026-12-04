@@ -37,7 +37,7 @@ export interface NativeInfo {
 
 export interface EchoPlugin {
   getInfo(): Promise<NativeInfo>;
-  setOptions(o: { lang?: string; sarvamKey?: string | null }): Promise<void>;
+  setOptions(o: { lang?: string; sarvamKey?: string | null; keyterms?: string[] }): Promise<void>;
   // phone microphone
   startRecognition(o: { lang: string }): Promise<void>;
   stopRecognition(): Promise<void>;

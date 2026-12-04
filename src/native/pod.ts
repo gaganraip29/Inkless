@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Echo, isNative, type FoundPod, type PodSpeech, type PodState } from "./echo";
 import { RECOGNITION_LANG } from "../lib/speech";
-import { getKeys } from "../lib/upgrades";
+import { getKeys, sarvamKeyterms } from "../lib/upgrades";
+import { db } from "../lib/db";
 import type { useConversation } from "../useConversation";
 import type { ScreenLang } from "../lib/types";
 
@@ -27,6 +28,12 @@ function podErrorText(code: string): { en: string; hi: string; mr: string } {
   return { en: "Pod speech didn't work. Try again, or use the phone mic.", hi: "Pod ki aawaz samajh nahi aayi. Phir koshish kariye.", mr: "पॉडचा आवाज समजला नाही. पुन्हा प्रयत्न करा." };
 }
 
+/** Language, the optional Sarvam key, and the household names Sarvam should expect (keyterms). */
+async function syncPodOptions(micLang: ScreenLang): Promise<void> {
+  const [k, hs] = await Promise.all([getKeys(), db.households.toArray().catch(() => [])]);
+  await Echo.setOptions({ lang: RECOGNITION_LANG[micLang], sarvamKey: k.sarvam || null, keyterms: sarvamKeyterms(hs.filter((h) => !h.demo)) });
+}
+
 /**
  * Mounted once (App -> Diary). Keeps the pod in the same language as the mic, and turns pod speech into
  * conversation turns. Returns the live pod state for the screen.
@@ -43,7 +50,7 @@ export function usePodBridge(convo: Convo, screen: ScreenLang): { native: boolea
   // Language and the optional Sarvam key follow the app's settings.
   useEffect(() => {
     if (!native) return;
-    void getKeys().then((k) => Echo.setOptions({ lang: RECOGNITION_LANG[convo.micLang], sarvamKey: k.sarvam || null }));
+    void syncPodOptions(convo.micLang);
   }, [native, convo.micLang]);
 
   useEffect(() => {
@@ -53,7 +60,10 @@ export function usePodBridge(convo: Convo, screen: ScreenLang): { native: boolea
       Echo.addListener("podSpeech", (s) => {
         setSpeech(s);
         const c = convoRef.current;
-        if (s.phase === "listening") c.showPhase("listening");
+        if (s.phase === "listening") {
+          c.showPhase("listening");
+          void syncPodOptions(c.micLang).catch(() => undefined); // households may have changed since start-up
+        }
         else if (s.phase === "transcribing") c.showPhase("thinking");
         else if (s.phase === "done") c.submitVoice(s.text);
         else if (s.phase === "error") {

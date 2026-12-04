@@ -231,7 +231,7 @@ export function isMuted() {
   return muted;
 }
 
-export type CloudVoice = (text: string, lang: Lang, signal: AbortSignal) => Promise<string | null>;
+export type CloudVoice = (text: string, lang: Lang | "en", signal: AbortSignal) => Promise<string | null>;
 let cloudVoice: CloudVoice | null = null;
 /** Optional upgrade: a neural TTS (Sarvam) that returns an audio URL; played through the same path. */
 export function setCloudVoice(fn: CloudVoice | null) {
@@ -269,7 +269,7 @@ export async function speak(text: string, lang: Lang | "en", opts: SpeakOptions 
   stopSpeaking();
   const my = gen;
   if (muted) return { result: "muted", started: false, engine: null };
-  if (lang !== "en" && cloudVoice && env.online()) {
+  if (cloudVoice && env.online()) {
     const ac = new AbortController();
     cloudAbort = ac;
     const timer = setTimeout(() => ac.abort(), TIMING.cloudFetchMs);

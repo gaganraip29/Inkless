@@ -35,7 +35,7 @@ import { computePayday } from "./lib/payday";
 import {
   listen, played, setMuted as setSpeechMuted, speak, speechSupported, stopSpeaking, tone, vibrate, type Listener, type PlayOutcome,
 } from "./lib/speech";
-import { getKeys, llmParse, recordWithSarvam } from "./lib/upgrades";
+import { getKeys, llmParse, recordWithSarvam, sarvamKeyterms } from "./lib/upgrades";
 import { monthKey } from "./lib/dates";
 import { draftComplete, ensureDraftId, saveDraftOnce } from "./lib/drafts";
 import type { StrKey } from "./lib/i18n";
@@ -247,7 +247,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (g !== turnGen.current) return;
     const noSpeechMs = purpose === "confirm" ? 5000 : 8000;
 
-    if (keys.sarvam && l !== "en") {
+    if (keys.sarvam) {
       try {
         tone("listen");
         setPhase("listening");
@@ -259,7 +259,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
             void handleRef.current(text, "voice", g).then(() => rearm(g));
           },
           onError: (e) => { if (g === turnGen.current) micProblem(e); },
-        });
+        }, 2000, sarvamKeyterms(hhRef.current));
         if (g !== turnGen.current) { rec?.abort(); return; }
         if (rec) {
           listener.current = { stop: () => { setPhase("thinking"); rec.stop(); }, abort: rec.abort };
@@ -915,7 +915,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       const keys = await getKeys();
       if (g !== turnGen.current) return;
       if (keys.anthropic && !OFFLINE()) {
-        const llm = await llmParse(text, ctx.households, today, keys); // bounded (8 s, no retries)
+        const llm = await llmParse(text, ctx.households, today, keys); // bounded (12 s, no retries)
         if (g !== turnGen.current) return; // she moved on while we waited
         if (llm && llm.intent !== "unknown" && llm.confidence > r.confidence) r = llm;
       }
