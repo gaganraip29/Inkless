@@ -13,6 +13,8 @@ if (Test-Path $nvm20) { $env:PATH = "$nvm20;$env:PATH" }
 $major = [int]((node -v).TrimStart("v").Split(".")[0])
 if ($major -lt 20) { throw "Node 20 or newer is required (found $(node -v))." }
 if (-not $env:JAVA_HOME -and (Test-Path "C:\Program Files\Java\jdk-21")) { $env:JAVA_HOME = "C:\Program Files\Java\jdk-21" }
+if (-not $env:ANDROID_HOME -and (Test-Path "$env:LOCALAPPDATA\Android\Sdk")) { $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk" }
+if (-not (Test-Path (Join-Path $root "node_modules"))) { cmd /c "npm ci --no-audit --no-fund"; if ($LASTEXITCODE -ne 0) { throw "npm ci failed" } }
 
 function Run($cmd) { cmd /c $cmd; if ($LASTEXITCODE -ne 0) { throw "FAILED: $cmd" } }
 
