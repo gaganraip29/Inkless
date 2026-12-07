@@ -8,6 +8,17 @@ import { _setSpeechEnv } from "../lib/speech";
 
 type Handler<T> = ((ev: T) => void) | null;
 
+// Test lab: the recording of the last phone-mic turn (Android 13+, while test mode keeps audio).
+// The native side sends it just before "end", so it is here when listen() reports the words.
+let lastAudio: { b64: string; at: number } | null = null;
+
+/** The recording of the turn that just ended (base64 16 kHz WAV), once. */
+export function takeNativeAudio(): string | null {
+  const a = lastAudio;
+  lastAudio = null;
+  return a && Date.now() - a.at < 30_000 ? a.b64 : null;
+}
+
 /** The subset of the Web Speech API that src/lib/speech.ts listen() uses. */
 class NativeRecognition {
   lang = "hi-IN";
@@ -22,9 +33,12 @@ class NativeRecognition {
 
   start() {
     this.ended = false;
+    lastAudio = null;
     void Echo.addListener("recognition", (ev) => {
       if (this.ended) return;
-      if (ev.type === "partial" || ev.type === "final") {
+      if (ev.type === "audio") {
+        if (ev.audio) lastAudio = { b64: ev.audio, at: Date.now() };
+      } else if (ev.type === "partial" || ev.type === "final") {
         const result = Object.assign([{ transcript: ev.text ?? "", confidence: 1 }], { isFinal: ev.type === "final" });
         this.onresult?.({ resultIndex: 0, results: [result] });
       } else if (ev.type === "error") {

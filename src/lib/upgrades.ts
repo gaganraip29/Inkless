@@ -9,6 +9,7 @@
 //  - Sarvam STT: the recorded audio clip of each spoken turn  -> api.sarvam.ai
 //  - Sarvam TTS: the text of each spoken reply                 -> api.sarvam.ai
 //  - Claude:     the text of a sentence the rules could not read, plus household names -> api.anthropic.com
+import { audioExt } from "./audio";
 import type { Household, ParseResult, ScreenLang } from "./types";
 import { getMeta } from "./db";
 import { iso } from "./dates";
@@ -81,10 +82,44 @@ export interface Recorder {
 export const STT_TIMEOUT_MS = 10000;
 export const LLM_TIMEOUT_MS = 12000; // medium effort thinks a little before answering
 
+/**
+ * One recording -> text with Sarvam speech-to-text (also used by the Test lab to re-run a recording).
+ * Throws on a network error, a bad key ("Sarvam 403") or the time limit.
+ */
+export async function sarvamTranscribe(audio: Blob, lang: ScreenLang, keys: Keys, keyterms: string[] = [], signal?: AbortSignal): Promise<string> {
+  const ctl = new AbortController();
+  const onAbort = () => ctl.abort();
+  signal?.addEventListener("abort", onAbort);
+  const fd = new FormData();
+  fd.append("file", audio, `speech.${audioExt(audio.type)}`);
+  fd.append("model", keys.sarvamModel);
+  fd.append("language_code", SARVAM_LANG[lang]);
+  fd.append("mode", "transcribe"); // Hindi/Marathi in Devanagari, as the parser expects
+  if (keyterms.length && keys.sarvamModel.startsWith("saaras:v4")) fd.append("keyterms", JSON.stringify(keyterms.slice(0, 50)));
+  const timer = setTimeout(() => ctl.abort(), STT_TIMEOUT_MS);
+  try {
+    const res = await fetch("https://api.sarvam.ai/speech-to-text", {
+      method: "POST",
+      headers: { "api-subscription-key": keys.sarvam },
+      body: fd,
+      signal: ctl.signal,
+    });
+    if (!res.ok) throw new Error(`Sarvam ${res.status}`);
+    const json = await res.json();
+    return String(json.transcript ?? "").trim();
+  } catch (e) {
+    if (ctl.signal.aborted && !signal?.aborted) throw new Error("timeout");
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
 export async function recordWithSarvam(
   lang: ScreenLang,
   keys: Keys,
-  h: { onLevel?: (v: number) => void; onFinal: (text: string) => void; onError: (e: string) => void },
+  h: { onLevel?: (v: number) => void; onFinal: (text: string, audio: Blob, sttMs: number) => void; onError: (e: string, audio?: Blob) => void },
   silenceMs = 2000,
   keyterms: string[] = [],
 ): Promise<Recorder | null> {
@@ -125,28 +160,15 @@ export async function recordWithSarvam(
   rec.onstop = async () => {
     cleanup();
     if (aborted) return;
+    const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+    const t0 = Date.now();
     try {
-      const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
-      const fd = new FormData();
-      fd.append("file", blob, "speech.webm");
-      fd.append("model", keys.sarvamModel);
-      fd.append("language_code", SARVAM_LANG[lang]);
-      fd.append("mode", "transcribe"); // Hindi/Marathi in Devanagari, as the parser expects
-      if (keyterms.length && keys.sarvamModel.startsWith("saaras:v4")) fd.append("keyterms", JSON.stringify(keyterms));
-      const timer = setTimeout(() => fetchAbort.abort(), STT_TIMEOUT_MS);
-      const res = await fetch("https://api.sarvam.ai/speech-to-text", {
-        method: "POST",
-        headers: { "api-subscription-key": keys.sarvam },
-        body: fd,
-        signal: fetchAbort.signal,
-      }).finally(() => clearTimeout(timer));
-      if (!res.ok) throw new Error(`Sarvam ${res.status}`);
-      const json = await res.json();
+      const text = await sarvamTranscribe(blob, lang, keys, keyterms, fetchAbort.signal);
       if (aborted) return; // a newer turn (or a button tap) took over while we waited
-      h.onFinal(String(json.transcript ?? "").trim());
+      h.onFinal(text, blob, Date.now() - t0);
     } catch (err) {
       if (aborted) return;
-      h.onError(fetchAbort.signal.aborted ? "timeout" : String(err));
+      h.onError(fetchAbort.signal.aborted ? "timeout" : String(err), blob);
     }
   };
   rec.start(250);

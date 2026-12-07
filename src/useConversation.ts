@@ -36,6 +36,10 @@ import {
   listen, played, setMuted as setSpeechMuted, speak, speechSupported, stopSpeaking, tone, vibrate, type Listener, type PlayOutcome,
 } from "./lib/speech";
 import { getKeys, llmParse, recordWithSarvam, sarvamKeyterms } from "./lib/upgrades";
+import { beginTrial, finishTrial, labControls, logSpeechError, markDraft, pendingSummary, trialReply, wantAudio } from "./lib/lab";
+import { b64ToBlob, canTapeBesideRecognizer, startTape } from "./lib/audio";
+import { isNative } from "./native/echo";
+import { takeNativeAudio } from "./native/speechShims";
 import { monthKey } from "./lib/dates";
 import { draftComplete, ensureDraftId, saveDraftOnce } from "./lib/drafts";
 import type { StrKey } from "./lib/i18n";
@@ -77,6 +81,8 @@ export interface VoiceState {
   reason?: string;
 }
 export type SaveState = "idle" | "saving" | "saved" | "failed";
+/** How the words of a turn were heard (Test lab). */
+export interface TurnMeta { engine?: string; audio?: Blob | null; listenMs?: number; sttMs?: number }
 
 let turnId = 0;
 const OFFLINE = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -161,7 +167,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   const confirmRetries = useRef(0);
   const lastQuestion = useRef<PhraseFn>(() => ({ display: "", speech: "" }));
   const lastSaid = useRef<PhraseFn | null>(null);
-  const handleRef = useRef<(t: string, s: "voice" | "typed", g: number) => Promise<void>>(async () => undefined);
+  const handleRef = useRef<(t: string, s: "voice" | "typed", g: number, meta?: TurnMeta) => Promise<void>>(async () => undefined);
+  const trialRef = useRef<string | null>(null); // Test lab: the turn being logged
   const correctionAsks = useRef(0);
   const askRetries = useRef(0);
   const saving = useRef(false);
@@ -195,6 +202,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     const l = lang();
     const ph = fn(l);
     lastSaid.current = fn;
+    trialReply(trialRef.current, { text: ph.display, kind, via });
     if (opts.log !== false) {
       const other = fn(l === "hi" ? "mr" : "hi");
       const byLang = { hi: l === "hi" ? ph.display : other.display, mr: l === "mr" ? ph.display : other.display, en: ph.en ?? ph.display };
@@ -216,7 +224,9 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
 
   // ---------------------------------------------------------------- listening
 
-  const micProblem = (code: string) => {
+  const micProblem = (code: string, engine = "mic", audio?: Promise<Blob | null> | Blob | null) => {
+    // Test lab: a turn where no words came back is logged too, with its recording when there is one.
+    void Promise.resolve(audio ?? null).then((a) => logSpeechError({ text: "", source: "mic", engine, lang: micLangRef.current, awaiting: awaiting.current, error: code, audio: a }));
     listener.current = null;
     voiceMode.current = false;
     setInterim("");
@@ -246,20 +256,22 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     const keys = await getKeys();
     if (g !== turnGen.current) return;
     const noSpeechMs = purpose === "confirm" ? 5000 : 8000;
+    const lab = labControls(); // Test lab: engine choice and pause length (defaults unless test mode is on)
+    const t0 = Date.now();
 
-    if (keys.sarvam) {
+    if (keys.sarvam && lab.stt !== "phone") {
       try {
         tone("listen");
         setPhase("listening");
         const rec = await recordWithSarvam(l, keys, {
-          onFinal: (text) => {
+          onFinal: (text, audio, sttMs) => {
             if (g !== turnGen.current) return;
             listener.current = null;
             setPhase("thinking");
-            void handleRef.current(text, "voice", g).then(() => rearm(g));
+            void handleRef.current(text, "voice", g, { engine: "sarvam", audio, listenMs: Date.now() - t0, sttMs }).then(() => rearm(g));
           },
-          onError: (e) => { if (g === turnGen.current) micProblem(e); },
-        }, 2000, sarvamKeyterms(hhRef.current));
+          onError: (e, audio) => { if (g === turnGen.current) micProblem(e, "sarvam", audio); },
+        }, lab.silenceMs, sarvamKeyterms(hhRef.current));
         if (g !== turnGen.current) { rec?.abort(); return; }
         if (rec) {
           listener.current = { stop: () => { setPhase("thinking"); rec.stop(); }, abort: rec.abort };
@@ -267,25 +279,38 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         }
       } catch (err) {
         const name = (err as { name?: string })?.name ?? "";
-        if (name === "NotAllowedError" || name === "NotFoundError") return micProblem(name);
+        if (name === "NotAllowedError" || name === "NotFoundError") return micProblem(name, "sarvam");
         /* otherwise fall through to the browser recogniser */
       }
     }
     if (!speechSupported()) return micProblem("unsupported");
+    const native = isNative();
+    const engine = native ? "android" : "browser";
+    // Test lab: keep the recording. Website: a side recorder (not on Android Chrome, whose recognizer
+    // needs the mic to itself). App: the native side records and sends it with the result.
+    const tape = wantAudio() && !native && canTapeBesideRecognizer() ? await startTape() : null;
+    if (g !== turnGen.current) { tape?.abort(); return; }
+    const recording = (): Promise<Blob | null> | Blob | null => {
+      if (tape) return tape.stop();
+      const b = native && wantAudio() ? takeNativeAudio() : null;
+      return b ? b64ToBlob(b, "audio/wav") : null;
+    };
     tone("listen");
     vibrate(30);
     setPhase("listening");
-    listener.current = listen(l, {
+    const lis = listen(l, {
       onInterim: (t) => { if (g === turnGen.current) setInterim(t); },
       onFinal: (t) => {
-        if (g !== turnGen.current) return;
+        if (g !== turnGen.current) { tape?.abort(); return; }
         listener.current = null;
         setInterim("");
         tone("stop");
-        void handleRef.current(t, "voice", g).then(() => rearm(g));
+        void Promise.resolve(recording()).then((audio) => handleRef.current(t, "voice", g, { engine, audio, listenMs: Date.now() - t0 })).then(() => rearm(g));
       },
-      onError: (code) => { if (g === turnGen.current) micProblem(code); },
-    }, { silenceMs: 2000, noSpeechMs });
+      onError: (code) => { if (g === turnGen.current) micProblem(code, engine, recording()); else tape?.abort(); },
+    }, { silenceMs: lab.silenceMs, noSpeechMs });
+    listener.current = lis ? { stop: lis.stop, abort: () => { tape?.abort(); lis.abort(); } } : null;
+    if (!lis) tape?.abort();
     if (!listener.current && phaseRef.current === "listening") setPhase("idle");
   }, []);
 
@@ -334,6 +359,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         return;
       }
       saving.current = false;
+      void markDraft(d.id, "saved");
       lastSaved.current = { id: d.id, at: Date.now() };
       ctxRef.current = { partyId: row.party_id, partyName: d.party_name, measure: d.kind === "obligation" ? "to_pay" : "paid_out", period: "", lang: d.language, at: Date.now() };
       setPend(null);
@@ -356,6 +382,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         return;
       }
       saving.current = false;
+      void markDraft(p.salary.id, "saved");
       setPend(null);
       setSaveState("saved");
       setAwait("command");
@@ -373,6 +400,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         await say(x=>P.saveFailed[x],"error");
         return;
       } finally { saving.current=false; }
+      void markDraft(p.batch.id, "saved");
       lastSaved.current={id:p.batch.id,at:Date.now()};
       setPend(null);
       setSaveState("saved");
@@ -394,6 +422,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         return;
       }
       saving.current = false;
+      void markDraft(d.id, "saved");
       lastSaved.current = { id: d.id!, at: Date.now() };
       setPend(null);
       setSaveState("saved");
@@ -421,6 +450,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         return;
       }
       saving.current = false;
+      void markDraft(hd.id, "saved");
       lastSaved.current = { id: hd.id ?? "household", at: Date.now() };
       setPend(null);
       setSaveState("saved");
@@ -430,6 +460,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   }, [say]);
 
   const cancelPending = useCallback(async () => {
+    const was = pendingSummary(pendingRef.current, hhRef.current);
+    void markDraft(was?.draftId, "cancelled");
     bump();
     listener.current?.abort();
     listener.current = null;
@@ -730,7 +762,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     }
   };
 
-  const handle = useCallback(async (raw: string, source: "voice" | "typed", g: number) => {
+  const handleCore = useCallback(async (raw: string, source: "voice" | "typed", g: number) => {
     if (g !== turnGen.current) return;
     const text = raw.trim();
     const today = new Date();
@@ -914,7 +946,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (r.intent === "unknown" || r.confidence < 0.6) {
       const keys = await getKeys();
       if (g !== turnGen.current) return;
-      if (keys.anthropic && !OFFLINE()) {
+      if (keys.anthropic && !OFFLINE() && labControls().llm !== "off") {
         const llm = await llmParse(text, ctx.households, today, keys); // bounded (12 s, no retries)
         if (g !== turnGen.current) return; // she moved on while we waited
         if (llm && llm.intent !== "unknown" && llm.confidence > r.confidence) r = llm;
@@ -957,6 +989,24 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         await failed();
     }
   }, [ask, say, completeDraft, completeHousehold, confirmPending, cancelPending, leaveUnconfirmed]);
+
+  /** One turn: handled as before; while test mode is on it is also logged (words, replies, the draft). */
+  const handle = useCallback(async (raw: string, source: "voice" | "typed", g: number, meta: TurnMeta = {}) => {
+    if (g !== turnGen.current) return;
+    const engine = meta.engine ?? (source === "typed" ? "typed" : "voice");
+    const tid = beginTrial({
+      text: raw, source: source === "typed" ? "typed" : engine.startsWith("pod") ? "pod" : "mic", engine, lang: micLangRef.current,
+      awaiting: awaiting.current, audio: meta.audio, listenMs: meta.listenMs, sttMs: meta.sttMs, households: hhRef.current,
+    });
+    if (!tid) return handleCore(raw, source, g);
+    trialRef.current = tid;
+    try {
+      await handleCore(raw, source, g);
+    } finally {
+      if (trialRef.current === tid) trialRef.current = null;
+      void finishTrial(tid, { result: pendingSummary(pendingRef.current, hhRef.current) });
+    }
+  }, [handleCore]);
 
   handleRef.current = handle;
 
@@ -1059,14 +1109,14 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
    * Speech that was recognised outside the phone microphone (the Echo Pod over Bluetooth): handled exactly
    * like words spoken to the phone. `showPhase` lets the pod show "listening" / "thinking" on screen.
    */
-  const submitVoice = useCallback((text: string) => {
+  const submitVoice = useCallback((text: string, meta: TurnMeta = {}) => {
     const g = bump();
     listener.current?.abort();
     listener.current = null;
     stopSpeaking();
     setNotice(null);
     setPhase("thinking");
-    void handle(text, "voice", g).catch(() => { if (g === turnGen.current) void say((x) => P.notUnderstood[x], "error"); });
+    void handle(text, "voice", g, meta).catch(() => { if (g === turnGen.current) void say((x) => P.notUnderstood[x], "error"); });
   }, [handle]);
   const showPhase = useCallback((p: Phase) => {
     if (p === "listening") { bump(); listener.current?.abort(); listener.current = null; stopSpeaking(); }

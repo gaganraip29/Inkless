@@ -7,6 +7,8 @@ import { Onboarding } from "./components/Onboarding";
 import { Home } from "./components/Home";
 import { Settings } from "./components/Settings";
 import { TestBench } from "./components/TestBench";
+import { TestLab } from "./components/TestLab";
+import { LabStrip } from "./components/LabStrip";
 import { Records } from "./components/Records";
 import { People } from "./components/People";
 import { Overview } from "./components/Overview";
@@ -92,6 +94,7 @@ export default function App() {
 
   if (worker === undefined || mode === null) return <div className="boot">…</div>;
   if (route.startsWith("/bench")) return <TestBench households={[]} />;
+  if (route.startsWith("/lab")) return <TestLab />; // Test lab (admin), also Settings -> Advanced
   if (!worker) {
     const ob = <Onboarding screen={screen} onScreen={setScreen} onDone={(w) => { setWorker(w); setModeState("real"); setJustOnboarded(true); }} />;
     return SHELL === "v4" ? <V4Frame>{ob}</V4Frame> : ob;
@@ -105,8 +108,11 @@ export default function App() {
   };
 
   return (
-    <Diary key={mode} mode={mode} worker={worker} setWorker={setWorker} route={route} screen={screen} setScreen={setScreen}
-      muted={muted} setMute={setMute} switchMode={switchMode} welcome={justOnboarded} />
+    <>
+      <Diary key={mode} mode={mode} worker={worker} setWorker={setWorker} route={route} screen={screen} setScreen={setScreen}
+        muted={muted} setMute={setMute} switchMode={switchMode} welcome={justOnboarded} />
+      <LabStrip />
+    </>
   );
 }
 

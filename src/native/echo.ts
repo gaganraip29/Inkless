@@ -24,8 +24,8 @@ export interface FoundPod {
 export type PodSpeech =
   | { phase: "listening" }
   | { phase: "transcribing"; seconds?: number }
-  | { phase: "done"; text: string; engine: string }
-  | { phase: "error"; error: string; engine?: string };
+  | { phase: "done"; text: string; engine: string; audio?: string } // audio: base64 16 kHz WAV (Test lab only)
+  | { phase: "error"; error: string; engine?: string; audio?: string };
 
 export interface NativeInfo {
   native: boolean;
@@ -37,7 +37,12 @@ export interface NativeInfo {
 
 export interface EchoPlugin {
   getInfo(): Promise<NativeInfo>;
-  setOptions(o: { lang?: string; sarvamKey?: string | null; keyterms?: string[] }): Promise<void>;
+  setOptions(o: { lang?: string; sarvamKey?: string | null; keyterms?: string[]; capturePod?: boolean; capturePhone?: boolean }): Promise<void>;
+  // Test lab: run a recording (base64 16 kHz WAV) through one engine: "auto" | "android" | "android-on-device"
+  transcribeAudio(o: { audio: string; lang: string; engine: string }): Promise<{ text: string; engine: string; error?: string | null; ms: number }>;
+  // Test lab: write a file to the app's cache in pieces, then open the share sheet for it
+  fileWrite(o: { name: string; data: string; append: boolean }): Promise<void>;
+  fileShare(o: { name: string; mime: string; title?: string }): Promise<void>;
   // phone microphone
   startRecognition(o: { lang: string }): Promise<void>;
   stopRecognition(): Promise<void>;
@@ -56,7 +61,7 @@ export interface EchoPlugin {
   podStopListen(): Promise<void>;
   podFind(): Promise<void>;
 
-  addListener(e: "recognition", fn: (ev: { type: "start" | "partial" | "final" | "error" | "end"; text?: string; error?: string }) => void): Promise<PluginListenerHandle>;
+  addListener(e: "recognition", fn: (ev: { type: "start" | "partial" | "final" | "error" | "audio" | "end"; text?: string; error?: string; audio?: string }) => void): Promise<PluginListenerHandle>;
   addListener(e: "tts", fn: (ev: { id: string; type: "start" | "end" | "error"; error?: string }) => void): Promise<PluginListenerHandle>;
   addListener(e: "podState", fn: (s: PodState) => void): Promise<PluginListenerHandle>;
   addListener(e: "podFound", fn: (ev: { devices: FoundPod[] }) => void): Promise<PluginListenerHandle>;

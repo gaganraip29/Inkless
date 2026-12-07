@@ -47,13 +47,13 @@ or `docker compose up --build`.
 * The image is built in two stages: Node 20 builds the static PWA, then **nginx-alpine** serves it. Node is not in the runtime image.
 * **Speed:** the app bundle builds in about 3 s. A cached rebuild takes about 14 s. The container goes from `docker run` to serving requests in about **0.75 s** warm (1.4 s on the very first start, measured including Docker's own overhead). It has a health endpoint at `/healthz`.
 * The image needs **no API keys and no environment variables**, at build time or at run time.
-* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 490 unit tests).
+* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 518 unit tests).
 
 ### Node
 
 ```bash
 npm install && npm run dev      # http://localhost:5173  (the PRD's "keyless start" check)
-npm test                        # 490 unit tests, including the 30-sentence test set
+npm test                        # 518 unit tests, including the 30-sentence test set
 npm run build && npm run preview  # production build on http://localhost:8080
 ```
 
@@ -211,7 +211,7 @@ src/
 
 ## 7. Tests
 
-`npm test` runs **490 tests** (Node 20+), and all of them pass. Highlights:
+`npm test` runs **518 tests** (Node 20+), and all of them pass. Highlights:
 
 * All **30** sentences in the test set, across three groups: Hinglish in Latin script, Hindi in Devanagari (the output of Chrome's `hi-IN` recogniser), and Marathi. The PRD's demo target is 25 of 30; the parser gets **30 / 30**.
 * 22 number-word cases (dedh sau, saadhe teen hazaar, पाचशे, अडीच हजार, ₹1,500, ५००, 2k…).
@@ -220,6 +220,20 @@ src/
 * Payday: the PRD worked example, the no-deduction default, unconfirmed entries, deleted entries and other months, per-day rounding, and two entries on the same day.
 * The English employer summary, checked against the PRD's example text.
 * v2: playback states with a fake speech engine (never-started speech is a failure, start-without-end, engine error, missing voice, mute and replay interrupting, a slow cloud reply never speaking over a newer turn, a hung cloud request falling back); duplicate confirmation and storage errors (one draft saves once); salary payments (partial, excess, corrected); pay terms per month (a December raise leaves November intact); backup export/restore (no keys, idempotent, rollback on failure, v1 files) and the v1 → v2 database migration.
+
+### Test lab: measuring accuracy with real voices
+
+For the team testing the app on phones: **⚙️ Settings → Advanced → 🧪 Test lab** (or `#/lab`). It lives in its own on-device database and is never part of the diary, its backups, the demo or the payday totals.
+
+* **Test mode** (off by default; a red TEST bar shows while on) logs every voice turn: the recording, which engine heard it and what it heard, what the app put on screen and said, how long each step took, and whether the draft was saved, corrected or cancelled.
+* **Review each turn:** play the recording, mark *heard right?* and *understood right?*, type what was really said (word error rate is computed, and the rule parser checks whether the meaning still matched), add a note.
+* **Re-run** a recording through another engine: Sarvam (with a key), and in the Android app the Android recognizer or its on-device (offline) model. "Run" does it for every recording in the list, so engines can be compared on the same voices.
+* **Reading script:** paste sentences (or load the Hindi / Marathi / English samples); each new spoken sentence is stored with its line as the expected words, so accuracy is measured without typing.
+* **Import** WhatsApp voice notes or phone recordings (or a ZIP of them) to test against; a file named with the words said gets them as the expected text.
+* **Export** everything as one ZIP: `trials.csv` (opens in Excel / Google Sheets), `trials.json`, `households.json` and `audio/`. In the Android app it opens the share sheet. The ZIP can be imported again on another device or laptop.
+* **While testing** the engine can be forced (phone only / Sarvam), Claude switched off (rules only) and the end-of-sentence pause changed. These apply only while test mode is on.
+
+Where audio comes from: Sarvam turns (the clip that was uploaded), the Echo Pod (the 16 kHz audio it sent), and in the Android app on Android 13+ the phone mic (the app records the mic and feeds the same sound to the same recognizer). On a desktop browser a side recorder runs next to Chrome's recognizer; Android Chrome cannot do that, so the website on a phone records only Sarvam turns.
 
 ## 8. Optional keys (quality upgrades only)
 

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Echo, isNative, type FoundPod, type PodSpeech, type PodState } from "./echo";
 import { RECOGNITION_LANG } from "../lib/speech";
 import { getKeys, sarvamKeyterms } from "../lib/upgrades";
+import { getLab, labControls, logSpeechError, onLabChange, wantAudio } from "../lib/lab";
+import { b64ToBlob } from "../lib/audio";
 import { db } from "../lib/db";
 import type { useConversation } from "../useConversation";
 import type { ScreenLang } from "../lib/types";
@@ -28,10 +30,20 @@ function podErrorText(code: string): { en: string; hi: string; mr: string } {
   return { en: "Pod speech didn't work. Try again, or use the phone mic.", hi: "Pod ki aawaz samajh nahi aayi. Phir koshish kariye.", mr: "पॉडचा आवाज समजला नाही. पुन्हा प्रयत्न करा." };
 }
 
-/** Language, the optional Sarvam key, and the household names Sarvam should expect (keyterms). */
+/**
+ * Language, the optional Sarvam key, and the household names Sarvam should expect (keyterms).
+ * Test lab: "phone only" leaves the key out; recordings are kept while test mode keeps audio.
+ */
 async function syncPodOptions(micLang: ScreenLang): Promise<void> {
   const [k, hs] = await Promise.all([getKeys(), db.households.toArray().catch(() => [])]);
-  await Echo.setOptions({ lang: RECOGNITION_LANG[micLang], sarvamKey: k.sarvam || null, keyterms: sarvamKeyterms(hs.filter((h) => !h.demo)) });
+  const lab = getLab();
+  await Echo.setOptions({
+    lang: RECOGNITION_LANG[micLang],
+    sarvamKey: labControls().stt === "phone" ? null : k.sarvam || null,
+    keyterms: sarvamKeyterms(hs.filter((h) => !h.demo)),
+    capturePod: wantAudio(),
+    capturePhone: wantAudio() && lab.phoneMicAudio,
+  });
 }
 
 /**
@@ -51,6 +63,7 @@ export function usePodBridge(convo: Convo, screen: ScreenLang): { native: boolea
   useEffect(() => {
     if (!native) return;
     void syncPodOptions(convo.micLang);
+    return onLabChange(() => void syncPodOptions(convo.micLang)); // test mode switched on / off
   }, [native, convo.micLang]);
 
   useEffect(() => {
@@ -65,8 +78,9 @@ export function usePodBridge(convo: Convo, screen: ScreenLang): { native: boolea
           void syncPodOptions(c.micLang).catch(() => undefined); // households may have changed since start-up
         }
         else if (s.phase === "transcribing") c.showPhase("thinking");
-        else if (s.phase === "done") c.submitVoice(s.text);
+        else if (s.phase === "done") c.submitVoice(s.text, { engine: `pod-${s.engine}`, audio: s.audio ? b64ToBlob(s.audio) : null });
         else if (s.phase === "error") {
+          void logSpeechError({ text: "", source: "pod", engine: `pod-${s.engine ?? "none"}`, lang: c.micLang, error: s.error, audio: s.audio ? b64ToBlob(s.audio) : null });
           const m = podErrorText(s.error);
           void c.say(() => ({ display: m[screenRef.current], speech: m[screenRef.current], en: m.en }), "error");
         }

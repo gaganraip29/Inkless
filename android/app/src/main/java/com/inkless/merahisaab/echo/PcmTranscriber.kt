@@ -60,6 +60,18 @@ class PcmTranscriber(private val context: Context) {
         return Result("", "none", lastError)
     }
 
+    /** Test lab: one engine only, to compare engines on the same recording. */
+    suspend fun transcribeWith(engine: String, pcm: ShortArray, langTag: String, sarvamKey: String?, keyterms: List<String>): Result = when (engine) {
+        "android" ->
+            if (Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isRecognitionAvailable(context)) runPlatform(pcm, langTag, onDevice = false)
+            else Result("", engine, "unsupported")
+        "android-on-device" ->
+            if (Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) runPlatform(pcm, langTag, onDevice = true)
+            else Result("", engine, "unsupported")
+        "sarvam" -> if (!sarvamKey.isNullOrBlank()) sarvam(pcm, langTag, sarvamKey, keyterms) else Result("", engine, "no-key")
+        else -> transcribe(pcm, langTag, sarvamKey, keyterms)
+    }
+
     // ------------------------------------------------------------------ Android recognizer (audio from a pipe)
 
     private val main = Handler(Looper.getMainLooper())
@@ -199,8 +211,10 @@ class PcmTranscriber(private val context: Context) {
         }
 
         /** 16 kHz mono 16-bit WAV. */
-        fun wav(pcm: ShortArray): ByteArray {
-            val data = toBytes(pcm)
+        fun wav(pcm: ShortArray): ByteArray = wavFromBytes(toBytes(pcm))
+
+        /** 16 kHz mono WAV around little-endian 16-bit PCM bytes. */
+        fun wavFromBytes(data: ByteArray): ByteArray {
             val out = ByteArrayOutputStream(44 + data.size)
             fun le32(v: Int) { out.write(v and 0xFF); out.write(v shr 8 and 0xFF); out.write(v shr 16 and 0xFF); out.write(v shr 24 and 0xFF) }
             fun le16(v: Int) { out.write(v and 0xFF); out.write(v shr 8 and 0xFF) }

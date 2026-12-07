@@ -6,7 +6,7 @@ Everything needed to put **Mera Hisaab** on the Play Store, plus the **Echo Pod*
 
 | Part | Choice | Why |
 |---|---|---|
-| App shell | **Capacitor 7** (native Android project in `android/`) wrapping the existing React + TypeScript app | Reuses the whole tested app (493 unit tests, the parser, payday maths, three languages). A rewrite in Kotlin or Flutter would throw that away. Capacitor apps ship to Play as a normal App Bundle (AAB). |
+| App shell | **Capacitor 7** (native Android project in `android/`) wrapping the existing React + TypeScript app | Reuses the whole tested app (518 unit tests, the parser, payday maths, three languages). A rewrite in Kotlin or Flutter would throw that away. Capacitor apps ship to Play as a normal App Bundle (AAB). |
 | Speech in (phone mic) | Android `SpeechRecognizer`, hi-IN / mr-IN / en-IN, through our native plugin | An Android WebView has **no** Web Speech API, so the browser recogniser the website uses doesn't exist inside an app. |
 | Speech out | Android `TextToSpeech`, preferring an offline female voice | The WebView also has **no** `speechSynthesis`. |
 | Echo Pod (BLE) | `PodManager.kt`, ported unchanged from the working Echo Notes app (`G:\PROJECTS\my ai\EchoNotes`) | Already proven with the pod firmware: scan, connect, auto-reconnect, IMA-ADPCM audio, button events. |
@@ -60,6 +60,8 @@ With **Play App Signing**, which is the default, Google keeps the real app-signi
      4. Hold the pod button, speak, and let go. The sentence appears and the app reads it back.
      5. A single click starts listening, and a second click stops it.
    * **Reconnect:** close the app and open it again. The pod reconnects by itself.
+
+**Test lab (for testers).** Settings → Advanced → 🧪 Test lab. Turn on test mode (a red TEST bar appears), use the app, then come back to hear every recording, see what was heard and understood, mark it right or wrong, re-run it through Sarvam, the Android recognizer or the on-device model, and **Export ZIP**, which opens the share sheet (WhatsApp, Drive, Gmail). The phone-mic recording needs Android 13+; if speech recognition misbehaves with test mode on, untick "Record the phone mic too".
 
 **Speech from the pod needs one of these:**
 - Android 13 or newer, which most phones from 2022 onwards have. Tested on Android 16: Hindi, Marathi and English sentences recorded in the pod's format came back correctly.
@@ -120,6 +122,7 @@ On older phones, the app says so in plain words, and the phone mic still works.
 | News app | No |
 | Data safety → Data collected | **None.** Diary data is stored only on the device and is not sent to the developer. |
 | Data safety → Data shared | **None** by the developer. Speech is processed by the phone's own speech service (Google), under its terms. Optional Sarvam/Anthropic calls happen only with the user's own key; disclose them as "Audio" / "Other user-generated content" processed to provide the feature, not stored by us. |
+| Data safety → Test lab | Test-mode recordings stay on the device and are sent only when the user exports and shares the file themselves, so they are not "collected" by the developer. If testers send you exports, treat them as personal data (voices). |
 | Data safety → Security | Data is not encrypted in transit by us, because we don't transmit it. Users can delete their data (Settings, or uninstall). |
 | Permissions | `RECORD_AUDIO` (speak to the app), `BLUETOOTH_SCAN` with `neverForLocation` and `BLUETOOTH_CONNECT` (Echo Pod). None of these need a special declaration form. |
 

@@ -179,6 +179,7 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
         }}>{t("saveKeys")}</button>
         <div className="row wrap">
           <a className="small-btn" href="#/bench">{t("bench")}</a>
+          <a className="small-btn" href="#/lab" data-testid="open-lab">🧪 Test lab</a>
           <button className="small-btn danger" onClick={async () => {
             if (!confirm(t("resetAsk"))) return;
             await resetAll();

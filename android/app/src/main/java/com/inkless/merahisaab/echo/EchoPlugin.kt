@@ -1,12 +1,20 @@
 package com.inkless.merahisaab.echo
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.util.Base64
+import android.util.Log
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -33,6 +41,8 @@ import kotlinx.coroutines.launch
  *  - speech output (Android TextToSpeech)
  *  - the Echo Pod: Bluetooth LE scan, connect, auto-reconnect, and voice input from the pod's microphone
  *    (hold the pod button, speak, release -> the text arrives in the app as if spoken to the phone).
+ *  - Test lab (testers only, while test mode is on): recordings of phone-mic and pod turns, re-running a
+ *    recording through one engine, and sharing the export ZIP.
  */
 @CapacitorPlugin(
     name = "Echo",
@@ -52,6 +62,9 @@ class EchoPlugin : Plugin() {
     @Volatile private var langTag = "hi-IN"
     @Volatile private var sarvamKey: String? = null
     @Volatile private var keyterms: List<String> = emptyList()
+    // Test lab: keep the recording of each pod / phone-mic turn and send it to the app
+    @Volatile private var capturePod = false
+    @Volatile private var capturePhone = false
 
     override fun load() {
         val ctx = context
@@ -117,7 +130,8 @@ class EchoPlugin : Plugin() {
             android.util.Log.i("EchoTest", "RESULT engine=${r.engine} error=${r.error} text=\"${r.text}\"")
             if (intent.getBooleanExtra("echoTestToApp", false) && r.error == null) {
                 delay(2_000) // the page is loaded and listening by now
-                notifyListeners("podSpeech", JSObject().put("phase", "done").put("text", r.text).put("engine", r.engine))
+                notifyListeners("podSpeech", JSObject().put("phase", "done").put("text", r.text).put("engine", r.engine)
+                    .apply { if (capturePod) put("audio", Base64.encodeToString(PcmTranscriber.wav(pcm), Base64.NO_WRAP)) })
             }
         }
     }
@@ -142,6 +156,7 @@ class EchoPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        stopMic(discard = true)
         scope.cancel()
         runCatching { phoneRecognizer?.destroy() }
         speaker.shutdown()
@@ -170,6 +185,8 @@ class EchoPlugin : Plugin() {
         call.getString("lang")?.let { langTag = it }
         if (call.data.has("sarvamKey")) sarvamKey = call.getString("sarvamKey")?.takeIf { it.isNotBlank() }
         call.getArray("keyterms")?.let { arr -> keyterms = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) } }
+        call.getBoolean("capturePod")?.let { capturePod = it }
+        call.getBoolean("capturePhone")?.let { capturePhone = it }
         call.resolve()
     }
 
@@ -196,11 +213,15 @@ class EchoPlugin : Plugin() {
         val lang = call.getString("lang") ?: langTag
         main.post {
             runCatching { phoneRecognizer?.destroy() }
+            stopMic(discard = true)
             if (!SpeechRecognizer.isRecognitionAvailable(context)) {
                 call.reject("service-not-allowed", "service-not-allowed"); return@post
             }
             val rec = SpeechRecognizer.createSpeechRecognizer(context)
             phoneRecognizer = rec
+            // Test lab (Android 13+): the app records the mic itself and hands the same sound to the same
+            // recognizer through a pipe, so the recording is exactly what the recognizer heard.
+            val source = if (capturePhone && Build.VERSION.SDK_INT >= 33) openMic() else null
             rec.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) = emit("start")
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -209,11 +230,11 @@ class EchoPlugin : Plugin() {
                 }
                 override fun onResults(results: Bundle?) {
                     val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    emit("final", t); emit("end")
+                    emit("final", t); endPhoneTurn()
                 }
                 override fun onError(error: Int) {
                     val name = PcmTranscriber.errorName(error)
-                    emit("error", error = if (name == "no-match") "no-speech" else name); emit("end")
+                    emit("error", error = if (name == "no-match") "no-speech" else name); endPhoneTurn()
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -227,10 +248,89 @@ class EchoPlugin : Plugin() {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+                if (source != null && Build.VERSION.SDK_INT >= 33) {
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16_000)
+                }
             }
             rec.startListening(intent)
             call.resolve()
         }
+    }
+
+    /** End of a phone-mic turn: the Test lab recording first (when there is one), then "end". */
+    private fun endPhoneTurn() {
+        if (micRecord == null) { emit("end"); return }
+        Thread {
+            val pcm = stopMic(discard = false)
+            if (pcm != null && pcm.size >= 3_200) {
+                notifyListeners("recognition", JSObject().put("type", "audio").put("audio", Base64.encodeToString(PcmTranscriber.wavFromBytes(pcm), Base64.NO_WRAP)))
+            }
+            emit("end")
+        }.start()
+    }
+
+    // ------------------------------------------------------------------ Test lab: phone-mic recording
+
+    @Volatile private var micRecord: AudioRecord? = null
+    @Volatile private var micOn = false
+    private var micThread: Thread? = null
+    private var micRead: ParcelFileDescriptor? = null
+    private val micPcm = java.io.ByteArrayOutputStream()
+
+    /** Starts recording 16 kHz mono and returns the pipe the recognizer reads (null: record normally). */
+    @SuppressLint("MissingPermission") // only reached after RECORD_AUDIO was granted
+    private fun openMic(): ParcelFileDescriptor? = try {
+        val min = AudioRecord.getMinBufferSize(16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val ar = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 6_400) * 2)
+        if (ar.state != AudioRecord.STATE_INITIALIZED) { ar.release(); null } else {
+            val pipe = ParcelFileDescriptor.createPipe()
+            // Never block on a recognizer that stops reading: extra sound is dropped, the recording goes on.
+            runCatching { android.system.Os.fcntlInt(pipe[1].fileDescriptor, android.system.OsConstants.F_SETFL, android.system.OsConstants.O_NONBLOCK) }
+            synchronized(micPcm) { micPcm.reset() }
+            micRecord = ar
+            micRead = pipe[0]
+            micOn = true
+            ar.startRecording()
+            micThread = Thread {
+                val buf = ByteArray(3_200) // 100 ms
+                try {
+                    ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out ->
+                        while (micOn) {
+                            val n = ar.read(buf, 0, buf.size)
+                            if (n < 0) break
+                            if (n == 0) continue
+                            synchronized(micPcm) { if (micPcm.size() < 16_000 * 2 * 30) micPcm.write(buf, 0, n) }
+                            try { out.write(buf, 0, n) } catch (_: java.io.IOException) { /* recognizer finished or busy */ }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w("EchoPlugin", "test-lab recording stopped", e)
+                } finally {
+                    runCatching { ar.stop() }
+                    ar.release()
+                }
+            }.also { it.start() }
+            pipe[0]
+        }
+    } catch (e: Exception) {
+        Log.w("EchoPlugin", "test-lab recording unavailable; recognizing normally", e)
+        null
+    }
+
+    /** Stops the Test lab recording; returns the 16-bit PCM it holds (null when nothing was recording). */
+    private fun stopMic(discard: Boolean): ByteArray? {
+        if (micRecord == null) return null
+        micOn = false
+        runCatching { micThread?.join(1_000) }
+        micThread = null
+        micRecord = null
+        runCatching { micRead?.close() }
+        micRead = null
+        val bytes = synchronized(micPcm) { micPcm.toByteArray().also { micPcm.reset() } }
+        return if (discard) null else bytes
     }
 
     private fun emit(type: String, text: String? = null, error: String? = null) {
@@ -238,11 +338,16 @@ class EchoPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun stopRecognition(call: PluginCall) { main.post { phoneRecognizer?.stopListening() }; call.resolve() }
+    fun stopRecognition(call: PluginCall) {
+        micOn = false // Test lab: stop feeding; the end of the pipe tells the recognizer the sentence is over
+        main.post { phoneRecognizer?.stopListening() }
+        call.resolve()
+    }
 
     @PluginMethod
     fun abortRecognition(call: PluginCall) {
         main.post { runCatching { phoneRecognizer?.cancel(); phoneRecognizer?.destroy() }; phoneRecognizer = null }
+        if (micRecord != null) Thread { stopMic(discard = true) }.start()
         call.resolve()
     }
 
@@ -404,11 +509,72 @@ class EchoPlugin : Plugin() {
             }
             notifyListeners("podSpeech", JSObject().put("phase", "transcribing").put("seconds", pcm.size / 16_000.0))
             val r = transcriber.transcribe(pcm, langTag, sarvamKey, keyterms)
+            // Test lab: the recording goes with the result, so a tester can hear what the pod sent.
+            val audio = if (capturePod && pcm.size >= 1_600) Base64.encodeToString(PcmTranscriber.wav(pcm), Base64.NO_WRAP) else null
             if (r.error == null) {
-                notifyListeners("podSpeech", JSObject().put("phase", "done").put("text", r.text).put("engine", r.engine))
+                notifyListeners("podSpeech", JSObject().put("phase", "done").put("text", r.text).put("engine", r.engine).apply { if (audio != null) put("audio", audio) })
             } else {
-                notifyListeners("podSpeech", JSObject().put("phase", "error").put("error", r.error).put("engine", r.engine))
+                notifyListeners("podSpeech", JSObject().put("phase", "error").put("error", r.error).put("engine", r.engine).apply { if (audio != null) put("audio", audio) })
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ Test lab: re-run and export
+
+    /** Runs a recording (base64 16 kHz mono WAV) through one engine: android | android-on-device | sarvam | auto. */
+    @PluginMethod
+    fun transcribeAudio(call: PluginCall) {
+        val b64 = call.getString("audio") ?: return call.reject("audio missing")
+        val lang = call.getString("lang") ?: langTag
+        val engine = call.getString("engine") ?: "auto"
+        scope.launch {
+            val t0 = System.currentTimeMillis()
+            val r = try {
+                transcriber.transcribeWith(engine, readWav16k(Base64.decode(b64, Base64.NO_WRAP)), lang, sarvamKey, keyterms)
+            } catch (e: Exception) {
+                Log.w("EchoPlugin", "re-run failed", e)
+                PcmTranscriber.Result("", engine, "bad-audio")
+            }
+            call.resolve(JSObject().put("text", r.text).put("engine", r.engine).put("error", r.error).put("ms", System.currentTimeMillis() - t0))
+        }
+    }
+
+    private fun exportFile(name: String): java.io.File {
+        val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
+        return java.io.File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+    }
+
+    /** Writes (or appends) a base64 piece of an export file in the app's cache. */
+    @PluginMethod
+    fun fileWrite(call: PluginCall) {
+        val name = call.getString("name") ?: return call.reject("name missing")
+        try {
+            val f = exportFile(name)
+            val append = call.getBoolean("append") ?: false
+            if (!append) f.parentFile?.listFiles()?.forEach { if (it != f) it.delete() } // keep one export at a time
+            java.io.FileOutputStream(f, append).use { it.write(Base64.decode(call.getString("data") ?: "", Base64.NO_WRAP)) }
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("Could not write the file: ${e.message}", "write-failed")
+        }
+    }
+
+    /** Opens Android's share sheet for an export file (WhatsApp, Drive, Gmail, Files...). */
+    @PluginMethod
+    fun fileShare(call: PluginCall) {
+        val f = exportFile(call.getString("name") ?: return call.reject("name missing"))
+        if (!f.exists()) return call.reject("The file is missing", "missing")
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = call.getString("mime") ?: "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, f.name)
+            clipData = ClipData.newRawUri(f.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, call.getString("title") ?: f.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        activity.runOnUiThread {
+            try { activity.startActivity(chooser); call.resolve() } catch (e: Exception) { call.reject("Could not share: ${e.message}", "share-failed") }
         }
     }
 }

@@ -120,7 +120,7 @@ The first build proved the core loop. The second iteration (merged on 30 Nov) ma
 | Check | Target in the PRD | Result |
 |---|---|---|
 | Utterances parsed correctly on the 30-sentence test set (Hinglish, Hindi in Devanagari, Marathi) | 25 / 30 (83%) | **30 / 30**. You can watch it live at `/#/bench`, with no setup. |
-| Unit tests (parser, numbers, dates, corrections, payday maths, summary) | — | **490 / 490 pass**, both locally (Node 20) and inside Docker |
+| Unit tests (parser, numbers, dates, corrections, payday maths, summary) | — | **518 / 518 pass**, both locally (Node 20) and inside Docker |
 | The PRD worked example (₹3,000; 2 leave allowed, 3 taken; ₹500 advance; ₹200 extra) | ₹2,600 | **₹2,600**, exactly, as a unit test |
 | Repo starts with no keys | Yes, from a fresh clone | **Yes.** `npm install && npm run dev` or `docker run` both work. `.env.example` lists optional keys only. |
 | Time from a finished sentence to the read-back | under 2 s (team target) | The parser runs locally in **under 1 ms**, so no network round-trip is needed for understanding. |
