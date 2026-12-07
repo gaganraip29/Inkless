@@ -4,6 +4,10 @@ import { db, getWorker, saveWorker } from "./lib/db";
 import type { ScreenLang, Worker } from "./lib/types";
 import { useConversation } from "./useConversation";
 import { Onboarding } from "./components/Onboarding";
+import { Houses } from "./v4/Houses";
+import { Money } from "./v4/Money";
+import { RecordsPage } from "./v4/RecordsPage";
+import { SettingsPage } from "./v4/SettingsPage";
 import { Home } from "./components/Home";
 import { Settings } from "./components/Settings";
 import { TestBench } from "./components/TestBench";
@@ -15,6 +19,7 @@ import { Overview } from "./components/Overview";
 import { getUi, resolveScreenLang, SCREEN_LANG_LABEL, setUi, t, tr } from "./lib/i18n";
 import { setCloudVoice, setMuted } from "./lib/speech";
 import { getKeys, sarvamAudio } from "./lib/upgrades";
+import { onQualityChange, plan } from "./lib/quality";
 import { enterDemo, getMode, leaveDemo, type Mode } from "./lib/demo";
 import { parseQuery } from "./lib/records";
 import { getShell } from "./lib/shell";
@@ -89,7 +94,10 @@ export default function App() {
   }, []);
   useEffect(() => { setMuted(muted); }, [muted]);
   useEffect(() => {
-    getKeys().then((k) => setCloudVoice(k.sarvam ? (text, l, signal) => sarvamAudio(text, l, k, signal) : null));
+    // Sarvam's voice in Best mode; Low cost speaks with the phone's own (free) voice.
+    const apply = () => getKeys().then((k) => setCloudVoice(k.sarvam && plan().cloudVoice ? (text, l, signal) => sarvamAudio(text, l, k, signal) : null));
+    void apply();
+    return onQualityChange(() => void apply());
   }, [route, mode]);
 
   if (worker === undefined || mode === null) return <div className="boot">…</div>;
@@ -124,9 +132,9 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
   const online = useOnline();
   const households = useLiveQuery(() => db.households.orderBy("display_name").toArray(), [], []);
   // Voice commands may change the page or mute the voice ("records dikhao", "chup").
-  // One choice drives everything: Hindi or Marathi on screen = that language for the mic and the voice;
-  // English on screen = English mic and English voice (the parser understands all three).
-  const convo = useConversation(screen === "en" ? worker.language : screen, households, mode, {
+  // The screen language only changes what she reads. The mic and the voice follow what she SPEAKS:
+  // every reply is in the language of her last sentence (detected per sentence), whatever the screen shows.
+  const convo = useConversation(worker.language, households, mode, {
     screen,
     navigate: (hash) => { window.location.hash = hash; },
     setMuted: setMute,
@@ -156,13 +164,19 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
 
   let page;
   let active = "/";
-  if (path.startsWith("/records")) { active = "/records"; page = <Records query={query} />; }
+  const v4 = SHELL === "v4";
+  if (path.startsWith("/records")) { active = "/records"; page = v4 ? <RecordsPage query={query} /> : <Records query={query} />; }
   else if (path.startsWith("/people") || path.startsWith("/house/")) {
     active = "/people";
-    const sel = path.startsWith("/house/") ? decodeURIComponent(path.slice(7)) : path.length > 8 ? path.slice(8) : null;
-    page = <People sel={sel && !sel.startsWith("job/") ? decodeURIComponent(sel) : sel} worker={worker} households={households} say={convo.say} />;
-  } else if (path.startsWith("/overview")) { active = "/overview"; page = <Overview query={query} />; }
-  else if (path.startsWith("/settings")) { active = "/settings"; page = <Settings worker={worker} households={households} onWorker={setWorker} screen={screen} onScreen={setScreen} onDemo={() => void switchMode("demo")} demo={mode === "demo"} />; }
+    const raw = path.startsWith("/house/") ? decodeURIComponent(path.slice(7)) : path.length > 8 ? path.slice(8) : null;
+    const sel = raw && !raw.startsWith("job/") ? decodeURIComponent(raw) : raw;
+    page = v4 ? <Houses sel={sel} worker={worker} households={households} say={convo.say} /> : <People sel={sel} worker={worker} households={households} say={convo.say} />;
+  } else if (path.startsWith("/overview")) { active = "/overview"; page = v4 ? <Money query={query} /> : <Overview query={query} />; }
+  else if (path.startsWith("/settings")) {
+    active = "/settings";
+    const sp = { worker, households, onWorker: setWorker, screen, onScreen: setScreen, onDemo: () => void switchMode("demo"), demo: mode === "demo" };
+    page = v4 ? <SettingsPage {...sp} /> : <Settings {...sp} />;
+  }
   else if (path.startsWith("/pod")) { active = "/pod"; page = <PodPanel native={pod.native} state={pod.state} speech={pod.speech} />; }
   else if (SHELL !== "v4") page = <Home convo={convo} worker={worker} households={households} online={online} demo={mode === "demo"} />;
   if (SHELL === "v4") {

@@ -336,6 +336,16 @@ export const voice = {
   ended(lang: L): PhraseFn {
     return reply((l, sp) => ({ en: "Okay, I'll stop listening.", hi: sp ? "ठीक है, अब नहीं सुनूँगी।" : "Theek hai, ab nahi sunungi.", mr: "ठीक आहे, आता ऐकणं थांबवते." }[l]), lang);
   },
+  /** "ruko" / "ek minute": someone needs her. Nothing is lost; the draft stays on screen. */
+  paused(lang: L, draft: boolean): PhraseFn {
+    return reply((l, sp) => (draft
+      ? { en: "Okay, I'll wait. Your entry is still on screen; tap the mic when you're ready.", hi: sp ? "ठीक है, रुकती हूँ। आपकी एंट्री स्क्रीन पर है, तैयार हों तो माइक दबाइए।" : "Theek hai, rukti hoon. Aapki entry screen par hai — taiyaar hon to mic dabaiye.", mr: "ठीक आहे, थांबते. तुमची नोंद स्क्रीनवर आहे, तयार झाल्यावर माइक दाबा." }
+      : { en: "Okay, I'll wait. Tap the mic when you're ready.", hi: sp ? "ठीक है, रुकती हूँ। तैयार हों तो माइक दबाइए।" : "Theek hai, rukti hoon. Taiyaar hon to mic dabaiye.", mr: "ठीक आहे, थांबते. तयार झाल्यावर माइक दाबा." })[l], lang);
+  },
+  /** Her answer to "likh doon?" came mixed with other talk: ask for just yes or no. */
+  sideTalk(lang: L): PhraseFn {
+    return reply((l, sp) => ({ en: "I heard other talk too. If the entry is right, just say yes.", hi: sp ? "बीच में किसी और की बात भी आ गई। एंट्री सही है तो सिर्फ़ हाँ बोलिए।" : "Beech mein kisi aur ki baat bhi aa gayi. Entry sahi hai to sirf haan boliye.", mr: "मध्ये दुसऱ्याचं बोलणंही आलं. नोंद बरोबर असेल तर फक्त हो सांगा." }[l]), lang);
+  },
   goOn(lang: L): PhraseFn {
     return reply((l, sp) => ({ en: "Go ahead.", hi: sp ? "बोलिए।" : "Boliye.", mr: "बोला." }[l]), lang);
   },

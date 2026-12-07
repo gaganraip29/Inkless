@@ -47,13 +47,13 @@ or `docker compose up --build`.
 * The image is built in two stages: Node 20 builds the static PWA, then **nginx-alpine** serves it. Node is not in the runtime image.
 * **Speed:** the app bundle builds in about 3 s. A cached rebuild takes about 14 s. The container goes from `docker run` to serving requests in about **0.75 s** warm (1.4 s on the very first start, measured including Docker's own overhead). It has a health endpoint at `/healthz`.
 * The image needs **no API keys and no environment variables**, at build time or at run time.
-* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 518 unit tests).
+* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 557 unit tests).
 
 ### Node
 
 ```bash
 npm install && npm run dev      # http://localhost:5173  (the PRD's "keyless start" check)
-npm test                        # 518 unit tests, including the 30-sentence test set
+npm test                        # 557 unit tests, including the 30-sentence test set
 npm run build && npm run preview  # production build on http://localhost:8080
 ```
 
@@ -165,7 +165,7 @@ leave deduction = max(0, leave days − allowed leave) × round(monthly pay / wo
 │            ▼                                                                    │
 │  useConversation (dialogue state machine)                                       │
 │   ├─ parser.ts  (keyless rules: household · intent · amount · date · tasks)     │
-│   │     └─ Claude fallback only when unsure (optional key, same JSON shape)     │
+│   │     └─ Sarvam LLM fallback only when unsure (same key, same JSON shape)     │
 │   ├─ phrases.ts (read-back, questions, payday answer, employer summary)         │
 │   └─ payday.ts  (pure function)                                                  │
 │            │                                   ▲                                │
@@ -181,7 +181,7 @@ leave deduction = max(0, leave days − allowed leave) × round(monthly pay / wo
 |---|---|---|
 | App shell | Vite + React 18 + TypeScript PWA | — |
 | Speech in | Browser Web Speech API, `hi-IN` / `mr-IN` / `en-IN` | Sarvam **`saaras:v4`**, its newest and most accurate speech-to-text, told to expect the household names (keyterms). Key entered in Settings, stored on that phone only |
-| Understanding | Rule-based parser with a bilingual lexicon | Claude Opus 5.5 (`claude-opus-5-5`, medium effort, structured JSON output, automatic fallback model if it declines), used only when the rules are unsure |
+| Understanding | Rule-based parser with a bilingual lexicon | Sarvam **`sarvam-105b-conversations`** (same Sarvam key, JSON mode, ~0.3 s, ~₹0.006 a sentence), used only when the rules are unsure. Claude Opus 5.5 is used instead only if an Anthropic key is saved and no Sarvam key |
 | Speech out | `speechSynthesis`, auto-selecting the most natural **female** Hindi/Marathi voice on the device (no key); tones when none exists | Sarvam **`bulbul:v4-flash`** neural voice (same key), a female Ishita voice in Hindi, Marathi or English |
 | Storage | IndexedDB through Dexie | — |
 | Share | Web Share API, or a `wa.me` link | — |
@@ -200,7 +200,8 @@ src/
     payday.ts      the payday pure function
     phrases.ts     everything the app says (screen text + Devanagari speech), employer summary
     speech.ts      recognition (2 s silence auto-stop), TTS, tones, vibration
-    upgrades.ts    optional Sarvam STT and Claude fallback (lazy-loaded)
+    upgrades.ts    optional Sarvam speech-to-text, voice and LLM fallback (Claude if no Sarvam key)
+    voicecache.ts  Sarvam voice replies kept on the phone (a repeated sentence is not paid for again)
     db.ts          Dexie schema, first run, history-keeping edits, export
     seed.ts        demo households + optional sample month
     testset.ts     the 30-sentence test set (shared by tests and /#/bench)
@@ -211,7 +212,7 @@ src/
 
 ## 7. Tests
 
-`npm test` runs **518 tests** (Node 20+), and all of them pass. Highlights:
+`npm test` runs **557 tests** (Node 20+), and all of them pass. Highlights:
 
 * All **30** sentences in the test set, across three groups: Hinglish in Latin script, Hindi in Devanagari (the output of Chrome's `hi-IN` recogniser), and Marathi. The PRD's demo target is 25 of 30; the parser gets **30 / 30**.
 * 22 number-word cases (dedh sau, saadhe teen hazaar, पाचशे, अडीच हजार, ₹1,500, ५००, 2k…).
@@ -231,15 +232,30 @@ For the team testing the app on phones: **⚙️ Settings → Advanced → 🧪 
 * **Reading script:** paste sentences (or load the Hindi / Marathi / English samples); each new spoken sentence is stored with its line as the expected words, so accuracy is measured without typing.
 * **Import** WhatsApp voice notes or phone recordings (or a ZIP of them) to test against; a file named with the words said gets them as the expected text.
 * **Export** everything as one ZIP: `trials.csv` (opens in Excel / Google Sheets), `trials.json`, `households.json` and `audio/`. In the Android app it opens the share sheet. The ZIP can be imported again on another device or laptop.
-* **While testing** the engine can be forced (phone only / Sarvam), Claude switched off (rules only) and the end-of-sentence pause changed. These apply only while test mode is on.
+* **While testing** the engine can be forced (phone only / Sarvam), the AI model switched off (rules only) and the end-of-sentence pause changed. These apply only while test mode is on.
 
 Where audio comes from: Sarvam turns (the clip that was uploaded), the Echo Pod (the 16 kHz audio it sent), and in the Android app on Android 13+ the phone mic (the app records the mic and feeds the same sound to the same recognizer). On a desktop browser a side recorder runs next to Chrome's recognizer; Android Chrome cannot do that, so the website on a phone records only Sarvam turns.
 
 ## 8. Optional keys (quality upgrades only)
 
-Enter keys in **⚙️ Settings → Advanced → Optional cloud speech**. They are stored only on that phone and are never put in a backup file. Keys are **not** read from `VITE_*` build variables any more: anything read at build time is baked into the public JavaScript bundle, so a shared team key would leak to every visitor.
+Enter keys in **⚙️ Settings → Advanced → Optional cloud speech**. They are stored only on that phone and are never put in a backup file. Keys are **not** read from `VITE_*` build variables any more: anything read at build time is baked into the public JavaScript bundle, so a shared team key would leak to every visitor. For development only, `npm run dev` uses `SARVAM_API_KEY` from a git-ignored `.env` file; `vite build` (website, APK) never includes it.
 
-What leaves the phone when a key is set: with Sarvam, each spoken turn's audio clip plus the household names (speech-to-text) and each reply's text (voice); with Anthropic, only sentences the rules could not read, plus household names. Without keys, Chrome's own recogniser is used, which sends audio to Google.
+What leaves the phone when a key is set: with Sarvam, each spoken turn's audio clip plus the household names (speech-to-text), each reply's text (voice), and sentences the rules could not read plus household names (understanding); with only an Anthropic key, those sentences go to Anthropic instead.
+
+**Cloud mode (Settings → Cloud mode, also in the Test lab):** with a Sarvam key the app runs in one of two modes.
+
+| | ⚡ Best (default; for real use and for judges) | 💰 Low cost (for testing) |
+|---|---|---|
+| Speech-to-text | Sarvam **realtime** stream: words appear while she speaks, the final text arrives ~0.3 s after she stops (end of sentence after 0.7 s quiet) | One upload after 2 s quiet, silence cut |
+| Voice | Sarvam `bulbul:v4-flash`, kept on the phone after the first time | The phone's own voice (free) |
+| Understanding | Rules, and Sarvam's LLM double-checks any sentence that is not crystal clear (unsure, long, several names or amounts — often someone else talking) | Rules; the LLM only when the rules cannot read it |
+| Sarvam cost per entry | ~₹0.10 | ~₹0.05 |
+
+If the realtime connection fails, the same recording is sent the ordinary way, so the turn is not lost.
+
+**When someone else talks** (family, the employer, a TV): nothing is saved without her "haan" to the read-back. A yes, no or "chhodo" buried in other talk is not taken as an answer (only a short answer, or one at the start, counts); after a long stretch of other talk the app asks "just say haan", and a second time it leaves the entry on screen, unsaved, for the ✓ button. "Ruko" / "ek minute" / "थांबा" pauses the app without losing anything. In Best mode Sarvam's LLM is told to use only her own words about her work and ignore the rest ("Mehta madam ke yahan jhaadu pocha ho gaya — arre suno, do sau ka doodh le aana" → work at Mehta madam, no ₹200).
+
+**Sarvam cost (pay-as-you-go, Dec 2026, before GST):** speech-to-text ₹0.49/min billed per second, voice ₹2 per 1,000 characters, `sarvam-105b-conversations` ₹10 / ₹25 per million tokens in / out. To keep it low the app cuts the silence before and after each recording (the 2 s end-of-sentence pause is not sent) and keeps every spoken reply on the phone as a small MP3, so "Likh liya.", the greeting and daily repeats are paid for once. Without keys, Chrome's own recogniser is used, which sends audio to Google.
 
 **Team-funded cloud speech** needs a separately deployed backend (a small proxy that holds the provider key and forwards audio/text). That backend is not part of this repository; the keyless release does not depend on it.
 

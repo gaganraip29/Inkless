@@ -1,5 +1,5 @@
 /// <reference types="vitest" />
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -47,7 +47,13 @@ function precacheManifest(): Plugin {
   };
 }
 
-export default defineConfig({
+// SARVAM_API_KEY from .env reaches the app ONLY under `npm run dev` on this computer, so the team key
+// can be tried without typing it into Settings. `vite build` (website, APK) and tests always get "",
+// because anything defined here is baked into the bundle.
+export default defineConfig(({ command, mode }) => ({
+  define: {
+    __DEV_SARVAM_KEY__: JSON.stringify(command === "serve" && mode === "development" ? loadEnv(mode, process.cwd(), "").SARVAM_API_KEY ?? "" : ""),
+  },
   base: "./", // relative paths: the same build runs in Docker (/) and on GitHub Pages (/Inkless/)
   plugins: [react(), precacheManifest()],
   server: { port: 5173 },
@@ -60,4 +66,4 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.ts"],
   },
-});
+}));

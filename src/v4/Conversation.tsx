@@ -1,0 +1,190 @@
+// The conversation on Today: listening, what she said (a bubble), the app's answer, and a new entry as a
+// card with big Save / Change / Cancel buttons. The buttons are always there: a person who did not hear the
+// read-back (noise, voice off, the voice failed) can still finish without speaking.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Pending, useConversation } from "../useConversation";
+import type { Household, ScreenLang } from "../lib/types";
+import { t, tr } from "../lib/i18n";
+import { headline, jobsTable, periodLabel, rupees, shareText, tableFor, whatsappText, type Headline } from "../lib/present";
+import { MoneyTable } from "../components/MoneyTable";
+import { householdLabel, taskLabelUi } from "../lib/phrases";
+import { stripIcons } from "../lib/shell";
+import { Icon, KindBadge, type IconName } from "./icons";
+
+type Convo = ReturnType<typeof useConversation>;
+
+const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The headline figure counts up once, the first time an answer appears. */
+const COUNTED = new Set<string>();
+function BigFigure({ h, k }: { h: Headline; k: string }) {
+  const [shown, setShown] = useState<number | null>(() => (h.amount == null || COUNTED.has(k) || reducedMotion() ? h.amount : 0));
+  useEffect(() => {
+    if (h.amount == null || COUNTED.has(k) || reducedMotion()) { setShown(h.amount); return; }
+    const target = h.amount;
+    const start = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const p = Math.min(1, (now - start) / 280);
+      setShown(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(step);
+      else COUNTED.add(k);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [k, h.amount]);
+  return (
+    <p className={`v4-figure dir-${h.dir}`} data-testid="figure" data-value={h.amount ?? ""}>
+      <span aria-hidden="true">{h.amount == null ? h.figure : rupees(shown ?? h.amount)}</span>
+      <span className="sr-only">{h.figure}</span>
+    </p>
+  );
+}
+
+interface DraftView { kind: string; what: string; who: string | null; when: string; amount: number | null; tasks: string[] }
+
+/** What a pending entry would save, in words and an icon. */
+function draftView(p: Pending, households: Household[], l: ScreenLang): DraftView | null {
+  const name = (id: string | null | undefined, fallback?: string | null) => {
+    const h = households.find((x) => x.id === id);
+    return h ? householdLabel(h, l) : fallback ?? null;
+  };
+  if (p.kind === "household" && p.hd) return { kind: "work", what: tr({ en: "New house", hi: "Naya ghar", mr: "नवीन घर" }), who: p.hd.display_name || "?", when: tr({ en: "from this month", hi: "is mahine se", mr: "या महिन्यापासून" }), amount: p.hd.monthly_pay || null, tasks: [] };
+  if (p.kind === "ledger" && p.ledger) {
+    const d = p.ledger;
+    return { kind: d.kind === "obligation" ? "to_pay" : "paid", what: d.kind === "obligation" ? tr({ en: "Money I must pay", hi: "Mujhe dena hai", mr: "मला द्यायचे आहेत" }) : tr({ en: "Money I paid", hi: "Maine diye", mr: "मी दिले" }), who: name(d.party_id, d.party_name), when: periodLabel(d.date, l), amount: d.amount ?? null, tasks: [] };
+  }
+  if (p.kind === "salary" && p.salary) return { kind: "salary", what: tr({ en: "Salary received", hi: "Tankhwah mili", mr: "पगार मिळाला" }), who: name(p.salary.household_id), when: periodLabel(p.salary.date, l), amount: p.salary.amount, tasks: [] };
+  if (p.batch) {
+    const rec = p.batch.rows.reduce((a, r) => a + (r.received ?? 0), 0);
+    return { kind: "job", what: tr({ en: "Jobs", hi: "Kaam", mr: "कामे" }), who: null, when: periodLabel(p.batch.date, l), amount: rec || null, tasks: [] };
+  }
+  if (p.draft) {
+    const d = p.draft;
+    const what = d.type === "work" ? tr({ en: "Work done", hi: "Kaam hua", mr: "काम झाले" })
+      : d.type === "leave" ? tr({ en: "Leave (day off)", hi: "Chhutti", mr: "सुट्टी" })
+        : d.type === "advance" ? tr({ en: "Advance taken", hi: "Advance liya", mr: "उचल घेतली" })
+          : d.type === "extra" ? tr({ en: "Extra money", hi: "Extra paise", mr: "जास्तीचे पैसे" })
+            : tr({ en: "New entry", hi: "Nayi entry", mr: "नवीन नोंद" });
+    return { kind: d.type ?? "none", what, who: name(d.household_id, d.household_guess), when: periodLabel(d.date, l), amount: d.type === "advance" || d.type === "extra" ? d.amount ?? null : null, tasks: d.type === "work" || d.type === "extra" ? d.tasks ?? [] : [] };
+  }
+  return null;
+}
+
+const REPLY_ICON: Record<string, IconName> = { saved: "check", error: "info", question: "speaker", answer: "speaker", info: "speaker" };
+
+export function Conversation({ convo, households, l, onClose, typing, setTyping }: {
+  convo: Convo; households: Household[]; l: ScreenLang; onClose: () => void; typing: boolean; setTyping: (v: boolean) => void;
+}) {
+  const p = convo.pending;
+  const [text, setText] = useState("");
+  const typeRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (typing) setTimeout(() => typeRef.current?.focus(), 30); }, [typing]);
+  const send = () => { if (!text.trim()) return; convo.submitText(text); setText(""); setTyping(false); };
+
+  const lastApp = [...convo.turns].reverse().find((x) => x.who === "app");
+  const lastMe = [...convo.turns].reverse().find((x) => x.who === "me");
+  const turnText = (x: NonNullable<typeof lastApp>) => stripIcons(x.byLang ? x.byLang[l] : x.text);
+  const insight = convo.insight;
+  const answer = !p && lastApp?.kind === "answer" && insight ? insight : null;
+  const ah = answer ? headline(answer, l) : null;
+  const dv = p ? draftView(p, households, l) : null;
+  const saving = convo.saveState === "saving";
+  const listening = convo.phase === "listening";
+  const thinking = convo.phase === "thinking";
+
+  let body: ReactNode = null;
+  if (listening) {
+    body = (
+      <div className="v4-card v4-listening" data-testid="listening">
+        <div className="v4-bars" aria-hidden="true"><span /><span /><span /><span /><span /></div>
+        <strong>{tr({ en: "Listening… speak now", hi: "Sun rahi hoon… boliye", mr: "ऐकते आहे… बोला" })}</strong>
+        {convo.interim ? <p className="v4-interim" data-testid="interim">“{convo.interim}”</p>
+          : <p className="v4-fine">{tr({ en: "Tap the red button when you finish.", hi: "Bol kar laal button dabaiye.", mr: "बोलून झाल्यावर लाल बटण दाबा." })}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <section className="v4-convo" aria-live="polite" data-testid="last-reply">
+      {typing && (
+        <form className="v4-type" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <label className="sr-only" htmlFor="v4-type-input">{stripIcons(t("typeInstead"))}</label>
+          <Icon name="keyboard" />
+          <input id="v4-type-input" ref={typeRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={tr({ en: "Type here, e.g. Sharma ji work done", hi: "Yahan likhiye, jaise Sharma ji kaam hua", mr: "इथे लिहा, उदा. शर्मा काकू काम झाले" })} data-testid="type-input" autoComplete="off" enterKeyHint="send" />
+          <button className="v4-text-btn primary" type="submit" disabled={!text.trim()}>{tr({ en: "Send", hi: "Bhejo", mr: "पाठवा" })}</button>
+          <button className="v4-link" type="button" aria-label={tr({ en: "Close", hi: "Band karo", mr: "बंद करा" })} onClick={() => setTyping(false)}><Icon name="x" /></button>
+        </form>
+      )}
+      {lastMe && !listening && <p className="v4-bubble me">{lastMe.text}</p>}
+      {body}
+      {thinking && !p && <div className="v4-bubble app" data-testid="thinking"><Icon name="waveform" /><span>{tr({ en: "Understanding…", hi: "Samajh rahi hoon…", mr: "समजून घेते…" })}</span></div>}
+
+      {!listening && p && dv ? (
+        <div className="v4-entry-card" data-testid="draft" aria-label={stripIcons(t("checkEntry"))}>
+          <div className="v4-entry-top">
+            <KindBadge kind={dv.kind} size={56} />
+            <div>
+              <div className="v4-entry-what">{dv.what}</div>
+              <div className="v4-entry-who">{[dv.who, dv.when].filter(Boolean).join(" · ")}</div>
+            </div>
+          </div>
+          {dv.amount != null && <p className="v4-entry-amt" data-testid="figure" data-value={dv.amount}>{rupees(dv.amount)}</p>}
+          {dv.tasks.length > 0 && <div className="v4-entry-tasks">{dv.tasks.map((tk) => <span key={tk} className="v4-pill brand">{taskLabelUi(tk, l)}</span>)}</div>}
+          {p.batch && <MoneyTable testid="draft-jobs" model={jobsTable(p.batch.rows.map((r, i) => ({ ...r, id: `${p.batch!.id}-${i}`, date: p.batch!.date, raw: "" })), l, tr({ en: "Jobs to save", hi: "Save hone wale kaam", mr: "जतन होणारी कामे" }))} />}
+          {lastApp && <p className="v4-entry-ask">{turnText(lastApp)}</p>}
+          <div className="v4-entry-actions">
+            {p.readBack && !p.batch
+              ? <button className="v4-btn yes big yes-btn" disabled={saving} onClick={() => void convo.confirmPending()} data-testid="save-draft"><Icon name="check" />{tr({ en: "Yes, save", hi: "Haan, save karo", mr: "हो, जतन करा" })}</button>
+              : null}
+            <a className="v4-btn" href="#/draft" data-testid="change-draft"><Icon name="edit" size={20} />{tr({ en: "Change", hi: "Badlo", mr: "बदला" })}</a>
+            <button className="v4-btn danger" onClick={() => void convo.cancelPending()} data-testid="cancel-draft"><Icon name="x" size={20} />{tr({ en: "Cancel", hi: "Chhodo", mr: "रद्द करा" })}</button>
+          </div>
+        </div>
+      ) : !listening && answer && ah ? (
+        <div className="v4-answer-card" data-testid="answer">
+          <div data-testid="headline">
+            <BigFigure h={ah} k={`${lastApp!.id}`} />
+            <p className="v4-what"><span className={`v4-dir dir-${ah.dir}`}>{ah.what}</span>{ah.who ? ` · ${ah.who}` : ""} · {ah.when}</p>
+          </div>
+          <p className="v4-sentence">{turnText(lastApp!)}</p>
+          <MoneyTable model={tableFor(answer, l)} hideCaption />
+          {answer.excluded && <p className="v4-fine">{answer.excluded[l]}</p>}
+          <div className="v4-bubble-actions">
+            <button className="v4-link" onClick={() => void convo.replay()} data-testid="replay"><Icon name="replay" size={20} />{tr({ en: "Hear again", hi: "Phir suniye", mr: "पुन्हा ऐका" })}</button>
+            {answer.amount != null && <button className="v4-link" onClick={() => void shareText(whatsappText(ah, tableFor(answer, l)))} data-testid="share-answer"><Icon name="share" size={20} />{tr({ en: "Share", hi: "Bhejo", mr: "पाठवा" })}</button>}
+            <button className="v4-link" onClick={onClose}><Icon name="x" size={20} />{tr({ en: "Close", hi: "Band karo", mr: "बंद करा" })}</button>
+          </div>
+        </div>
+      ) : !listening && lastApp ? (
+        <>
+          <div className={`v4-bubble app kind-${lastApp.kind ?? "info"}`} data-testid="reply">
+            <Icon name={REPLY_ICON[lastApp.kind ?? "info"] ?? "speaker"} />
+            <span>{turnText(lastApp)}</span>
+          </div>
+          <div className="v4-bubble-actions">
+            <button className="v4-link" onClick={() => void convo.replay()} data-testid="replay"><Icon name="replay" size={20} />{tr({ en: "Hear again", hi: "Phir suniye", mr: "पुन्हा ऐका" })}</button>
+            {!convo.choices.length && <button className="v4-link" onClick={onClose}><Icon name="x" size={20} />{tr({ en: "Close", hi: "Band karo", mr: "बंद करा" })}</button>}
+          </div>
+        </>
+      ) : null}
+
+      {convo.choices.length > 0 && (
+        <div className="v4-choices" aria-label={tr({ en: "Choose one", hi: "Ek chuniye", mr: "एक निवडा" })}>
+          <p className="v4-label">{tr({ en: "Tap one, or say its number", hi: "Ek dabaiye, ya number boliye", mr: "एक दाबा, किंवा नंबर सांगा" })}</p>
+          <ol data-testid="choices">
+            {convo.choices.map((c, i) => (
+              <li key={c.label}><button className="v4-choice" onClick={() => convo.submitText(c.label)}><span className="v4-n">{i + 1}</span>{c.label}</button></li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {convo.session && (
+        <p className="v4-session" role="status" data-testid="session-pill">
+          <span>{tr({ en: "Hands-free on. Say “bas” to stop.", hi: "Hands-free chalu. Rokne ke liye “bas” boliye.", mr: "हँड्स-फ्री चालू. थांबवायला “बस” म्हणा." })}</span>
+          <button className="v4-text-btn" onClick={convo.endSession} data-testid="end-session">{tr({ en: "Stop", hi: "Roko", mr: "थांबवा" })}</button>
+        </p>
+      )}
+    </section>
+  );
+}

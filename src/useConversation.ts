@@ -25,7 +25,7 @@ import { isEmployer } from "./lib/types";
 import { iso, resolveDate } from "./lib/dates";
 import type { ScreenLang, Draft, Household, HouseholdDraft, Lang } from "./lib/types";
 import {
-  applyCorrection, findTasks, parseAmountAnswer, parseHouseholdAnswer, parseTypeAnswer, parseUtterance, parseYesNo,
+  answerYesNo, applyCorrection, findTasks, parseAmountAnswer, parseHouseholdAnswer, parseTypeAnswer, parseUtterance, parseYesNo,
 } from "./lib/parser";
 import { db, entriesBetween, entriesForMonth, newHousehold, paymentsForMonth, uid } from "./lib/db";
 import {
@@ -35,8 +35,11 @@ import { computePayday } from "./lib/payday";
 import {
   listen, played, setMuted as setSpeechMuted, speak, speechSupported, stopSpeaking, tone, vibrate, type Listener, type PlayOutcome,
 } from "./lib/speech";
+import { recordWithSarvamRealtime } from "./lib/realtime";
+import { needsCheck, plan } from "./lib/quality";
 import { getKeys, llmParse, recordWithSarvam, sarvamKeyterms } from "./lib/upgrades";
-import { beginTrial, finishTrial, labControls, logSpeechError, markDraft, pendingSummary, trialReply, wantAudio } from "./lib/lab";
+import { spokenLanguage } from "./lib/spokenLang";
+import { beginTrial, finishTrial, LAB_DEFAULTS, labControls, logSpeechError, markDraft, pendingSummary, trialReply, wantAudio } from "./lib/lab";
 import { b64ToBlob, canTapeBesideRecognizer, startTape } from "./lib/audio";
 import { isNative } from "./native/echo";
 import { takeNativeAudio } from "./native/speechShims";
@@ -82,9 +85,12 @@ export interface VoiceState {
 }
 export type SaveState = "idle" | "saving" | "saved" | "failed";
 /** How the words of a turn were heard (Test lab). */
-export interface TurnMeta { engine?: string; audio?: Blob | null; listenMs?: number; sttMs?: number }
+export interface TurnMeta { engine?: string; audio?: Blob | null; listenMs?: number; sttMs?: number; heard?: ScreenLang }
 
 let turnId = 0;
+const MIC_AUTO = "mh-mic-auto";
+function readMicAuto(): boolean { try { return localStorage.getItem(MIC_AUTO) !== "0"; } catch { return true; } }
+function writeMicAuto(v: boolean) { try { localStorage.setItem(MIC_AUTO, v ? "1" : "0"); } catch { /* storage blocked */ } }
 const OFFLINE = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
 export function voiceStateFrom(o: PlayOutcome): VoiceState {
@@ -140,10 +146,20 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   const offer = (options:Choice[]) => { choicesRef.current=options; setChoices(options); };
   const [micLang,setMicLang] = useState<ScreenLang>(spoken);
   const micLangRef = useRef<ScreenLang>(spoken);
-  // The mic follows the chosen language: English on screen -> listen in en-IN; otherwise her spoken language.
-  const followLang: ScreenLang = controls.screen === "en" ? "en" : spoken;
-  useEffect(()=>{micLangRef.current=followLang;setMicLang(followLang);},[followLang]);
-  const chooseMicLang=(l:ScreenLang)=>{interrupt();micLangRef.current=l;setMicLang(l);};
+  // The mic listens for HER language, never the screen's: an English screen does not make her speak English.
+  // With a Sarvam key the language is detected for every sentence ("auto"); the phone's own recogniser
+  // needs one language, her spoken language (or the one she chose in Menu).
+  useEffect(()=>{micLangRef.current=spoken;setMicLang(spoken);},[spoken]);
+  const [micAuto, setMicAutoState] = useState<boolean>(() => readMicAuto());
+  const micAutoRef = useRef(micAuto);
+  const chooseMicLang=(l:ScreenLang|"auto")=>{
+    interrupt();
+    const auto = l === "auto";
+    micAutoRef.current = auto; setMicAutoState(auto); writeMicAuto(auto);
+    if (!auto) { micLangRef.current=l; setMicLang(l); heardRef.current = l; }
+  };
+  /** The language of her last sentence: every reply is spoken (and read back) in it. */
+  const heardRef = useRef<ScreenLang>(spoken);
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [interim, setInterim] = useState("");
   const [turns, setTurns] = useState<Turn[]>(snap?.turns ?? []);
@@ -175,7 +191,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   const lastSaved = useRef<{ id: string; at: number } | null>(null);
   const sourceRef = useRef<"voice" | "typed" | "manual">("voice");
   useEffect(() => { hhRef.current = households; }, [households]);
-  useEffect(() => { langRef.current = spoken; }, [spoken]);
+  useEffect(() => { langRef.current = spoken; heardRef.current = spoken; }, [spoken]);
   // Keep this scope's memory so leaving the demo (or a page) and coming back restores the draft and context.
   useEffect(() => {
     SNAPSHOTS.set(scope, { turns, pending, awaiting: awaitingState, ctx: ctxRef.current, insight, clarify: clarifyRef.current });
@@ -191,9 +207,10 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   };
   const addTurn = (t: Omit<Turn, "id">) => setTurns((ts) => [...ts.slice(-30), { ...t, id: ++turnId }]);
   const bump = () => ++turnGen.current;
-  const lang = () => langRef.current;
-  /** Language for a read-back: the language of her words, else the microphone language. */
-  const replyLangOf = (raw: string) => languageOf(raw && raw !== "(added by hand)" ? raw : "", micLangRef.current);
+  /** Hindi or Marathi for phrases that exist only in those two: her last language (English -> her own). */
+  const lang = (): Lang => (heardRef.current === "en" ? langRef.current : heardRef.current);
+  /** Language for a read-back: the language of her words, else the language she last spoke. */
+  const replyLangOf = (raw: string) => languageOf(raw && raw !== "(added by hand)" ? raw : "", heardRef.current);
   /** Households the voice can match: real ones first, so a demo "Sharma ji" never wins over hers. */
   const voiceHouseholds = () => [...hhRef.current].sort((a, b) => Number(!!a.demo) - Number(!!b.demo));
 
@@ -213,8 +230,9 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     setPhase("speaking");
     setVoice({ status: "loading" });
     const mine = ++sayGen.current;
-    // English chosen: the reply is spoken in English too (the same words as the English screen).
-    const english = controlsRef.current.screen === "en";
+    // Spoken in the language she spoke, whatever the screen shows: a reply built for one language keeps it;
+    // a general one is said in English when she spoke English, else in her Hindi or Marathi.
+    const english = !ph.speechLang && heardRef.current === "en";
     const o = await speak(english ? ph.en ?? ph.display : ph.speech, english ? "en" : ph.speechLang ?? l, { onStart: () => { if (mine === sayGen.current) setVoice({ status: "playing" }); } });
     if (mine === sayGen.current) setVoice(voiceStateFrom(o)); // an older reply never overwrites a newer one's status
     if (mine === sayGen.current) lastPlayed.current = played(o);
@@ -240,7 +258,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     setNotice(key);
     tone("error");
     setSession(false);
-    if (key === "micNetwork") void say(V.offline(micLangRef.current), "error");
+    if (key === "micNetwork") void say(V.offline(heardRef.current), "error");
   };
 
   const startListening = useCallback(async (purpose: Awaiting = awaiting.current) => {
@@ -259,16 +277,45 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     const lab = labControls(); // Test lab: engine choice and pause length (defaults unless test mode is on)
     const t0 = Date.now();
 
+    if (keys.sarvam && lab.stt !== "phone" && plan().stt === "realtime" && typeof WebSocket !== "undefined") {
+      // Best mode: Sarvam realtime. Words appear while she speaks; falls back to one upload by itself.
+      try {
+        tone("listen");
+        setPhase("listening");
+        const endMs = lab.silenceMs !== LAB_DEFAULTS.silenceMs ? lab.silenceMs : plan().endMs;
+        const rec = await recordWithSarvamRealtime(micAutoRef.current ? "auto" : l, keys, {
+          onPartial: (t) => { if (g === turnGen.current) setInterim(t); },
+          onFinal: (text, audio, sttMs, engine, heard) => {
+            if (g !== turnGen.current) return;
+            listener.current = null;
+            setInterim("");
+            setPhase("thinking"); // "" (nothing said) is handled like the other engines: ask again or stop
+            void handleRef.current(text, "voice", g, { engine, audio, listenMs: Date.now() - t0, sttMs, heard }).then(() => rearm(g));
+          },
+          onError: (e, audio) => { if (g === turnGen.current) micProblem(e, "sarvam-rt", audio); },
+        }, { endMs, noSpeechMs, keyterms: sarvamKeyterms(hhRef.current) });
+        if (g !== turnGen.current) { rec?.abort(); return; }
+        if (rec) {
+          listener.current = { stop: () => { setPhase("thinking"); rec.stop(); }, abort: rec.abort };
+          return;
+        }
+      } catch (err) {
+        const name = (err as { name?: string })?.name ?? "";
+        // In the app a refused web-view mic still leaves Android's own recognizer: use that instead.
+        if ((name === "NotAllowedError" && !isNative()) || name === "NotFoundError") return micProblem(name, "sarvam-rt");
+        /* otherwise try the upload path below */
+      }
+    }
     if (keys.sarvam && lab.stt !== "phone") {
       try {
         tone("listen");
         setPhase("listening");
-        const rec = await recordWithSarvam(l, keys, {
-          onFinal: (text, audio, sttMs) => {
+        const rec = await recordWithSarvam(micAutoRef.current ? "auto" : l, keys, {
+          onFinal: (text, audio, sttMs, heard) => {
             if (g !== turnGen.current) return;
             listener.current = null;
             setPhase("thinking");
-            void handleRef.current(text, "voice", g, { engine: "sarvam", audio, listenMs: Date.now() - t0, sttMs }).then(() => rearm(g));
+            void handleRef.current(text, "voice", g, { engine: "sarvam", audio, listenMs: Date.now() - t0, sttMs, heard }).then(() => rearm(g));
           },
           onError: (e, audio) => { if (g === turnGen.current) micProblem(e, "sarvam", audio); },
         }, lab.silenceMs, sarvamKeyterms(hhRef.current));
@@ -279,8 +326,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         }
       } catch (err) {
         const name = (err as { name?: string })?.name ?? "";
-        if (name === "NotAllowedError" || name === "NotFoundError") return micProblem(name, "sarvam");
-        /* otherwise fall through to the browser recogniser */
+        if ((name === "NotAllowedError" && !isNative()) || name === "NotFoundError") return micProblem(name, "sarvam");
+        /* otherwise fall through to the browser (or Android) recogniser */
       }
     }
     if (!speechSupported()) return micProblem("unsupported");
@@ -586,7 +633,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     const today = new Date();
     const p = pendingRef.current;
     const mode = awaiting.current;
-    const replyLang = () => languageOf(text, ctxRef.current.lang ?? micLangRef.current);
+    const replyLang = () => languageOf(text, heardRef.current);
 
     // "Aaj kahan kaam kiya?" / "Where did I work today?" is the daily recap (FR-18),
     // never a follow-up about the last household that was discussed.
@@ -626,16 +673,16 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       if (mode === "amount") {
         const amt = parseAmountAnswer(text);
         if (amt != null) { await completeLedger({ ...d, amount: amt }); return true; }
-        if (parseYesNo(text) === "cancel" || parseYesNo(text) === "no") { await cancelPending(); return true; }
+        if (answerYesNo(text) === "cancel" || answerYesNo(text) === "no") { await cancelPending(); return true; }
       }
       if (mode === "party") {
         const hit = findParty(text, hhRef.current);
         const name = hit ? hit.name : guessName(text) ?? text.replace(/[?.!।]/g, "").trim();
-        if (parseYesNo(text) === "cancel") { await cancelPending(); return true; }
+        if (answerYesNo(text) === "cancel") { await cancelPending(); return true; }
         if (name) { await completeLedger({ ...d, party_id: hit?.id ?? null, party_name: name }); return true; }
       }
       if (mode === "confirm") {
-        const yn = parseYesNo(text);
+        const yn = answerYesNo(text);
         const words = text.trim().split(/\s+/).length;
         if (yn === "yes" && words <= 3) { await confirmPending(); return true; }
         if (yn === "cancel") { await cancelPending(); return true; }
@@ -648,7 +695,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       }
     }
     if (p?.kind === "salary" && p.salary) {
-      const yn = parseYesNo(text);
+      const yn = answerYesNo(text);
       if (yn === "yes") { await confirmPending(); return true; }
       if (yn === "cancel" || yn === "no") { await cancelPending(); return true; }
     }
@@ -792,7 +839,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       // Not understood: first a relevant example, then a way out ("madad") - never a dead end.
       fails.current = prevFails + 1;
       voiceMode.current = sessionRef.current;
-      const l = languageOf(text, micLangRef.current);
+      const l = languageOf(text, heardRef.current);
       const topic = /advance|udhaar|uchal|diya|diye|mila|mile|dena|paid|owe|₹|\d|एडवांस|उचल|दिए|मिला|देना|रुपये|पैसे/i.test(text) ? "money" : /add|jod|naya ghar|new house|जोड|नया घर|नवीन घर/i.test(text) ? "add" : "general";
       const name = hhRef.current.find((h) => isEmployer(h))?.display_name ?? "Sharma ji";
       await say(fails.current >= 2 ? V.stillNotUnderstood(l) : V.notUnderstood(l, topic, name), "error");
@@ -814,14 +861,14 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       const matching=options.filter(c=>text===c.label || c.label.includes(text) || (!!period && c.label.includes(period)));
       const choice=options[ordinal] ?? (matching.length===1?matching[0]:null);
       if(choice) { offer([]); if (choice.run) { await choice.run(); return; } await say(choice.phrase,"answer"); return; }
-      if(parseYesNo(text)==="cancel") {offer([]);await say(x=>P.cancelled[x],"info");return;}
+      if(answerYesNo(text)==="cancel") {offer([]);await say(x=>P.cancelled[x],"info");return;}
       if(!isQuestion(text)) { await failed(); return; }
     }
     offer([]);
     if (await understand(text, g, source)) return;
     const question=isQuestion(text);
     if (question || /\b(total|hisaab|kul)\b|एकूण|कुल|हिसाब|हिशोब/i.test(text)) {
-      const answer=await lookup(text,ctx.households,today,micLangRef.current);
+      const answer=await lookup(text,ctx.households,today,heardRef.current);
       if(g!==turnGen.current) return;
       if(answer) {
         offer(answer.choices??[]);
@@ -842,8 +889,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if(question && p) { await failed(); return; }
     if (p?.batch) {
       const batch=p.batch;
-      if(parseYesNo(text)==="cancel") return cancelPending();
-      if(text.trim().split(/\s+/).length<=3 && parseYesNo(text)==="yes" && batch.rows.every(completeRow)) return confirmPending();
+      if(answerYesNo(text)==="cancel") return cancelPending();
+      if(text.trim().split(/\s+/).length<=3 && answerYesNo(text)==="yes" && batch.rows.every(completeRow)) return confirmPending();
       const unnamed=batch.rows.findIndex(r=>!r.name.trim());
       if(unnamed>=0 && !parseYesNo(text) && parseAmountAnswer(text)===null) {
         return reviewBatch({...batch,rows:batch.rows.map((r,i)=>i===unnamed?{...r,name:text}:r)});
@@ -864,9 +911,17 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     }
     // ---- answering the read-back
     if (mode === "confirm" && p) {
-      const yn = parseYesNo(text);
+      const yn = answerYesNo(text);
       if (yn === "yes") return confirmPending();
       if (yn === "cancel") return cancelPending();
+      // Someone else talking (a long stretch, or yes/no buried in other talk): never save, delete or
+      // change her entry on that; ask for a plain yes. A second time, leave it on screen for the buttons.
+      const sideTalk = !yn && text.trim().split(/\s+/).length > 12;
+      if (sideTalk) {
+        confirmRetries.current += 1;
+        if (confirmRetries.current >= 2) return leaveUnconfirmed();
+        return ask(V.sideTalk(languageOf(text, heardRef.current)), "confirm");
+      }
       if (p.kind === "household") {
         if (yn === "no") return cancelPending();
         return ask((x) => P.repeatConfirm[x], "confirm");
@@ -877,7 +932,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       return ask((x) => P.repeatConfirm[x], "confirm");
     }
     if (mode === "correction" && p?.draft) {
-      if (parseYesNo(text) === "cancel") return cancelPending();
+      if (answerYesNo(text) === "cancel") return cancelPending();
       const corr = applyCorrection(text, p.draft, ctx);
       if (corr) return completeDraft(corr.draft);
       correctionAsks.current += 1;
@@ -888,7 +943,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (mode === "household" && p?.draft) {
       const id = parseHouseholdAnswer(text, ctx);
       if (id) return completeDraft({ ...p.draft, household_id: id, household_guess: null });
-      if (parseYesNo(text) === "cancel" || parseYesNo(text) === "no") return cancelPending();
+      if (answerYesNo(text) === "cancel" || answerYesNo(text) === "no") return cancelPending();
       // she may have re-said the whole sentence
       const re = parseUtterance(text, ctx);
       if (re.intent === "log" && re.draft?.household_id) return completeDraft({ ...p.draft, ...stripNulls(re.draft) });
@@ -897,17 +952,17 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (mode === "amount" && p?.draft) {
       const amt = parseAmountAnswer(text);
       if (amt != null) return completeDraft({ ...p.draft, amount: amt });
-      if (parseYesNo(text) === "cancel" || parseYesNo(text) === "no") return cancelPending();
+      if (answerYesNo(text) === "cancel" || answerYesNo(text) === "no") return cancelPending();
       return ask((x) => P.askAmount[x], "amount");
     }
     if (mode === "type" && p?.draft) {
       const ty = parseTypeAnswer(text);
       if (ty) return completeDraft({ ...p.draft, type: ty, amount: ty === "work" || ty === "leave" ? null : p.draft.amount });
-      if (parseYesNo(text) === "cancel" || parseYesNo(text) === "no") return cancelPending();
+      if (answerYesNo(text) === "cancel" || answerYesNo(text) === "no") return cancelPending();
       return ask((x) => P.askType[x], "type");
     }
     if (mode === "name" && p?.hd) {
-      if (parseYesNo(text) === "cancel") return cancelPending();
+      if (answerYesNo(text) === "cancel") return cancelPending();
       // Keep the whole name ("Mehta House"); a single word gets "ji" as before ("Mehta" -> "Mehta ji").
       const words = text.replace(/[^\p{L}\p{M}\s]/gu, " ").trim().split(/\s+/).filter((w) => !/^(naam|name|hai|है|ghar|घर|ka|का|nav|नाव|aahe|आहे|is|it's|its)$/i.test(w));
       if (!words.length) return ask((x) => P.askName[x], "name");
@@ -918,13 +973,13 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (mode === "pay" && p?.hd) {
       const amt = parseAmountAnswer(text);
       if (amt != null) return completeHousehold({ ...p.hd, monthly_pay: amt });
-      if (/\b(skip|later|baad mein|baad me|pata nahi|nahi pata|abhi nahi|not sure)\b|बाद में|पता नहीं|नंतर/i.test(text) || parseYesNo(text) === "no") return completeHousehold({ ...p.hd, monthly_pay: 0 });
-      if (parseYesNo(text) === "cancel") return cancelPending();
+      if (/\b(skip|later|baad mein|baad me|pata nahi|nahi pata|abhi nahi|not sure)\b|बाद में|पता नहीं|नंतर/i.test(text) || answerYesNo(text) === "no") return completeHousehold({ ...p.hd, monthly_pay: 0 });
+      if (answerYesNo(text) === "cancel") return cancelPending();
       return ask((x) => P.askPay[x], "pay");
     }
 
     // ---- a late "haan" right after a tap already saved: nothing to do
-    if (!p && text.trim().split(/\s+/).length<=2 && parseYesNo(text) === "yes" && lastSaved.current && Date.now() - lastSaved.current.at < 20000) {
+    if (!p && text.trim().split(/\s+/).length<=2 && answerYesNo(text) === "yes" && lastSaved.current && Date.now() - lastSaved.current.at < 20000) {
       setPhase("idle");
       voiceMode.current = false;
       return;
@@ -941,12 +996,18 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (!question && r.intent !== "add_household" && !ctx.households.some(h=>[h.display_name,...h.aliases].some(n=>mentions(text,n))) &&
       !/ji\b|जी|chutti|छुट्टी|सुट्टी|bartan|jhaadu/i.test(text)) {
       const rows=parseServices(text);
-      if(rows) return reviewBatch({id:uid("job"),date:serviceDate(text,today),raw:text,rows,language:languageOf(text,micLangRef.current)});
+      if(rows) return reviewBatch({id:uid("job"),date:serviceDate(text,today),raw:text,rows,language:languageOf(text,heardRef.current)});
     }
-    if (r.intent === "unknown" || r.confidence < 0.6) {
+    // The language model: always when the rules are unsure; in Best mode also to check any sentence that
+    // is not crystal clear (long, several names or amounts: often someone else talking in between).
+    const best = plan().llm === "check";
+    const checkIt = best && r.intent !== "add_household" && needsCheck(text, r.confidence,
+      hhRef.current.filter((h) => mentions(text, h.display_name) || h.aliases.some((a) => mentions(text, a))).length,
+      (text.match(/\d+|सौ|हज़ार|हजार|sau|hazaar|hazar/gi) ?? []).length);
+    if (r.intent === "unknown" || r.confidence < 0.6 || checkIt) {
       const keys = await getKeys();
       if (g !== turnGen.current) return;
-      if (keys.anthropic && !OFFLINE() && labControls().llm !== "off") {
+      if ((keys.sarvam || keys.anthropic) && !OFFLINE() && labControls().llm !== "off") {
         const llm = await llmParse(text, ctx.households, today, keys); // bounded (12 s, no retries)
         if (g !== turnGen.current) return; // she moved on while we waited
         if (llm && llm.intent !== "unknown" && llm.confidence > r.confidence) r = llm;
@@ -993,6 +1054,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   /** One turn: handled as before; while test mode is on it is also logged (words, replies, the draft). */
   const handle = useCallback(async (raw: string, source: "voice" | "typed", g: number, meta: TurnMeta = {}) => {
     if (g !== turnGen.current) return;
+    // Answer in the language of these words (Sarvam's detection helps; a bare "haan" keeps the last one).
+    heardRef.current = spokenLanguage(raw, meta.heard, heardRef.current);
     const engine = meta.engine ?? (source === "typed" ? "typed" : "voice");
     const tid = beginTrial({
       text: raw, source: source === "typed" ? "typed" : engine.startsWith("pod") ? "pod" : "mic", engine, lang: micLangRef.current,
@@ -1031,7 +1094,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   const PLACE: Record<string, string> = { assistant: "#/", records: "#/records", people: "#/people", overview: "#/overview", settings: "#/settings" };
   /** Voice commands: replay, detail, mute, end, help, language, navigation. A draft on screen is always kept. */
   const runCommand = async (c: Command, g: number) => {
-    const l = (ctxRef.current.lang ?? languageOf("", micLangRef.current)) as ScreenLang;
+    const l = heardRef.current;
     voiceMode.current = sessionRef.current;
     switch (c.kind) {
       case "replay": {
@@ -1058,6 +1121,11 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         controlsRef.current.setMuted?.(false);
         await say(V.unmuted(l), "info");
         return;
+      case "pause":
+        endSession();
+        await say(V.paused(l, !!pendingRef.current), "info");
+        lastPlayed.current = false; // so nothing re-arms
+        return;
       case "end":
         endSession();
         await say(V.ended(l), "info");
@@ -1073,6 +1141,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       case "language":
         micLangRef.current = c.lang;
         setMicLang(c.lang);
+        heardRef.current = c.lang;
         ctxRef.current = { ...ctxRef.current, lang: c.lang };
         await say(V.language(c.lang), "info");
         return;
@@ -1197,7 +1266,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   }, [say]);
 
   return {
-    choices, micLang, chooseMicLang,
+    choices, micLang, micAuto, chooseMicLang,
     editBatch:(batch:ServiceBatch,read=false)=>{if(saving.current)return;interrupt();offer([]);void reviewBatch(batch,read);},
     phase, interim, turns, pending, lastAnswer, awaiting: awaitingState, voice, saveState, notice, setNotice,
     toggleMic, submitText, submitVoice, showPhase, confirmPending, cancelPending, welcome, say, interrupt, replay, startDraft, patchDraft,

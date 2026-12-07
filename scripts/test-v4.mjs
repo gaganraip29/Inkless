@@ -1,8 +1,9 @@
-// plan.md Phases 4–5 — single-mic interface: responsive QA and the screenshot set.
+// The redesigned interface (DESIGN.md): responsive QA and the screenshot set.
 // Build first (npm run build), then: node scripts/test-v4.mjs   (Node 22+, CHROME_PATH if Chrome is elsewhere)
 // Checks at 360, 390, 768 and 1440 px, at 100% and 130% text, in Hinglish, Marathi and English, with a long name:
-//   no horizontal scroll · no clipped figure, total or table cell · exactly one icon (the microphone).
-// Also: Save / Change appear only when the read-back could not be played, and the save happens once.
+//   no horizontal scroll · no clipped figure, total, title or table cell · no emoji or symbol glyphs as text
+//   (icons are SVG, always next to a word) · one microphone.
+// Also: a complete draft always shows Yes / Change / Cancel, and a double tap saves exactly once.
 // Screenshots go to docs/screens/v4 (or V4_SCREENS).
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -67,14 +68,15 @@ try {
     const ICON = /[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{2190}-\\u{21FF}\\u{25A0}-\\u{25FF}\\u{23E9}-\\u{23FA}\\u{FF0B}\\u{2713}-\\u{2717}]/u;
     const shown = (el) => { if (el.closest('[inert]') || el.closest('.sr-only')) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
     const clipped = [];
-    document.querySelectorAll('.mt th, .mt td, .v4-figure, .v4-what, .v4-title, .v4-sentence, .v4-context, .v4-state, .v4-text-btn, .v4-sheet-links a, .v4-sheet h1').forEach((el) => {
+    document.querySelectorAll('.mt th, .mt td, .v4-figure, .v4-hero-amt, .v4-tile-amt, .v4-row-title, .v4-entry-what, .v4-entry-amt, .v4-btn, .v4-text-btn, .v4-action, .v4-page h1, main h1').forEach((el) => {
       if (!shown(el)) return;
       const r = el.getBoundingClientRect();
       if (r.right > vw + 1 || r.left < -1 || el.scrollWidth > el.clientWidth + 2) clipped.push(el.className + ': ' + el.innerText.slice(0, 40));
     });
     const glyphs = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) if (ICON.test(n.nodeValue) && n.parentElement && shown(n.parentElement)) glyphs.push(n.nodeValue.trim().slice(0, 30));
-    const icons = [...document.querySelectorAll('svg, img, canvas')].filter((e) => shown(e) && !e.closest('.v4-mic')).length;
+    // Every icon is decorative (aria-hidden) or names itself; none stands for a word on its own.
+    const icons = [...document.querySelectorAll('svg')].filter((e) => shown(e) && e.getAttribute('aria-hidden') !== 'true' && !e.getAttribute('aria-label')).length;
     const totals = [...document.querySelectorAll('[data-testid$="-total"]')].filter(shown).map((t) => t.innerText.replace(/\\s+/g, ' ').trim());
     return { vw, hScroll: document.documentElement.scrollWidth > vw, clipped, glyphs, icons, mics: document.querySelectorAll('.v4-mic').length, totals };
   })()`;
@@ -84,7 +86,7 @@ try {
     results.push({ label, ok, ...r });
     if (!ok) console.error("FAIL", label, JSON.stringify(r));
   };
-  const toMenu = async () => { await run("location.hash='#/menu'"); await wait(sel(".v4-sheet.open h1") + "?.innerText.length>0", "menu"); };
+  const toMenu = async () => { await run("location.hash='#/menu'"); await wait(sel('[data-testid="menu"] h1') + "?.innerText.length>0", "menu"); };
   const setLang = async (l) => { await toMenu(); await choose(test("screen-lang"), l); await sleep(120); await run("location.hash='#/'"); await sleep(350); };
   const ask = async (q) => {
     await toMenu(); await click(test("menu-type")); await wait("!!" + sel(test("type-input")), "type box");
@@ -106,7 +108,7 @@ try {
   // Onboarding, in the new design
   await wait("!!" + sel(test("spoken-hi")), "onboarding");
   await qa("390 onboarding"); await shot("390-onboarding");
-  await click(test("spoken-hi")); await click(test("start")); await wait("!!" + sel(test("mic")), "diary");
+  await click(test("spoken-hi")); await click(test("ob-next-1")); await click(test("ob-skip")); await click(test("start")); await wait("!!" + sel(test("mic")), "diary");
   await qa("390 empty diary"); await shot("390-idle");
 
   // Demo diary, with one household renamed to a long name (long names must wrap, never clip)
@@ -130,14 +132,21 @@ try {
         if (pct === 100 && l === "hi") await shot(`${w}-answer`);
         if (pct === 100 && l === "hi" && w === 390) { await dark(true); await sleep(150); await qa("390 hi answer dark"); await shot("390-answer-dark"); await dark(false); }
         if (w === 360 && l === "mr" && pct === 130) await shot("360-marathi-130-answer");
-        await run("location.hash='#/overview'"); await wait("!!" + sel(".v4-sheet.open [data-template=T5]"), "overview");
-        await qa(`${w} ${l} ${pct}% overview (T5)`);
+        await run("location.hash='#/overview'"); await wait("!!" + sel(test("money")) + "&&!!" + sel(test("ov-to-get")), "money");
+        await qa(`${w} ${l} ${pct}% money`);
         if (pct === 100 && l === "hi") await shot(`${w}-overview`);
-        await run("location.hash='#/people/job/activa'"); await wait("!!" + sel(".v4-sheet.open [data-template=T4]"), "job");
+        await run("location.hash='#/people/job/activa'"); await wait("!!" + sel("[data-template=T4]"), "job");
         await qa(`${w} ${l} ${pct}% job (T4)`, true);
         if (pct === 100 && l === "en" && (w === 360 || w === 1440)) await shot(`${w}-job`);
-        await run("location.hash='#/records'"); await sleep(400);
+        await run("location.hash='#/records'"); await wait("!!" + sel(test("records-table")), "records");
         await qa(`${w} ${l} ${pct}% records`);
+        if (pct === 100 && l === "hi") await shot(`${w}-records`);
+        await run("location.hash='#/people'"); await wait("!!" + sel(test("houses")), "houses");
+        await qa(`${w} ${l} ${pct}% houses`);
+        if (pct === 100 && l === "en") await shot(`${w}-houses`);
+        await run("location.hash='#/people/demo-sharma'"); await wait("!!" + sel(test("calendar")), "house page");
+        await qa(`${w} ${l} ${pct}% house page`);
+        if (pct === 100 && l === "en") await shot(`${w}-house`);
         await run("location.hash='#/'"); await sleep(300);
       }
       await scale(100);
@@ -149,16 +158,18 @@ try {
   await ask("Ramesh bhai ko kitna dena baaki hai?"); await qa("390 to pay (T3)", true); await shot("390-to-pay-light");
   await dark(true); await sleep(200); await qa("390 to pay dark"); await shot("390-to-pay-dark");
 
-  // Save / Change exist only when the read-back could not be played; the save happens once
+  // Settings: the natural-voice card comes first
+  await run("location.hash='#/settings'"); await wait("!!" + sel(test("voice-card")), "settings"); await qa("390 settings"); await shot("390-settings");
+
+  // A complete draft shows Yes / Change / Cancel (also when the read-back could not be played); the save happens once
   await dark(false);
   await run("window.failVoice = true");
   await toMenu(); await click(test("menu-type")); await fill(test("type-input"), "Sharma ji se 200 advance mila"); await run(sel(".v4-type") + ".requestSubmit()");
   await wait("!!" + sel(test("save-draft")), "Save after failed playback");
   assert.ok(await run("!!" + sel(test("change-draft"))), "Change appears with Save");
   await qa("390 draft, voice failed"); await shot("390-draft-voice-failed");
-  await click(test("change-draft")); await wait("!!" + sel(".v4-sheet.open .v4-editor"), "editor"); await qa("390 change sheet"); await shot("390-change-sheet");
-  await run("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
-  await wait("!" + sel(".v4-sheet.open"), "sheet closes on Escape");
+  await click(test("change-draft")); await wait("!!" + sel(".v4-editor"), "editor"); await qa("390 change page"); await shot("390-change-page");
+  await run("location.hash='#/'"); await wait("!!" + sel(test("save-draft")), "back to the draft");
   const count = `new Promise((res) => { const r = indexedDB.open('mera-hisaab-demo'); r.onsuccess = () => { const d = r.result; const q = d.transaction('entries').objectStore('entries').count(); q.onsuccess = () => { d.close(); res(q.result); }; }; })`;
   const before = await run(count);
   await run(sel(test("save-draft")) + ".click();" + sel(test("save-draft")) + "?.click()");
@@ -166,19 +177,20 @@ try {
   assert.equal(await run(count), before + 1, "one tap pair saves exactly once");
   assert.ok(await run("!" + sel(test("save-draft"))), "Save disappears after the save");
   await run("window.failVoice = false");
-  // With playback working, the draft shows no buttons: the read-back is answered by voice.
+  // With playback working the buttons are there too: she can answer by voice or by tap.
   await toMenu(); await click(test("menu-type")); await fill(test("type-input"), "Sharma ji se 100 advance mila"); await run(sel(".v4-type") + ".requestSubmit()");
   await wait("!!" + sel(test("draft")), "draft"); await sleep(400);
-  assert.ok(await run("!" + sel(test("save-draft")) + "&&!" + sel(test("change-draft"))), "no Save/Change when the voice played");
+  assert.ok(await run("!!" + sel(test("save-draft")) + "&&!!" + sel(test("change-draft")) + "&&!!" + sel(test("cancel-draft"))), "Yes / Change / Cancel with the voice working");
   await shot("390-draft-voice-ok");
+  await click(test("cancel-draft")); await wait("!" + sel(test("draft")), "draft cancelled");
 
-  // Desktop: the sheet is a right-hand panel beside the single column
-  await size(1440); await run("location.hash='#/records'"); await sleep(500); await qa("1440 records panel"); await shot("1440-records-panel");
+  // Desktop: one centred column
+  await size(1440); await run("location.hash='#/records'"); await sleep(500); await qa("1440 records"); await shot("1440-records");
 
   const failed = results.filter((r) => !r.ok);
   await writeFile(path.join(OUT, "qa-results.json"), JSON.stringify(results.map(({ label, ok, vw, hScroll, clipped, glyphs, icons, totals }) => ({ label, ok, vw, hScroll, clipped, glyphs, icons, totals })), null, 2));
   assert.equal(failed.length, 0, failed.map((f) => f.label).join(", "));
-  console.log(`Single-mic interface: ${results.length} responsive checks passed (360/390/768/1440 px, 100% and 130% text, Hinglish/Marathi/English, long name); one icon on every screen; Save/Change only after failed playback; saved once.`);
+  console.log(`Redesigned interface: ${results.length} responsive checks passed (360/390/768/1440 px, 100% and 130% text, Hinglish/Marathi/English, long name); no glyph icons, one mic; Yes/Change/Cancel on every draft; saved once.`);
 } finally {
   try { sock?.close(); } catch { /* ignore */ }
   chrome.kill(); await Promise.race([exited, sleep(2000)]);

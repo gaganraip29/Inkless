@@ -42,6 +42,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Speech recognition with the phone microphone, and pod audio handed to the recognizer -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The web view (Sarvam recording) asks for this together with RECORD_AUDIO; without it the
+         request is refused and the mic looks "blocked" even though the microphone is allowed. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Echo Pod (Bluetooth LE). Android 12+: scan without using location. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />

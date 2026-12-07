@@ -41,6 +41,14 @@ export function setUi(v: ScreenLang) {
 }
 
 export const SCREEN_LANG_LABEL: Record<ScreenLang, string> = { en: "English", hi: "Hinglish", mr: "मराठी" };
+/** Longer names for pickers: "Hinglish" alone does not say it is Hindi written in English letters. */
+export const SCREEN_LANG_LONG: Record<ScreenLang, string> = { en: "English", hi: "Hinglish (Hindi in English letters)", mr: "मराठी (Marathi)" };
+
+/** "Screen ki bhasha · Language": the switch stays findable for someone who cannot read the current language. */
+export function screenLangLabel(): string {
+  return ui === "en" ? "Screen language" : `${S.screenLang[ui]} · Language`;
+}
+
 export const SPOKEN_LANG_LABEL: Record<Lang, string> = { hi: "हिंदी / Hinglish", mr: "मराठी" };
 
 type Tr = { en: string; hi: string; mr: string };
@@ -127,7 +135,7 @@ const S = {
   voiceStopped: { en: "Voice stopped.", hi: "Awaaz rok di.", mr: "आवाज थांबवला." },
 
   // ---- microphone problems
-  micDenied: { en: "🎤 Microphone is blocked. Allow it in the browser, or use the buttons below.", hi: "🎤 Mic band hai. Browser mein allow kijiye, ya neeche ke button use kijiye.", mr: "🎤 माइक बंद आहे. ब्राउझरमध्ये परवानगी द्या, किंवा खालची बटणं वापरा." },
+  micDenied: { en: "🎤 The microphone is blocked. Allow the microphone for this app (or browser), or type instead.", hi: "🎤 Mic band hai. Is app (ya browser) ko mic ki anumati dijiye, ya likh kar bataiye.", mr: "🎤 माइक बंद आहे. या ॲपला (किंवा ब्राउझरला) माइकची परवानगी द्या, किंवा लिहून सांगा." },
   micNetwork: { en: "📶 Speaking needs internet right now. Use the house buttons below — anything you entered is kept.", hi: "📶 Bolne ke liye abhi internet chahiye. Neeche ghar ke button use kijiye — jo likha hai woh bacha hai.", mr: "📶 बोलण्यासाठी आत्ता इंटरनेट लागतं. खालची घराची बटणं वापरा — लिहिलेलं जपलं आहे." },
   micNone: { en: "🎤 Voice input is not available in this browser. Use the buttons or type.", hi: "🎤 Is browser mein bolkar likhna nahi chalta. Button ya type use kijiye.", mr: "🎤 या ब्राउझरमध्ये बोलून लिहिता येत नाही. बटणं किंवा टाइप वापरा." },
   micNoDevice: { en: "🎤 No microphone found. Use the buttons or type.", hi: "🎤 Mic nahi mila. Button ya type use kijiye.", mr: "🎤 माइक सापडला नाही. बटणं किंवा टाइप वापरा." },
@@ -214,9 +222,9 @@ const S = {
   advanced: { en: "Advanced (for helpers)", hi: "Advanced (madad karne walon ke liye)", mr: "प्रगत (मदतनीसांसाठी)" },
   keysTitle: { en: "Optional cloud speech", hi: "Cloud awaaz (zaroori nahi)", mr: "क्लाउड आवाज (ऐच्छिक)" },
   keysExplain: {
-    en: "The app works fully without these keys. A key you enter is stored only on this phone and is never put in a backup. With a Sarvam key, each spoken turn's audio clip (with your household names, so they are heard correctly) and each reply's text are sent to Sarvam (api.sarvam.ai). With an Anthropic key, only sentences the app could not understand (and your household names) are sent to Anthropic. Without keys, Chrome's own speech recognition is used, which sends your voice to Google to turn it into text.",
-    hi: "App in keys ke bina poori chalti hai. Key sirf is phone par rehti hai, backup mein nahi jaati. Sarvam key se har boli hui baat ki audio (ghar ke naam ke saath, taaki naam sahi sune) aur har jawab ka text Sarvam (api.sarvam.ai) ko jaata hai. Anthropic key se sirf woh vakya jo app samajh nahi payi (aur ghar ke naam) Anthropic ko jaate hain. Bina key ke Chrome ki apni awaaz-pehchaan chalti hai, jo awaaz Google ko bhejti hai.",
-    mr: "ॲप या keys शिवाय पूर्ण चालतं. Key फक्त या फोनवर राहते, बॅकअपमध्ये जात नाही. Sarvam key ने प्रत्येक बोललेल्या वाक्याचा ऑडिओ (घरांच्या नावांसह, म्हणजे नावं बरोबर ऐकू येतील) आणि प्रत्येक उत्तराचा मजकूर Sarvam (api.sarvam.ai) कडे जातो. Anthropic key ने फक्त ॲपला न समजलेली वाक्यं (आणि घरांची नावं) Anthropic कडे जातात. Key नसताना Chrome ची आवाज-ओळख वापरली जाते, जी आवाज Google कडे पाठवते.",
+    en: "The app works fully without these keys. A key you enter is stored only on this phone and is never put in a backup. With a Sarvam key, each spoken turn's audio clip (with your household names, so they are heard correctly) and each reply's text are sent to Sarvam (api.sarvam.ai), and so are sentences the app could not understand (with your household names). Spoken replies are kept on this phone so the same sentence is not fetched again. An Anthropic key is only used when there is no Sarvam key, for those same sentences. Without keys, Chrome's own speech recognition is used, which sends your voice to Google to turn it into text.",
+    hi: "App in keys ke bina poori chalti hai. Key sirf is phone par rehti hai, backup mein nahi jaati. Sarvam key se har boli hui baat ki audio (ghar ke naam ke saath, taaki naam sahi sune) aur har jawab ka text Sarvam (api.sarvam.ai) ko jaata hai, aur woh vakya bhi jo app samajh nahi payi (ghar ke naam ke saath). Bole gaye jawab is phone par rakhe jaate hain, taaki wahi vakya dobara na mangana pade. Anthropic key tabhi chalti hai jab Sarvam key na ho. Bina key ke Chrome ki apni awaaz-pehchaan chalti hai, jo awaaz Google ko bhejti hai.",
+    mr: "ॲप या keys शिवाय पूर्ण चालतं. Key फक्त या फोनवर राहते, बॅकअपमध्ये जात नाही. Sarvam key ने प्रत्येक बोललेल्या वाक्याचा ऑडिओ (घरांच्या नावांसह, म्हणजे नावं बरोबर ऐकू येतील) आणि प्रत्येक उत्तराचा मजकूर Sarvam (api.sarvam.ai) कडे जातो, आणि ॲपला न समजलेली वाक्यंही (घरांच्या नावांसह). बोललेली उत्तरं या फोनवर ठेवली जातात, म्हणजे तेच वाक्य पुन्हा मागवावं लागत नाही. Anthropic key फक्त Sarvam key नसताना वापरली जाते. Key नसताना Chrome ची आवाज-ओळख वापरली जाते, जी आवाज Google कडे पाठवते.",
   },
   saveKeys: { en: "Save keys", hi: "Keys save karo", mr: "Keys जतन करा" },
   saved: { en: "Saved", hi: "Save ho gaya", mr: "जतन झालं" },

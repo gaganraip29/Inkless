@@ -1,5 +1,6 @@
 // While test mode is on: a red bar at the top of the app, so whoever is speaking knows they are being
 // recorded, plus (optionally) what the last turn was heard as, and the next line of the reading script.
+import { getQuality } from "../lib/quality";
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { getLab, labDb, onLabChange, scriptLine } from "../lib/lab";
@@ -14,7 +15,7 @@ export function LabStrip() {
   const heard = last ? (last.heard ? `“${last.heard}”` : last.error ? `error: ${last.error}` : "nothing heard") : "";
   return (
     <div style={BAR} role="status" data-testid="lab-strip">
-      <button style={DOT} onClick={() => setSmall(!small)} aria-label={small ? "Show test details" : "Hide test details"}>● TEST</button>
+      <button style={DOT} onClick={() => setSmall(!small)} aria-label={small ? "Show test details" : "Hide test details"}>● TEST · {getQuality() === "best" ? "⚡ Best" : "💰 Low cost"}</button>
       {!small && (
         <>
           {lab.strip && last && <span style={TEXT}>{heard} · {last.engine}{last.outcome ? ` · ${last.outcome}` : ""}</span>}

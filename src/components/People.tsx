@@ -114,7 +114,7 @@ export function People({ sel, worker, households, say }: { sel: string | null; w
 }
 
 /** Money going out for one person: figures, the records behind them, and manual entry. */
-function PersonDetail({ h }: { h: Household }) {
+export function PersonDetail({ h }: { h: Household }) {
   const l = getUi();
   const ledger = useLiveQuery(() => db.ledger.where("party_id").equals(h.id).toArray(), [h.id], []);
   const entries = useLiveQuery(() => db.entries.where("household_id").equals(h.id).toArray(), [h.id], []);
@@ -134,7 +134,7 @@ function PersonDetail({ h }: { h: Household }) {
   );
 }
 
-function MoneyOut({ h }: { h: Household }) {
+export function MoneyOut({ h }: { h: Household }) {
   const l = getUi();
   const ledger = useLiveQuery(() => db.ledger.where("party_id").equals(h.id).toArray(), [h.id], []);
   const [form, setForm] = useState<"obligation" | "payment_out" | null>(null);
@@ -192,7 +192,7 @@ function MoneyOut({ h }: { h: Household }) {
   );
 }
 
-function JobDetail({ jobKey }: { jobKey: string }) {
+export function JobDetail({ jobKey }: { jobKey: string }) {
   const l = getUi();
   const services = useLiveQuery(() => db.services.toArray(), [], []);
   const rows = services.filter((j) => nameKey(j.name) === jobKey).sort((a, b) => b.date.localeCompare(a.date));

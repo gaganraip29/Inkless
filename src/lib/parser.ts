@@ -4,7 +4,7 @@
 import type { Draft, EntryType, Household, HouseholdDraft, ParseResult } from "./types";
 import { comparable, isDevanagari, normalize, similarity, tokenize, translit } from "./normalize";
 import { LEX, hasAny } from "./lexicon";
-import { findNumbers, type NumberRun } from "./numbers";
+import { findNumbers, isMoneyRun, type NumberRun } from "./numbers";
 import { resolveDate, resolveMonth, iso } from "./dates";
 import { DOMESTIC, type Vocabulary } from "../vocab/domestic";
 
@@ -126,6 +126,25 @@ export function parseYesNo(text: string): YesNo {
   return null;
 }
 
+/**
+ * parseYesNo for an answer to the app's own question, safe when someone else talks too. A short answer
+ * ("haan", "nahi, teen sau", "chhodo") counts as before. In a longer stretch of speech only the first two
+ * words decide: "arre sun, haan wo doodh le aana" (said to a child) or "chhodo yaar, chai piyogi?" in the
+ * middle of other talk is null, so the app asks again instead of saving or deleting her entry.
+ * A start that contradicts the rest ("haan... nahi nahi") is null too.
+ */
+export function answerYesNo(text: string): YesNo {
+  const words = normalize(text).split(" ").filter(Boolean);
+  if (!words.length) return null;
+  if (words.length <= 4) return parseYesNo(text);
+  const lead = parseYesNo(words.slice(0, 2).join(" "));
+  if (!lead) return null;
+  if (words.length > 12) return null; // a long stretch of talk is not an answer
+  const rest = parseYesNo(words.slice(2).join(" "));
+  if (lead === "yes" && (rest === "no" || rest === "cancel")) return null;
+  return lead;
+}
+
 // ---------------------------------------------------------------- type
 
 function detectType(norm: string, tasks: string[], amount: number | null): EntryType | null {
@@ -141,8 +160,8 @@ function detectType(norm: string, tasks: string[], amount: number | null): Entry
 }
 
 /** The money amount, ignoring numbers that are part of a date ("15 tarikh"). */
-function moneyAmount(runs: NumberRun[], dateIdx: number[]): number | null {
-  const money = runs.filter((r) => !dateIdx.includes(r.start));
+function moneyAmount(runs: NumberRun[], dateIdx: number[], tokens: string[]): number | null {
+  const money = runs.filter((r) => !dateIdx.includes(r.start) && isMoneyRun(tokens, r));
   if (!money.length) return null;
   return Math.max(...money.map((r) => r.value));
 }
@@ -165,7 +184,7 @@ export function parseUtterance(text: string, ctx: ParseContext): ParseResult {
   const hh = matchHousehold(tokens, ctx.households, stop);
   const runs = findNumbers(tokens);
   const dateHit = resolveDate(text, ctx.today);
-  const amount = moneyAmount(runs, dateHit.tokenIdx);
+  const amount = moneyAmount(runs, dateHit.tokenIdx, tokens);
 
   // Ask total: "Sharma ji ka kitna hua?"
   if (hasAny(norm, LEX.total) && !hasAny(norm, LEX.today)) {
@@ -284,7 +303,7 @@ export function applyCorrection(text: string, draft: Draft, ctx: ParseContext): 
     changed.push("date");
   }
   const runs = findNumbers(tokens);
-  const amount = moneyAmount(runs, dateHit.tokenIdx);
+  const amount = moneyAmount(runs, dateHit.tokenIdx, tokens);
   if (amount != null) {
     next.amount = amount;
     if (next.type === "work" || next.type === "leave" || next.type == null) {

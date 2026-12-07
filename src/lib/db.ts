@@ -1,5 +1,6 @@
 // FR-14 on-device storage: IndexedDB through Dexie. No server, no account.
 // An entry is written the moment it is confirmed, so closing the tab loses nothing.
+import { clearVoiceCache } from "./voicecache";
 import { completeRow, type ServiceJob, type ServiceBatch } from "./services";
 import Dexie, { type Table } from "dexie";
 import { FROM_START, type Entry, type EntryVersion, type Household, type Lang, type LedgerEntry, type PayTerms, type PaymentVersion, type SalaryPayment, type ScreenLang, type Worker } from "./types";
@@ -490,4 +491,5 @@ export async function resetAll(): Promise<void> {
     await db.ledger.clear();
     await db.meta.clear();
   });
+  await clearVoiceCache(); // spoken replies can hold household names and amounts
 }

@@ -46,7 +46,7 @@ export function periodOf(text: string, today: Date) {
 }
 // Match a grammatical subject in full so "Activa Deluxe" cannot become "Activa".
 function namedSubject(text: string): string | null {
-  const s = normalize(text).replace(/^(today|yesterday|आज|कल|काल|aaj|kal)\s+/i, "");
+  const s = normalize(text).replace(/[\s?？!.।]+$/u, "").replace(/^(today|yesterday|आज|कल|काल|aaj|kal)\s+/i, "");
   const english = s.match(/\b(?:for|from) (?:the )?(.+?)(?=\s+(?:today|yesterday|on|in|this month|last month)\b|$)/i);
   const local = s.match(/^(.+?)\s+(?:se|ke|ki|ka|से|के|की|का|कडून|जींकडून)\s+(?:kitn|कित|kiti|price|keemat)/i);
   const marathi = s.match(/^([^ ]+(?:चे|चा|ची|च्या))\s+किती/);
@@ -59,7 +59,7 @@ function periodText(period: string, today: Date, l: ScreenLang) {
   if (period.length === 7) return period === monthKey(today) ? { en: "This month", hi: "इस महीने", mr: "या महिन्यात" }[l] : monthLabel(period, l);
   return fromIso(period).toLocaleDateString(l + "-IN", { year: "numeric", month: "long", day: "numeric" });
 }
-const balance = /balance|pending|outstanding|unpaid|ba[ak]+i|बाकी|बकाया|शिल्लक|येणे/i;
+const balance = /balance|pending|outstanding|unpaid|\bdue\b|\bowe[sd]?\b|still to (?:get|receive)|left to (?:get|receive)|ba[ak]+i|बाकी|बकाया|शिल्लक|येणे/i;
 const aggregate = /\b(total|kul|sabhi)\b|एकूण|कुल|सभी/i;
 export async function lookup(text: string, households: Household[], today: Date, fallback: ScreenLang): Promise<Answer | null> {
   if (!isQuestion(text) && !aggregate.test(text) && !/hisaab|हिसाब|हिशोब/i.test(text)) return null;
@@ -86,7 +86,13 @@ export async function lookup(text: string, households: Household[], today: Date,
         const when = periodText(span, today, l), name = l === "en" ? h.display_name : householdName(h, l, true);
         if (n === null) return [when, name, labels[fact][l], { en: "No matching record.", hi: "कोई रिकॉर्ड नहीं मिला।", mr: "नोंद मिळाली नाही." }[l]].join(" · ");
         const amount = money(n, l, s);
+        // Whole sentences: they are read aloud, and "· · ·" fragments sound robotic.
         if (fact === "advance") return { en: when + ", you received " + amount + " in advances from " + name + ".", hi: when + " " + name + " से " + amount + " एडवांस मिले।", mr: when + " " + name + " कडून " + amount + " उचल मिळाली." }[l];
+        if (fact === "balance") return n === 0
+          ? { en: when + ", nothing is left to get from " + name + ".", hi: when + " " + name + " से कुछ बाकी नहीं है।", mr: when + " " + name + " कडून काही बाकी नाही." }[l]
+          : { en: when + ", " + name + " still owes you " + amount + ".", hi: when + " " + name + " से " + amount + " मिलना बाकी है।", mr: when + " " + name + " कडून " + amount + " येणे बाकी आहे." }[l];
+        if (fact === "salary") return { en: when + ", you got " + amount + " salary from " + name + ".", hi: when + " " + name + " से " + amount + " तनख्वाह मिली।", mr: when + " " + name + " कडून " + amount + " पगार मिळाला." }[l];
+        if (fact === "extra") return { en: when + ", " + name + " gave " + amount + " extra.", hi: when + " " + name + " से " + amount + " अतिरिक्त मिले।", mr: when + " " + name + " कडून " + amount + " जादा मिळाले." }[l];
         return [when, name, labels[fact][l], amount].join(" · ");
       }, language);
       return { label: (matches.length > 1 ? String(matches.indexOf(h) + 1) + ". " : "") + h.display_name, phrase };

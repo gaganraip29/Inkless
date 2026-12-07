@@ -11,6 +11,7 @@ import {
 import { buildExport, deliver, importFiles } from "../lib/labio";
 import { bytesToB64, toWav16k } from "../lib/audio";
 import { getKeys, sarvamKeyterms, sarvamTranscribe } from "../lib/upgrades";
+import { getQuality, setQuality, type Quality } from "../lib/quality";
 import { RECOGNITION_LANG } from "../lib/speech";
 import { Echo, isNative, type NativeInfo } from "../native/echo";
 import { db } from "../lib/db";
@@ -20,7 +21,7 @@ import type { Household, ScreenLang } from "../lib/types";
 type Filter = "all" | "unrated" | "wrong" | "audio" | "problems";
 type RerunEngine = "sarvam" | "android" | "android-on-device";
 const ENGINE_LABEL: Record<string, string> = {
-  browser: "Browser (Chrome)", android: "Android recognizer", "android-on-device": "Android on-device", sarvam: "Sarvam",
+  browser: "Browser (Chrome)", android: "Android recognizer", "android-on-device": "Android on-device", sarvam: "Sarvam", "sarvam-rt": "Sarvam realtime",
   "pod-sarvam": "Pod → Sarvam", "pod-android": "Pod → Android", "pod-android-on-device": "Pod → Android on-device", "pod-none": "Pod",
   typed: "Typed", import: "Imported", mic: "Mic",
 };
@@ -43,6 +44,7 @@ function defaultScript(lang: ScreenLang): string[] {
 
 export function TestLab() {
   const [lab, setLabState] = useState<LabSettings>(getLab());
+  const [quality, setQualityState] = useState<Quality>(getQuality());
   const [script, setScriptState] = useState(getScript());
   useEffect(() => onLabChange(() => { setLabState(getLab()); setScriptState(getScript()); }), []);
   const trials = useLiveQuery(() => labDb.trials.orderBy("at").reverse().toArray(), [], [] as Trial[]);
@@ -187,6 +189,12 @@ export function TestLab() {
         </div>
         <h3>While testing</h3>
         <div className="lab-grid">
+          <label>Cloud mode (Settings has the same switch; applies always, not only in test mode)
+            <select value={quality} onChange={(e) => { setQuality(e.target.value as Quality); setQualityState(e.target.value as Quality); }} data-testid="lab-quality">
+              <option value="best">⚡ Best — realtime speech, Sarvam voice, double-checks unclear sentences (~₹0.10 an entry)</option>
+              <option value="lowcost">💰 Low cost — one upload after she stops, phone voice (~₹0.05 an entry)</option>
+            </select>
+          </label>
           <label>Speech to text
             <select value={lab.stt} onChange={(e) => upd({ stt: e.target.value as LabSettings["stt"] })}>
               <option value="auto">Automatic ({hasSarvam ? "Sarvam, key saved" : "phone, no Sarvam key"})</option>
@@ -196,8 +204,8 @@ export function TestLab() {
           </label>
           <label>Understanding
             <select value={lab.llm} onChange={(e) => upd({ llm: e.target.value as LabSettings["llm"] })}>
-              <option value="auto">Rules, then Claude if a key is saved</option>
-              <option value="off">Rules only (no Claude)</option>
+              <option value="auto">Rules, then Sarvam (or Claude) if a key is saved</option>
+              <option value="off">Rules only (no AI model)</option>
             </select>
           </label>
           <label>Pause that ends a sentence

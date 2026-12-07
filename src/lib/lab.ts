@@ -20,7 +20,7 @@ export interface LabSettings {
   phoneMicAudio: boolean;
   /** Which speech-to-text to use while testing. "auto" = Sarvam when a key is saved, else the phone's. */
   stt: "auto" | "phone" | "sarvam";
-  /** "off" = rules only, never ask Claude (to measure the keyless parser). */
+  /** "off" = rules only, never ask an AI model (to measure the keyless parser). */
   llm: "auto" | "off";
   /** How long a pause ends the sentence. */
   silenceMs: number;

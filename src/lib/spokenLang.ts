@@ -1,0 +1,57 @@
+// Which language did she just speak? The app answers in that language, whatever the screen shows.
+//
+// Two signals: the language Sarvam detected in the audio (when there is a key), and the words themselves
+// (Devanagari Hindi vs Marathi, Latin English vs Hinglish vs Marathi in English letters). The words win when
+// they are clear: Sarvam may call Hinglish "en-IN", but "Sharma ji ke yahan jhaadu ho gaya" is Hindi.
+// A bare "haan" / "ok" / "nahi" says nothing about the language: the previous one is kept.
+import type { ScreenLang } from "./types";
+
+const HI_DEV = new Set("है हैं हुआ हुई हुए गया गई गए गयी किया कि का की के को से ने में नहीं मिला मिले मिली कितना कितने कितनी दिया दिए दी यहाँ यहां था थी बताओ बताइए दिखाओ क्या और पर लिए मुझे मेरा मेरी मेरे उनका उनके आया आई वाले वाली रुपये रुपए".split(" "));
+const MR_DEV = new Set("आहे आहेत झाला झाली झाले झालं केला केली केले केलं मिळाले मिळाला मिळाली नाही नको काय किती माझे माझा माझी मला तुम्ही आम्ही आणि पण होते होता होती दिले दिला दिली घेतले घेतला घेतली सांगा दाखवा पाहिजे उचल रुपये".split(" ").filter((w) => w !== "रुपये"));
+const MR_DEV_SUFFIX = ["कडे", "कडून", "च्या", "ांचे", "ाचे", "ाची", "ाचा", "ांना", "ाला"];
+
+const EN = new Set("the i my he she they is was were are did does do done gave give given got paid pay received how much many what when where which today yesterday tomorrow owe owes owed salary leave work worked and from to of for at show tell please this that month week day days has have had will not sweeping mopping dishes cleaning cooking washing house money took taken came come".split(" "));
+const HG = new Set("ka ki ke ko se ne mein hai hain tha thi ho gaya gayi gaye hua hui huye kiya kitna kitne kitni mila mile mili diya diye diyi nahi nahin kaam chutti chhutti jhaadu jhadu pocha pochha bartan khana kapde yahan wahan aur bhi wala wali batao bataiye dikhao kya paise paisa rupaye rupay tankhwah mahina mahine din abhi mujhe mera meri mere unka unke unki aaya aayi liya liye".split(" "));
+const MR_LAT = new Set("ahe aahe zala zali zale jhala jhali jhale kela keli kele milale milala milali kiti kay majhe maza mazi majha mala kade kadun kaku dila dile ghetla ghetle sanga dakhva pahije ani pan hota hoti nako".split(" "));
+const YESNO = new Set("haan haa ha han hanji ho nahi nahin nako yes no ok okay theek thik hmm ji bas sahi galat chhodo हाँ हां हा हो नहीं नाही नको ठीक बस सही गलत".split(" "));
+
+const SARVAM_TO_LANG: Record<string, ScreenLang> = { "hi-IN": "hi", "mr-IN": "mr", "en-IN": "en" };
+
+/** Sarvam's language code ("mr-IN") as one of the app's languages, or undefined for anything else. */
+export function fromSarvamLang(code: string | null | undefined): ScreenLang | undefined {
+  return code ? SARVAM_TO_LANG[code] : undefined;
+}
+
+export function spokenLanguage(text: string, detected: ScreenLang | undefined, prev: ScreenLang): ScreenLang {
+  const tokens = text.toLowerCase().normalize("NFC").match(/[\p{L}\p{M}]+/gu) ?? [];
+  if (!tokens.length) return detected ?? prev;
+  if (tokens.every((t) => YESNO.has(t))) return prev;
+
+  const letters = tokens.join("");
+  const dev = (letters.match(/[ऀ-ॿ]/g) ?? []).length;
+  if (dev > letters.length / 2) {
+    let hi = 0;
+    let mr = 0;
+    for (const t of tokens) {
+      if (HI_DEV.has(t)) hi++;
+      if (MR_DEV.has(t) || MR_DEV_SUFFIX.some((s) => t.length > s.length + 1 && t.endsWith(s))) mr++;
+    }
+    if (mr > hi) return "mr";
+    if (hi > mr) return "hi";
+    if (detected === "hi" || detected === "mr") return detected;
+    return prev === "mr" ? "mr" : "hi";
+  }
+
+  let en = 0;
+  let hg = 0;
+  let mr = 0;
+  for (const t of tokens) {
+    if (EN.has(t)) en++;
+    if (HG.has(t)) hg++;
+    if (MR_LAT.has(t)) mr++;
+  }
+  if (mr > hg && mr >= en && mr > 0) return "mr";
+  if (hg > en) return "hi";
+  if (en > hg) return "en";
+  return detected ?? prev;
+}

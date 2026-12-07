@@ -191,6 +191,29 @@ export function findNumbers(tokens: string[]): NumberRun[] {
   return runs;
 }
 
+// Words that count time or things, not rupees: "ek hafta", "do din", "teen ghante", "15 din".
+const UNITS = new Set([
+  "din", "dino", "dinon", "dinn", "hafta", "hafte", "haftey", "hafton", "mahina", "mahine", "mahino", "mahinon", "saal", "sal", "varsh",
+  "ghanta", "ghante", "ghanton", "minute", "minat", "mint", "baar", "bar", "dafa", "dafaa", "kilo", "kg", "log", "logon", "baccha", "bacche",
+  "kamra", "kamre", "room", "ghar", "gharon", "tarikh", "taarikh", "week", "weeks", "day", "days", "month", "months", "hour", "hours", "times",
+  "दिन", "दिनों", "हफ्ता", "हफ्ते", "हफ्तों", "हप्ता", "हप्ते", "आठवडा", "आठवडे", "आठवड्यात", "महिना", "महीना", "महीने", "महिने", "महिन्यात",
+  "साल", "वर्ष", "घंटा", "घंटे", "घंटों", "तास", "मिनट", "मिनिट", "बार", "वेळा", "वेळ", "दफा", "दिवस", "दिवसांनी", "किलो", "लोग", "लोक",
+  "बच्चे", "कमरे", "खोल्या", "तारीख",
+]);
+
+/**
+ * Is this number about money? Not when it counts time or things ("ek hafta", "do din", "15 din"), and not a
+ * bare small number word ("ek", "do") with no rupee word next to it: no wage, advance or bill is ₹1-₹9,
+ * while "ek" also means "a/one" in ordinary speech. "₹5", "paanch rupaye" and "do sau" still count.
+ */
+export function isMoneyRun(tokens: string[], run: NumberRun): boolean {
+  const near = tokens.slice(Math.max(0, run.start - 1), run.end + 2);
+  if (near.some((t) => CURRENCY.has(t))) return true;
+  if (!run.hasMultiplier && run.value < 100 && UNITS.has(tokens[run.end + 1] ?? "")) return false;
+  if (!run.hasMultiplier && !run.hasDigits && run.value < 10) return false;
+  return true;
+}
+
 /** The amount of money in a sentence: the largest number mentioned. */
 export function parseAmount(text: string): number | null {
   const tokens = normalize(text).split(" ").filter(Boolean);

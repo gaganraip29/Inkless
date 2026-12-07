@@ -32,16 +32,14 @@
     ]
   },
   {
-    "label": "360 hi 100% overview (T5)",
+    "label": "360 hi 100% money",
     "ok": true,
     "vw": 360,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Milna baaki ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "360 hi 100% job (T4)",
@@ -52,7 +50,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000",
       "Kul ₹700 ₹700 ₹0"
     ]
   },
@@ -64,8 +61,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 hi 100% houses",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 hi 100% house page",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000"
+      "Total suno"
     ]
   },
   {
@@ -81,16 +98,14 @@
     ]
   },
   {
-    "label": "360 hi 130% overview (T5)",
+    "label": "360 hi 130% money",
     "ok": true,
     "vw": 360,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Milna baaki ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "360 hi 130% job (T4)",
@@ -101,7 +116,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000",
       "Kul ₹700 ₹700 ₹0"
     ]
   },
@@ -113,8 +127,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 hi 130% houses",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 hi 130% house page",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000"
+      "Total suno"
     ]
   },
   {
@@ -130,16 +164,14 @@
     ]
   },
   {
-    "label": "360 mr 100% overview (T5)",
+    "label": "360 mr 100% money",
     "ok": true,
     "vw": 360,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "मिळायचे बाकी ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "360 mr 100% job (T4)",
@@ -150,7 +182,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000",
       "एकूण ₹700 ₹700 ₹0"
     ]
   },
@@ -162,8 +193,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 mr 100% houses",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 mr 100% house page",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000"
+      "एकूण ऐका"
     ]
   },
   {
@@ -179,16 +230,14 @@
     ]
   },
   {
-    "label": "360 mr 130% overview (T5)",
+    "label": "360 mr 130% money",
     "ok": true,
     "vw": 360,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "मिळायचे बाकी ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "360 mr 130% job (T4)",
@@ -199,7 +248,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000",
       "एकूण ₹700 ₹700 ₹0"
     ]
   },
@@ -211,8 +259,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 mr 130% houses",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 mr 130% house page",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000"
+      "एकूण ऐका"
     ]
   },
   {
@@ -228,16 +296,14 @@
     ]
   },
   {
-    "label": "360 en 100% overview (T5)",
+    "label": "360 en 100% money",
     "ok": true,
     "vw": 360,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Still to receive ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "360 en 100% job (T4)",
@@ -248,7 +314,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Still to receive ₹4,000",
       "Total ₹700 ₹700 ₹0"
     ]
   },
@@ -260,8 +325,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 en 100% houses",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 en 100% house page",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Still to receive ₹4,000"
+      "Hear total"
     ]
   },
   {
@@ -277,16 +362,14 @@
     ]
   },
   {
-    "label": "360 en 130% overview (T5)",
+    "label": "360 en 130% money",
     "ok": true,
     "vw": 360,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Still to receive ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "360 en 130% job (T4)",
@@ -297,7 +380,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Still to receive ₹4,000",
       "Total ₹700 ₹700 ₹0"
     ]
   },
@@ -309,8 +391,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 en 130% houses",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "360 en 130% house page",
+    "ok": true,
+    "vw": 360,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Still to receive ₹4,000"
+      "Hear total"
     ]
   },
   {
@@ -338,16 +440,14 @@
     ]
   },
   {
-    "label": "390 hi 100% overview (T5)",
+    "label": "390 hi 100% money",
     "ok": true,
     "vw": 390,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Milna baaki ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "390 hi 100% job (T4)",
@@ -358,7 +458,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000",
       "Kul ₹700 ₹700 ₹0"
     ]
   },
@@ -370,8 +469,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 hi 100% houses",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 hi 100% house page",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000"
+      "Total suno"
     ]
   },
   {
@@ -387,16 +506,14 @@
     ]
   },
   {
-    "label": "390 hi 130% overview (T5)",
+    "label": "390 hi 130% money",
     "ok": true,
     "vw": 390,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Milna baaki ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "390 hi 130% job (T4)",
@@ -407,7 +524,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000",
       "Kul ₹700 ₹700 ₹0"
     ]
   },
@@ -419,8 +535,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 hi 130% houses",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 hi 130% house page",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000"
+      "Total suno"
     ]
   },
   {
@@ -436,16 +572,14 @@
     ]
   },
   {
-    "label": "390 mr 100% overview (T5)",
+    "label": "390 mr 100% money",
     "ok": true,
     "vw": 390,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "मिळायचे बाकी ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "390 mr 100% job (T4)",
@@ -456,7 +590,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000",
       "एकूण ₹700 ₹700 ₹0"
     ]
   },
@@ -468,8 +601,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 mr 100% houses",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 mr 100% house page",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000"
+      "एकूण ऐका"
     ]
   },
   {
@@ -485,16 +638,14 @@
     ]
   },
   {
-    "label": "390 mr 130% overview (T5)",
+    "label": "390 mr 130% money",
     "ok": true,
     "vw": 390,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "मिळायचे बाकी ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "390 mr 130% job (T4)",
@@ -505,7 +656,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000",
       "एकूण ₹700 ₹700 ₹0"
     ]
   },
@@ -517,8 +667,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 mr 130% houses",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 mr 130% house page",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000"
+      "एकूण ऐका"
     ]
   },
   {
@@ -534,16 +704,14 @@
     ]
   },
   {
-    "label": "390 en 100% overview (T5)",
+    "label": "390 en 100% money",
     "ok": true,
     "vw": 390,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Still to receive ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "390 en 100% job (T4)",
@@ -554,7 +722,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Still to receive ₹4,000",
       "Total ₹700 ₹700 ₹0"
     ]
   },
@@ -566,8 +733,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 en 100% houses",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 en 100% house page",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Still to receive ₹4,000"
+      "Hear total"
     ]
   },
   {
@@ -583,16 +770,14 @@
     ]
   },
   {
-    "label": "390 en 130% overview (T5)",
+    "label": "390 en 130% money",
     "ok": true,
     "vw": 390,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Still to receive ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "390 en 130% job (T4)",
@@ -603,7 +788,6 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Still to receive ₹4,000",
       "Total ₹700 ₹700 ₹0"
     ]
   },
@@ -615,14 +799,34 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 en 130% houses",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "390 en 130% house page",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Still to receive ₹4,000"
+      "Hear total"
     ]
   },
   {
     "label": "768 hi 100% answer (T1, long name)",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -632,16 +836,14 @@
     ]
   },
   {
-    "label": "768 hi 100% overview (T5)",
+    "label": "768 hi 100% money",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Milna baaki ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "768 hi 100% job (T4)",
@@ -652,26 +854,45 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000",
       "Kul ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "768 hi 100% records",
     "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 hi 100% houses",
+    "ok": true,
     "vw": 768,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 hi 100% house page",
+    "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000"
+      "Total suno"
     ]
   },
   {
     "label": "768 hi 130% answer (T1, long name)",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -681,16 +902,14 @@
     ]
   },
   {
-    "label": "768 hi 130% overview (T5)",
+    "label": "768 hi 130% money",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Milna baaki ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "768 hi 130% job (T4)",
@@ -701,26 +920,45 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000",
       "Kul ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "768 hi 130% records",
     "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 hi 130% houses",
+    "ok": true,
     "vw": 768,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 hi 130% house page",
+    "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000"
+      "Total suno"
     ]
   },
   {
     "label": "768 mr 100% answer (T1, long name)",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -730,16 +968,14 @@
     ]
   },
   {
-    "label": "768 mr 100% overview (T5)",
+    "label": "768 mr 100% money",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "मिळायचे बाकी ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "768 mr 100% job (T4)",
@@ -750,26 +986,45 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000",
       "एकूण ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "768 mr 100% records",
     "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 mr 100% houses",
+    "ok": true,
     "vw": 768,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 mr 100% house page",
+    "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000"
+      "एकूण ऐका"
     ]
   },
   {
     "label": "768 mr 130% answer (T1, long name)",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -779,16 +1034,14 @@
     ]
   },
   {
-    "label": "768 mr 130% overview (T5)",
+    "label": "768 mr 130% money",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "मिळायचे बाकी ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "768 mr 130% job (T4)",
@@ -799,26 +1052,45 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000",
       "एकूण ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "768 mr 130% records",
     "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 mr 130% houses",
+    "ok": true,
     "vw": 768,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 mr 130% house page",
+    "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000"
+      "एकूण ऐका"
     ]
   },
   {
     "label": "768 en 100% answer (T1, long name)",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -828,16 +1100,14 @@
     ]
   },
   {
-    "label": "768 en 100% overview (T5)",
+    "label": "768 en 100% money",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Still to receive ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "768 en 100% job (T4)",
@@ -848,26 +1118,45 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Still to receive ₹4,000",
       "Total ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "768 en 100% records",
     "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 en 100% houses",
+    "ok": true,
     "vw": 768,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 en 100% house page",
+    "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Still to receive ₹4,000"
+      "Hear total"
     ]
   },
   {
     "label": "768 en 130% answer (T1, long name)",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -877,16 +1166,14 @@
     ]
   },
   {
-    "label": "768 en 130% overview (T5)",
+    "label": "768 en 130% money",
     "ok": true,
-    "vw": 768,
+    "vw": 753,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Still to receive ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "768 en 130% job (T4)",
@@ -897,26 +1184,45 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Still to receive ₹4,000",
       "Total ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "768 en 130% records",
     "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 en 130% houses",
+    "ok": true,
     "vw": 768,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "768 en 130% house page",
+    "ok": true,
+    "vw": 753,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Still to receive ₹4,000"
+      "Hear total"
     ]
   },
   {
     "label": "1440 hi 100% answer (T1, long name)",
     "ok": true,
-    "vw": 1440,
+    "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -926,16 +1232,14 @@
     ]
   },
   {
-    "label": "1440 hi 100% overview (T5)",
+    "label": "1440 hi 100% money",
     "ok": true,
-    "vw": 1440,
+    "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Milna baaki ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "1440 hi 100% job (T4)",
@@ -946,20 +1250,39 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000",
       "Kul ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "1440 hi 100% records",
     "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 hi 100% houses",
+    "ok": true,
     "vw": 1440,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 hi 100% house page",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000"
+      "Total suno"
     ]
   },
   {
@@ -975,27 +1298,24 @@
     ]
   },
   {
-    "label": "1440 hi 130% overview (T5)",
+    "label": "1440 hi 130% money",
     "ok": true,
     "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Milna baaki ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "1440 hi 130% job (T4)",
     "ok": true,
-    "vw": 1425,
+    "vw": 1440,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000",
       "Kul ₹700 ₹700 ₹0"
     ]
   },
@@ -1007,14 +1327,34 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 hi 130% houses",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 hi 130% house page",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Milna baaki ₹4,000"
+      "Total suno"
     ]
   },
   {
     "label": "1440 mr 100% answer (T1, long name)",
     "ok": true,
-    "vw": 1440,
+    "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -1024,16 +1364,14 @@
     ]
   },
   {
-    "label": "1440 mr 100% overview (T5)",
+    "label": "1440 mr 100% money",
     "ok": true,
-    "vw": 1440,
+    "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "मिळायचे बाकी ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "1440 mr 100% job (T4)",
@@ -1044,26 +1382,45 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000",
       "एकूण ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "1440 mr 100% records",
     "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 mr 100% houses",
+    "ok": true,
     "vw": 1440,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 mr 100% house page",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000"
+      "एकूण ऐका"
     ]
   },
   {
     "label": "1440 mr 130% answer (T1, long name)",
     "ok": true,
-    "vw": 1440,
+    "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -1073,16 +1430,14 @@
     ]
   },
   {
-    "label": "1440 mr 130% overview (T5)",
+    "label": "1440 mr 130% money",
     "ok": true,
-    "vw": 1440,
+    "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "मिळायचे बाकी ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "1440 mr 130% job (T4)",
@@ -1093,26 +1448,45 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000",
       "एकूण ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "1440 mr 130% records",
     "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 mr 130% houses",
+    "ok": true,
     "vw": 1440,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 mr 130% house page",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "मिळायचे बाकी ₹4,000"
+      "एकूण ऐका"
     ]
   },
   {
     "label": "1440 en 100% answer (T1, long name)",
     "ok": true,
-    "vw": 1440,
+    "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
@@ -1122,16 +1496,14 @@
     ]
   },
   {
-    "label": "1440 en 100% overview (T5)",
+    "label": "1440 en 100% money",
     "ok": true,
-    "vw": 1440,
+    "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Still to receive ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "1440 en 100% job (T4)",
@@ -1142,20 +1514,39 @@
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Still to receive ₹4,000",
       "Total ₹700 ₹700 ₹0"
     ]
   },
   {
     "label": "1440 en 100% records",
     "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 en 100% houses",
+    "ok": true,
     "vw": 1440,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 en 100% house page",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Still to receive ₹4,000"
+      "Hear total"
     ]
   },
   {
@@ -1171,27 +1562,24 @@
     ]
   },
   {
-    "label": "1440 en 130% overview (T5)",
+    "label": "1440 en 130% money",
     "ok": true,
     "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
-    "totals": [
-      "Still to receive ₹4,000"
-    ]
+    "totals": []
   },
   {
     "label": "1440 en 130% job (T4)",
     "ok": true,
-    "vw": 1425,
+    "vw": 1440,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],
     "icons": 0,
     "totals": [
-      "Still to receive ₹4,000",
       "Total ₹700 ₹700 ₹0"
     ]
   },
@@ -1203,8 +1591,28 @@
     "clipped": [],
     "glyphs": [],
     "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 en 130% houses",
+    "ok": true,
+    "vw": 1440,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
+    "label": "1440 en 130% house page",
+    "ok": true,
+    "vw": 1425,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
     "totals": [
-      "Still to receive ₹4,000"
+      "Hear total"
     ]
   },
   {
@@ -1232,6 +1640,16 @@
     ]
   },
   {
+    "label": "390 settings",
+    "ok": true,
+    "vw": 390,
+    "hScroll": false,
+    "clipped": [],
+    "glyphs": [],
+    "icons": 0,
+    "totals": []
+  },
+  {
     "label": "390 draft, voice failed",
     "ok": true,
     "vw": 390,
@@ -1242,7 +1660,7 @@
     "totals": []
   },
   {
-    "label": "390 change sheet",
+    "label": "390 change page",
     "ok": true,
     "vw": 390,
     "hScroll": false,
@@ -1252,9 +1670,9 @@
     "totals": []
   },
   {
-    "label": "1440 records panel",
+    "label": "1440 records",
     "ok": true,
-    "vw": 1440,
+    "vw": 1425,
     "hScroll": false,
     "clipped": [],
     "glyphs": [],

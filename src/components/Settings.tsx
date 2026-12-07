@@ -7,7 +7,8 @@ import {
 import { DOMESTIC } from "../vocab/domestic";
 import { speechSupported, voiceFor } from "../lib/speech";
 import { getKeys } from "../lib/upgrades";
-import { SCREEN_LANG_LABEL, SPOKEN_LANG_LABEL, t, getUi, tr } from "../lib/i18n";
+import { getQuality, setQuality, type Quality } from "../lib/quality";
+import { SCREEN_LANG_LONG, SPOKEN_LANG_LABEL, screenLangLabel, t, getUi, tr } from "../lib/i18n";
 import { getShell, setShell } from "../lib/shell";
 import { householdLabel, taskLabelUi } from "../lib/phrases";
 import { formatINR } from "../lib/numbers";
@@ -22,6 +23,7 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
 }) {
   const [msg, setMsg] = useState("");
   const [keys, setKeys] = useState({ sarvam: "", anthropic: "" });
+  const [quality, setQualityState] = useState<Quality>(getQuality());
   const [active, setActive] = useState({ sarvam: false, anthropic: false });
   const [restore, setRestore] = useState<{ backup: Backup; plan: RestorePlan; name: string } | null>(null);
   const [restoreErr, setRestoreErr] = useState("");
@@ -78,20 +80,20 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
       {msg && <div className="toast" role="status">{msg}</div>}
 
       <section className="card">
-        <h2>{t("language")}</h2>
+        <h2>{t("language")}{getUi() !== "en" ? " · Language" : ""}</h2>
+        <div className="field">{screenLangLabel()}
+          <div className="seg">
+            {(["en", "hi", "mr"] as ScreenLang[]).map((l) => (
+              <button key={l} className={`seg-btn ${screen === l ? "on" : ""}`} aria-pressed={screen === l} onClick={() => onScreen(l)} data-testid={`set-screen-${l}`}>{SCREEN_LANG_LONG[l]}</button>
+            ))}
+          </div>
+        </div>
         <div className="field">{t("spokenLang")}
           <div className="seg">
             {(["hi", "mr"] as Lang[]).map((l) => (
               <button key={l} className={`seg-btn ${worker.language === l ? "on" : ""}`} aria-pressed={worker.language === l} onClick={() => void setLang(l)} data-testid={`set-spoken-${l}`}>
                 {SPOKEN_LANG_LABEL[l]}
               </button>
-            ))}
-          </div>
-        </div>
-        <div className="field">{t("screenLang")}
-          <div className="seg">
-            {(["en", "hi", "mr"] as ScreenLang[]).map((l) => (
-              <button key={l} className={`seg-btn ${screen === l ? "on" : ""}`} aria-pressed={screen === l} onClick={() => onScreen(l)}>{SCREEN_LANG_LABEL[l]}</button>
             ))}
           </div>
         </div>
@@ -154,6 +156,19 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
         </div>
       </section>
 
+      <section className="card" data-testid="quality-choice">
+        <h2>{tr({ en: "Cloud mode", hi: "Cloud mode", mr: "क्लाउड मोड" })}</h2>
+        <p className="muted small">{tr({
+          en: "Used only with a Sarvam key. Best: words appear while you speak, the answer comes faster, Sarvam's natural voice, and unclear sentences (other people talking) are double-checked — about ₹0.10 per entry. Low cost: for testing — the phone's own voice, the recording is sent once after you stop — about ₹0.05 per entry.",
+          hi: "Sirf Sarvam key ke saath. Best: bolte samay shabd dikhte hain, jawab jaldi, Sarvam ki asli awaaz, aur saaf na ho to (beech mein koi aur bole) dobara jaanch — lagbhag ₹0.10 ek entry. Low cost: testing ke liye — phone ki apni awaaz, rukne ke baad ek baar bhejta hai — lagbhag ₹0.05 ek entry.",
+          mr: "फक्त Sarvam key सोबत. Best: बोलताना शब्द दिसतात, उत्तर लवकर, Sarvam चा नैसर्गिक आवाज, आणि अस्पष्ट वाक्य (मध्ये दुसरं कोणी बोललं) पुन्हा तपासलं जातं — सुमारे ₹0.10 एक नोंद. Low cost: चाचणीसाठी — फोनचा स्वतःचा आवाज, थांबल्यावर एकदाच पाठवतं — सुमारे ₹0.05 एक नोंद.",
+        })}</p>
+        <div className="seg" role="group" aria-label="Cloud mode">
+          <button className={`seg-btn ${quality === "best" ? "on" : ""}`} aria-pressed={quality === "best"} onClick={() => { setQuality("best"); setQualityState("best"); }} data-testid="quality-best">⚡ Best</button>
+          <button className={`seg-btn ${quality === "lowcost" ? "on" : ""}`} aria-pressed={quality === "lowcost"} onClick={() => { setQuality("lowcost"); setQualityState("lowcost"); }} data-testid="quality-lowcost">💰 Low cost</button>
+        </div>
+      </section>
+
       <details className="card advanced">
         <summary><b>🛠️ {t("advanced")}</b></summary>
         <h3>{t("diagnostics")}</h3>
@@ -164,10 +179,10 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
         </p>
         <h3>🔑 {t("keysTitle")}</h3>
         <p className="muted small">{t("keysExplain")}</p>
-        <label className="field">Sarvam API key {active.sarvam && "(saved)"}
+        <label className="field">Sarvam API key {active.sarvam && (keys.sarvam ? "(saved)" : "(from .env, dev server only)")}
           <input type="password" value={keys.sarvam} onChange={(e) => setKeys({ ...keys, sarvam: e.target.value })} autoComplete="off" />
         </label>
-        <label className="field">Anthropic API key {active.anthropic && "(saved)"}
+        <label className="field">Anthropic API key (optional, used only without a Sarvam key) {active.anthropic && "(saved)"}
           <input type="password" value={keys.anthropic} onChange={(e) => setKeys({ ...keys, anthropic: e.target.value })} autoComplete="off" />
         </label>
         <button className="small-btn primary" onClick={async () => {
@@ -193,7 +208,7 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
 }
 
 /** Name, spellings, summary language, tasks. Pay and leave terms are changed on the household page, with an effective month. */
-function HouseholdEditor({ h }: { h: Household }) {
+export function HouseholdEditor({ h }: { h: Household }) {
   const [open, setOpen] = useState(false);
   const up = (patch: Partial<Household>) => void db.households.update(h.id, patch);
   const ui = getUi();

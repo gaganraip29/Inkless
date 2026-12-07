@@ -16,9 +16,9 @@ import { DOMESTIC } from "../vocab/domestic";
 import type { PlayOutcome } from "../lib/speech";
 import { TYPE_ICON } from "./DraftCard";
 
-const APP_URL = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "https://gaganraip29.github.io/Inkless/";
+export const APP_URL = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "https://gaganraip29.github.io/Inkless/";
 
-function shiftMonth(month: string, n: number): string {
+export function shiftMonth(month: string, n: number): string {
   const [y, m] = month.split("-").map(Number);
   return monthKey(new Date(y, m - 1 + n, 1));
 }
@@ -181,7 +181,7 @@ export function HouseholdPage({ id, worker, households, say }: {
   );
 }
 
-function PaymentForm({ month, suggest, onSave, onCancel, initial }: {
+export function PaymentForm({ month, suggest, onSave, onCancel, initial }: {
   month: string; suggest: number; initial?: SalaryPayment;
   onSave: (v: { amount: number; pay_month: string; date: string; note: string }) => Promise<void>; onCancel: () => void;
 }) {
@@ -251,7 +251,7 @@ function PaymentRow({ pm }: { pm: SalaryPayment }) {
 }
 
 /** Change pay / leave terms from a chosen month. Earlier months keep their terms and totals. */
-function TermsForm({ h, month, onDone, onCancel }: { h: Household; month: string; onDone: () => void; onCancel: () => void }) {
+export function TermsForm({ h, month, onDone, onCancel }: { h: Household; month: string; onDone: () => void; onCancel: () => void }) {
   const cur = termsFor(h, month);
   const thisMonth = monthKey(new Date());
   const [from, setFrom] = useState(month > thisMonth ? month : shiftMonth(thisMonth, 1));
@@ -287,7 +287,7 @@ function TermsForm({ h, month, onDone, onCancel }: { h: Household; month: string
 
 type EntryFields = Pick<Entry, "household_id" | "date" | "type" | "tasks" | "amount">;
 
-function EntryForm({ initial, households, onSave, onCancel }: {
+export function EntryForm({ initial, households, onSave, onCancel }: {
   initial: EntryFields; households: Household[]; onSave: (v: EntryFields) => Promise<void>; onCancel: () => void;
 }) {
   const [v, setV] = useState<EntryFields>({ household_id: initial.household_id, date: initial.date, type: initial.type, tasks: [...initial.tasks], amount: initial.amount });

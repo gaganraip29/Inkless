@@ -91,8 +91,8 @@ export function wavMs(bytes: Uint8Array): number | null {
   return null;
 }
 
-/** Any recording the browser can decode -> 16 kHz mono 16-bit WAV. */
-export async function toWav16k(blob: Blob): Promise<Uint8Array> {
+/** Any recording the browser can decode -> 16 kHz mono samples (-1..1). */
+export async function decode16k(blob: Blob): Promise<Float32Array> {
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ac = new AC();
   let decoded: AudioBuffer;
@@ -107,11 +107,64 @@ export async function toWav16k(blob: Blob): Promise<Uint8Array> {
   src.buffer = decoded;
   src.connect(off.destination);
   src.start();
-  const rendered = await off.startRendering();
-  const f = rendered.getChannelData(0);
+  return (await off.startRendering()).getChannelData(0);
+}
+
+function toPcm16(f: Float32Array): Int16Array {
   const pcm = new Int16Array(f.length);
   for (let i = 0; i < f.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(f[i] * 32767)));
-  return encodeWav(pcm);
+  return pcm;
+}
+
+/** Any recording the browser can decode -> 16 kHz mono 16-bit WAV. */
+export async function toWav16k(blob: Blob): Promise<Uint8Array> {
+  return encodeWav(toPcm16(await decode16k(blob)));
+}
+
+/**
+ * Where the speech is in a recording: [first, last) sample, with a little room kept before and after
+ * (so a soft first or last syllable is never cut). null when nothing louder than the room was found.
+ * Each recording ends with the ~2 s of silence that told the app she had finished, and usually starts
+ * with a moment before she speaks; Sarvam bills every second it receives, so that silence is cut.
+ */
+export function speechBounds(samples: Float32Array, rate = 16_000, leadMs = 300, tailMs = 500): [number, number] | null {
+  const frame = Math.max(1, Math.round(rate * 0.02)); // 20 ms
+  const n = Math.floor(samples.length / frame);
+  if (n < 3) return null;
+  const rms = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let j = i * frame; j < (i + 1) * frame; j++) sum += samples[j] * samples[j];
+    rms[i] = Math.sqrt(sum / frame);
+  }
+  const sorted = Float32Array.from(rms).sort();
+  const noise = sorted[Math.floor(n * 0.1)];
+  const peak = sorted[n - 1];
+  const threshold = Math.max(0.012, noise * 3, Math.min(0.04, peak * 0.1));
+  if (peak < threshold) return null;
+  let first = 0;
+  while (first < n && rms[first] < threshold) first++;
+  let last = n - 1;
+  while (last > first && rms[last] < threshold) last--;
+  const start = Math.max(0, first * frame - Math.round((rate * leadMs) / 1000));
+  const end = Math.min(samples.length, (last + 1) * frame + Math.round((rate * tailMs) / 1000));
+  return [start, end];
+}
+
+/**
+ * The recording with the silence before and after the speech cut off, as a 16 kHz WAV, for sending to
+ * Sarvam. The original comes back unchanged when it cannot be decoded, holds no clear speech, or would
+ * lose less than half a second (not worth a bigger upload).
+ */
+export async function trimSilence(blob: Blob): Promise<Blob> {
+  try {
+    const f = await decode16k(blob);
+    const b = speechBounds(f);
+    if (!b || f.length - (b[1] - b[0]) < 8_000) return blob;
+    return new Blob([encodeWav(toPcm16(f.subarray(b[0], b[1]))) as BlobPart], { type: "audio/wav" });
+  } catch {
+    return blob;
+  }
 }
 
 /** File extension for a recording's type. */

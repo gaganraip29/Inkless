@@ -97,7 +97,7 @@ The same summary is also available in Hindi (मेरा हिसाब … �
 2. **Read-back is mandatory for money.** Speech recognition makes mistakes, so every entry is read back and saved only after *haan / ho / sahi*. A correction is spoken too: *"nahi, teen sau"* changes the amount and *"nahi, Verma ji"* changes the house. The app asks for **one missing field at a time** and never for the whole sentence again.
 3. **Every entry keeps what was said.** The raw transcript is stored and never edited. Edits keep a history, and deletes are soft. Either side can check what was recorded and when. That builds trust, not just storage.
 4. **Real Indian speech, in both scripts.** Chrome's Hindi recogniser returns Devanagari, people type Hinglish, and Marathi adds suffixes (वर्मांकडे, गुप्ते काकूंकडून) and compound numbers (पाचशे, अडीच हजार). The parser reads all of these: number words such as *dedh, dhai, saadhe, sawa, paune*; dates such as *kal, parson, somvar, 15 tarikh*; honorifics such as *ji, didi, kaku, tai, madam*; and fuzzy household names.
-5. **Keyless and backend-free by design.** There is no account, no login and no server holding anyone's data. The full product runs from a fresh clone with no keys. API keys switch on **quality upgrades** (Sarvam speech-to-text, and a Claude fallback for unclear sentences). They are never required.
+5. **Keyless and backend-free by design.** There is no account, no login and no server holding anyone's data. The full product runs from a fresh clone with no keys. API keys switch on **quality upgrades** (Sarvam speech-to-text, voice, and a Sarvam LLM fallback for unclear sentences, all on one Indian provider). They are never required.
 6. **Honest about offline.** We say *"entries are saved on your phone"*, not "works offline". The browser decides where recognition runs, and it may need a connection. Records are always stored and readable offline.
 7. **Built to extend.** A garage or tailor persona is a **vocabulary file**, not a rewrite. The repository includes a garage vocabulary, and a test shows the same parser handling *"Ravi ji ki gaadi ka puncture aur oil ho gaya"*.
 
@@ -120,7 +120,7 @@ The first build proved the core loop. The second iteration (merged on 30 Nov) ma
 | Check | Target in the PRD | Result |
 |---|---|---|
 | Utterances parsed correctly on the 30-sentence test set (Hinglish, Hindi in Devanagari, Marathi) | 25 / 30 (83%) | **30 / 30**. You can watch it live at `/#/bench`, with no setup. |
-| Unit tests (parser, numbers, dates, corrections, payday maths, summary) | — | **518 / 518 pass**, both locally (Node 20) and inside Docker |
+| Unit tests (parser, numbers, dates, corrections, payday maths, summary) | — | **550 / 550 pass**, both locally (Node 20) and inside Docker |
 | The PRD worked example (₹3,000; 2 leave allowed, 3 taken; ₹500 advance; ₹200 extra) | ₹2,600 | **₹2,600**, exactly, as a unit test |
 | Repo starts with no keys | Yes, from a fresh clone | **Yes.** `npm install && npm run dev` or `docker run` both work. `.env.example` lists optional keys only. |
 | Time from a finished sentence to the read-back | under 2 s (team target) | The parser runs locally in **under 1 ms**, so no network round-trip is needed for understanding. |
@@ -135,7 +135,7 @@ The first build proved the core loop. The second iteration (merged on 30 Nov) ma
 
 * **App:** a mobile-first PWA built with Vite, React and TypeScript. It can be installed to the home screen and opens without the browser bar.
 * **Speech in:** the browser Web Speech API with `hi-IN` or `mr-IN`, set once from her language choice. It stops after about 2 s of silence or a second tap. With a key, **Sarvam** speech-to-text is used instead, for code-mixed Hindi and Marathi.
-* **Understanding:** a **rule-based bilingual parser**, which is deterministic, fast, private and testable. The steps are: normalise the script → match the household (honorifics stripped; exact, prefix or fuzzy match on transliterated skeletons) → pick the intent from keyword sets → read the amount from digits or number words → resolve the date → read back, or ask for the single missing field. With a key, **Claude** (structured JSON output, the same Entry schema) is called **only** when the rules are unsure.
+* **Understanding:** a **rule-based bilingual parser**, which is deterministic, fast, private and testable. The steps are: normalise the script → match the household (honorifics stripped; exact, prefix or fuzzy match on transliterated skeletons) → pick the intent from keyword sets → read the amount from digits or number words → resolve the date → read back, or ask for the single missing field. With a key, **Sarvam's 105B model** (JSON mode, the same Entry schema, ~₹0.006 a sentence) is called **only** when the rules are unsure.
 * **Speech out:** the browser's `speechSynthesis`, reading Devanagari so Hindi and Marathi voices pronounce it naturally. Tones and vibration mark every state for workers who don't read.
 * **Storage:** IndexedDB through Dexie. There are three records (worker, household, entry). An entry stores `raw_text`, `confidence`, `confirmed`, `source` and its edit history.
 * **Payday:** one pure function, unit-tested before the UI was built:

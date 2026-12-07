@@ -1,5 +1,5 @@
 import { normalize, comparable } from "./normalize";
-import { findNumbers, formatINR, spokenNumber } from "./numbers";
+import { findNumbers, formatINR, isMoneyRun, spokenNumber } from "./numbers";
 import { resolveDate } from "./dates";
 import type { ScreenLang } from "./types";
 import type { PhraseFn } from "./phrases";
@@ -84,7 +84,7 @@ export function parseServices(raw: string): ServiceRow[] | null {
   const rows: ServiceRow[] = [];
   for (const clause of clauses) {
     const words = normalize(clause).split(" ");
-    const numbers = findNumbers(words);
+    const numbers = findNumbers(words).filter(n => isMoneyRun(words, n)); // "ek hafta" is not ₹1
     if (!numbers.length) {
       const zero = words.findIndex(w => /^(0|zero|शून्य)$/.test(w));
       if (zero >= 0) numbers.push({ start: zero, end: zero, value: 0, hasDigits: true, hasMultiplier: false });

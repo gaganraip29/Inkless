@@ -1,5 +1,5 @@
-// plan.md Phase 5 — design-system checks: contrast of every token pair, no colour reused from the classic
-// palette, and the "one icon" text filter.
+// Design-system checks (DESIGN.md): contrast of every token pair, no colour reused from the classic
+// palette, and the text filter that removes emoji from reused classic text (icons are SVG).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -26,10 +26,10 @@ export function contrast(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
-describe("palette (plan.md Phase 5)", () => {
-  it("has the plan's tokens in light and dark", () => {
-    expect(light).toMatchObject({ bg: "#F5F5F7", surface: "#FFFFFF", ink: "#1D1D1F", "ink-2": "#6E6E73", hairline: "#D2D2D7", accent: "#3C46D6", in: "#0B7A6F", out: "#5E5CE6", owed: "#B4530A", alert: "#C9184A" });
-    expect(dark).toMatchObject({ bg: "#000000", surface: "#1C1C1E", ink: "#F5F5F7", "ink-2": "#A1A1A6", hairline: "#38383A", accent: "#7D86FF", in: "#4FD1C1", out: "#9E9CFF", owed: "#FFB35C", alert: "#FF6B8B" });
+describe("palette (DESIGN.md)", () => {
+  it("has the redesign's tokens in light and dark", () => {
+    expect(light).toMatchObject({ bg: "#F6F2EA", surface: "#FFFFFF", ink: "#1E1A15", "ink-2": "#5E574E", accent: "#15675A", in: "#17743F", out: "#B8432A", owed: "#8A560C", alert: "#B42318" });
+    expect(dark).toMatchObject({ bg: "#0E1311", surface: "#18201D", ink: "#EEF3F0", "ink-2": "#A6B1AB", accent: "#5DCDB2", in: "#66D79C", out: "#FF9378", owed: "#F2BB62", alert: "#FF7D86" });
   });
   for (const [name, t] of [["light", light], ["dark", dark]] as const) {
     it(`${name}: body text and figures >= 7:1 on the background and the sheet`, () => {
@@ -37,7 +37,7 @@ describe("palette (plan.md Phase 5)", () => {
       expect(contrast(t.ink, t.surface)).toBeGreaterThanOrEqual(7);
     });
     it(`${name}: labels, direction words, links and errors >= 4.5:1`, () => {
-      for (const k of ["ink-2", "in", "out", "owed", "alert", "accent"]) {
+      for (const k of ["ink-2", "in", "out", "owed", "alert", "accent", "accent-strong"]) {
         expect(contrast(t[k], t.surface), `${k} on surface`).toBeGreaterThanOrEqual(4.5);
         expect(contrast(t[k], t.bg), `${k} on bg`).toBeGreaterThanOrEqual(4.5);
       }
@@ -66,5 +66,14 @@ describe("one icon: the text filter", () => {
     expect(stripIcons("शर्मा जी · ₹2,700")).toBe("शर्मा जी · ₹2,700");
     expect(hasIcon("Sharma ji ka kitna hua?")).toBe(false);
     expect(hasIcon("⏳ Unconfirmed")).toBe(true);
+  });
+});
+
+describe("white text on the filled 'done' and 'work day' marks", () => {
+  it("is readable in light and dark", () => {
+    expect(contrast(light["on-in"], light.in)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(dark["on-in"], dark.in)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(light["accent-ink"], light.accent)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(dark["accent-ink"], dark.accent)).toBeGreaterThanOrEqual(4.5);
   });
 });

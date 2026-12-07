@@ -12,3 +12,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** The .env SARVAM_API_KEY under `npm run dev` only; "" in every build and in tests (see vite.config.ts). */
+declare const __DEV_SARVAM_KEY__: string;

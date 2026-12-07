@@ -6,7 +6,7 @@ No API keys or environment variables are needed for anything on this page.
 
 | Platform | Command | What it checks |
 |---|---|---|
-| Linux / macOS / WSL | `bash scripts/verify.sh` | install → type-check → 518 unit tests → production build → Docker build, run, HTTP and content-type probes |
+| Linux / macOS / WSL | `bash scripts/verify.sh` | install → type-check → 557 unit tests → production build → Docker build, run, HTTP and content-type probes |
 | Windows PowerShell | `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` | the same |
 | Docker only | `docker build -f Dockerfile.test -t mera-hisaab-test .` | type-check + all unit tests inside a container |
 
@@ -62,16 +62,16 @@ Correction variants: `nahi, Verma ji` (household), `nahi, kal` (date), plain `na
 1. **Language change mid-draft:** Advance → type 450 → switch screen to मराठी → value still 450; Next → Correct → 425 → switch to Hinglish → value 425, card ₹425.
 2. **Offline manual entry (production build):** `npm run build && npx vite preview --port 8080`; open once online and wait for the service worker (`navigator.serviceWorker.ready`); stop the server (or use airplane mode on a phone); reload → app opens (JS/CSS served from cache storage); Advance 250 → Confirm → reload → the entry is still shown.
 
-### Single-mic interface (plan.md Phases 4–5)
+### Redesigned interface (DESIGN.md)
 
-Run `npm run build`, then `node scripts/test-v4.mjs` (headless Chrome).
+Run `npm run build`, then `node scripts/test-v4.mjs` (headless Chrome; Node 22+, or Node 20 with `node --experimental-websocket`).
 
 What it checks:
-- Every screen at 360, 390, 768 and 1440 px, at 100% and 130% text, in Hinglish, Marathi and English, with a long household name.
-- No horizontal scroll, no clipped figure, total or table cell, and only one icon (the mic).
-- Save / Change appear only after failed playback, and a double tap saves once.
+- Onboarding, Today, the answer card, Houses, a house page (calendar), Money, All entries and Settings at 360, 390, 768 and 1440 px, at 100% and 130% text, in Hinglish, Marathi and English, with a long household name.
+- No horizontal scroll; no clipped figure, total, title, button or table cell; no emoji or symbol glyphs as text (icons are SVG, always next to a word, and hidden from screen readers); one microphone.
+- A complete draft shows Yes / Change / Cancel, also when the read-back could not be played, and a double tap saves once.
 
-Screenshots go to `docs/screens/v4/`. The classic layout is still reachable with `?ui=v3`.
+Screenshots go to `docs/screens/v4/` (or `V4_SCREENS`). The classic layout is still reachable with `?ui=v3`.
 
 ## 5. Voice output
 

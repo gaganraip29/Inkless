@@ -77,3 +77,13 @@ it("rolls back the batch if a later row fails and restores backups idempotently"
   await resetAll(); await restoreBackup(backup.backup); await restoreBackup(backup.backup);
   expect(await db.services.count()).toBe(3); expect(await db.entries.count()).toBe(0);
 });
+it("answers an English 'still due' question with what is left, as a full sentence in each language", async () => {
+  const h = newHousehold("Sharma ji", 3000);
+  await db.households.put(h);
+  const a = await ask("How much money is still due from Sharma ji?");
+  expect(a.phrase("hi").en).toContain("still owes you ₹3,000");
+  expect(a.phrase("hi").speechLang).toBe("en"); // asked in English, so spoken in English
+  expect(a.phrase("hi").display).toContain("मिलना बाकी है");
+  expect(a.phrase("mr").display).toContain("येणे बाकी आहे");
+  expect(a.phrase("hi").display).not.toContain(" · ");
+});

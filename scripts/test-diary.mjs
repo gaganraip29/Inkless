@@ -76,7 +76,7 @@ try {
     Object.defineProperty(window,'SpeechRecognition',{value:Recognition});
   `});
   await call("Page.navigate", { url: url + "/?ui=v3" }); // the classic layout (the single-mic layout has scripts/test-v4.mjs)
-  await click(test("spoken-hi")); await click(test("start")); await wait("!!" + sel(test("mic")));
+  await click(test("spoken-hi")); await click(test("ob-next-1")); await click(test("ob-skip")); await click(test("start")); await wait("!!" + sel(test("mic")));
   const checkLarge = async () => {
     await run("document.documentElement.style.fontSize='26px'");
     assert.ok(await run("document.documentElement.scrollWidth<=360"), "Large text must fit at 360px");

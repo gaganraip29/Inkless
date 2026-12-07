@@ -181,7 +181,7 @@ class PcmTranscriber(private val context: Context) {
                 field("mode", "transcribe")
                 if (keyterms.isNotEmpty()) field("keyterms", org.json.JSONArray(keyterms.take(50)).toString())
                 out.writeBytes("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"pod.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
-                out.write(wav(pcm))
+                out.write(wav(trimSilence(pcm))) // Sarvam bills per second: send the speech, not the pauses
                 out.writeBytes("\r\n--$boundary--\r\n")
             }
             val code = conn.responseCode
@@ -199,6 +199,34 @@ class PcmTranscriber(private val context: Context) {
         private const val TAG = "PcmTranscriber"
         /** Sarvam's newest and most accurate speech-to-text model (saarika:v2.5 is retired). */
         const val SARVAM_STT_MODEL = "saaras:v4"
+
+        /**
+         * The speech in a 16 kHz recording, with 300 ms kept before and 500 ms after, and the silence around
+         * it cut (the same rule as speechBounds in src/lib/audio.ts). Unchanged when no clear speech is
+         * found or less than half a second would go.
+         */
+        fun trimSilence(pcm: ShortArray, rate: Int = 16_000): ShortArray {
+            val frame = rate / 50 // 20 ms
+            val n = pcm.size / frame
+            if (n < 3) return pcm
+            val rms = FloatArray(n) { i ->
+                var sum = 0.0
+                for (j in i * frame until (i + 1) * frame) { val x = pcm[j] / 32768.0; sum += x * x }
+                Math.sqrt(sum / frame).toFloat()
+            }
+            val sorted = rms.sortedArray()
+            val noise = sorted[(n * 0.1).toInt()]
+            val peak = sorted[n - 1]
+            val threshold = maxOf(0.012f, noise * 3, minOf(0.04f, peak * 0.1f))
+            if (peak < threshold) return pcm
+            var first = 0
+            while (first < n && rms[first] < threshold) first++
+            var last = n - 1
+            while (last > first && rms[last] < threshold) last--
+            val start = maxOf(0, first * frame - rate * 300 / 1000)
+            val end = minOf(pcm.size, (last + 1) * frame + rate * 500 / 1000)
+            return if (pcm.size - (end - start) < rate / 2) pcm else pcm.copyOfRange(start, end)
+        }
 
         fun toBytes(pcm: ShortArray): ByteArray {
             val b = ByteArray(pcm.size * 2)

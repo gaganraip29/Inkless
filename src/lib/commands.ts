@@ -13,6 +13,7 @@ export type Command =
   | { kind: "mute" }
   | { kind: "unmute" }
   | { kind: "end" } // "bas": end the hands-free session (a draft on screen is kept)
+  | { kind: "pause" } // "ruko", "ek minute": someone needs her; stop listening, keep everything
   | { kind: "continue" } // "aur ek": keep the session open for the next entry
   | { kind: "help" }
   | { kind: "language"; lang: ScreenLang }
@@ -24,6 +25,7 @@ const DETAIL = P("aur batao|aur bataiye|aur bolo|detail|details|sab batao|poora 
 const MUTE = P("chup|chup raho|chup ho jao|awaaz band|awaaz band karo|aawaz band|mute|stop talking|be quiet|quiet|चुप|चुप रहो|आवाज़ बंद|आवाज बंद|आवाज बंद कर|गप्प बस|शांत");
 const UNMUTE = P("awaaz chalu|awaaz chalu karo|aawaz chalu|bolo|unmute|speak again|turn voice on|voice on|आवाज़ चालू|आवाज चालू|आवाज चालू कर|बोला");
 const END = P("bas|bas karo|bas itna|bas ho gaya|band karo|that's all|thats all|that is all|stop listening|done for now|बस|बस करो|बस इतना|बंद करो|पुरे|पुरे झाले|संपले|थांब");
+const PAUSE = P("ruko|ruk jao|ruko zara|zara ruko|thoda ruko|ek minute|ek min|ek second|ek sec|ek minute ruko|do minute|baad mein|baad me|abhi nahi|wait|wait a minute|hold on|one minute|one second|रुको|रुक जाओ|ज़रा रुको|जरा रुको|थोड़ा रुको|एक मिनट|एक सेकंड|बाद में|अभी नहीं|थांबा|जरा थांबा|थांब जरा|एक मिनिट|नंतर");
 const CONTINUE = P("aur ek|ek aur entry|aur likhna hai|haan aur ek|next|one more entry|और एक|एक और एंट्री|आणखी एक नोंद");
 const HELP = P("help|madad|madad karo|kya bolu|kya bol sakti hoon|kya bol sakta hoon|kya bolna hai|what can i say|how does this work|मदद|क्या बोलूं|क्या बोल सकती हूँ|मदत|काय बोलू|काय बोलू शकते");
 const LANG: [ScreenLang, string[]][] = [
@@ -54,6 +56,7 @@ export function parseCommand(text: string, parties: Household[] = []): Command |
   if (whole(n, DETAIL)) return { kind: "detail" };
   if (whole(n, MUTE)) return { kind: "mute" };
   if (whole(n, UNMUTE)) return { kind: "unmute" };
+  if (whole(n, PAUSE)) return { kind: "pause" };
   if (whole(n, END)) return { kind: "end" };
   if (whole(n, CONTINUE)) return { kind: "continue" };
   if (whole(n, HELP)) return { kind: "help" };
