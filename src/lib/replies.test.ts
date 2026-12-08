@@ -7,17 +7,18 @@ import { parseUtterance } from "./parser";
 import { entryReadBack } from "./replies";
 import type { Lang, ScreenLang } from "./types";
 
-const LANGS: ScreenLang[] = ["en", "hi", "mr"];
+const LANGS: ScreenLang[] = ["en", "hi", "mr", "kn", "ta", "te"];
+const UNIT: Record<ScreenLang, string> = { en: "rupees", hi: "रुपये", mr: "रुपये", kn: "ರೂಪಾಯಿ", ta: "ரூபாய்", te: "రూపాయలు" };
 const words = (s: string) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}₹]/u.test(w)).length;
 const DIRECTION: Record<"in" | "out" | "owed", Record<ScreenLang, RegExp>> = {
-  in: { en: /\b(gave you|paid you|got|received|paid this month)\b/i, hi: /मिला|मिली/, mr: /मिळाली|मिळाला|मिळाले/ },
-  out: { en: /\byou paid\b/i, hi: /दिए/, mr: /दिले/ },
-  owed: { en: /\byou owe\b/i, hi: /देना है/, mr: /द्यायचे आहेत/ },
+  in: { en: /\b(gave you|paid you|got|received|paid this month)\b/i, hi: /मिला|मिली/, mr: /मिळाली|मिळाला|मिळाले/, kn: /ಸಿಕ್ಕ|ಬಂದ/, ta: /கிடைத்த|வந்த/, te: /వచ్చ/ },
+  out: { en: /\byou paid\b/i, hi: /दिए/, mr: /दिले/, kn: /ಕೊಟ್ಟ/, ta: /கொடுத்த/, te: /ఇచ్చ/ },
+  owed: { en: /\byou owe\b/i, hi: /देना है/, mr: /द्यायचे आहेत/, kn: /ಕೊಡಬೇಕು/, ta: /கொடுக்க வேண்டும்/, te: /ఇవ్వాలి/ },
 };
-const DAY: Record<ScreenLang, RegExp> = { en: /\b(today|yesterday|on \d+)\b/i, hi: /आज|कल|को/, mr: /आज|काल|ला/ };
-const ZERO: Record<ScreenLang, string> = { en: "zero rupees", hi: "ज़ीरो रुपये", mr: "शून्य रुपये" };
+const DAY: Record<ScreenLang, RegExp> = { en: /\b(today|yesterday|on \d+)\b/i, hi: /आज|कल|को/, mr: /आज|काल|ला/, kn: /ಇವತ್ತು|ನಿನ್ನೆ|ರಂದು/, ta: /இன்று|நேற்று|அன்று/, te: /ఈరోజు|నిన్న|\d+న/ };
+const ZERO: Record<ScreenLang, string> = { en: "zero rupees", hi: "ज़ीरो रुपये", mr: "शून्य रुपये", kn: "0 ರೂಪಾಯಿ", ta: "0 ரூபாய்", te: "0 రూపాయలు" };
 
-describe("every reply template × 3 languages", () => {
+describe("every reply template × 6 languages", () => {
   const speechLengths: number[] = [];
   for (const s of SAMPLES) {
     for (const l of LANGS) {
@@ -26,7 +27,7 @@ describe("every reply template × 3 languages", () => {
         // Exact money: digits on screen, the amount in words when spoken.
         for (const n of s.amounts) {
           expect(ph.display).toContain(`₹${formatINR(n)}`);
-          expect(ph.speech.toLowerCase()).toContain(`${spokenNumber(n, l)} ${l === "en" ? "rupees" : "रुपये"}`);
+          expect(ph.speech.toLowerCase()).toContain(`${spokenNumber(n, l)} ${UNIT[l]}`);
         }
         if (s.zero) expect(ph.speech).toContain(ZERO[l]);
         if (s.none) {
@@ -49,6 +50,13 @@ describe("every reply template × 3 languages", () => {
         if (l === "hi") {
           expect(ph.display).not.toMatch(/[ऀ-ॿ]/);
           expect(ph.speech).toMatch(/[ऀ-ॿ]/);
+        }
+        // Kannada, Tamil and Telugu: their own script on screen and in speech, never Devanagari.
+        const script = { kn: /[ಀ-೿]/, ta: /[஀-௿]/, te: /[ఀ-౿]/ }[l as "kn" | "ta" | "te"];
+        if (script) {
+          expect(ph.speech).toMatch(script);
+          expect(ph.display).toMatch(script);
+          expect(`${ph.display} ${ph.speech}`).not.toMatch(/[ऀ-ॿ]/);
         }
       });
     }
@@ -114,6 +122,15 @@ describe("voice control replies", () => {
     expect(ph.en).toContain("Marathi");
     expect(ph.display).toContain("Marathi");
     expect(voice.language("en")("hi" as Lang).en).toContain("English");
+  });
+  it("'Tamil la pesu' is confirmed in Tamil script, and the English screen says Tamil", async () => {
+    const { voice } = await import("./replies");
+    for (const [l, word, name] of [["kn", "ಕನ್ನಡದಲ್ಲಿ", "Kannada"], ["ta", "தமிழில்", "Tamil"], ["te", "తెలుగులో", "Telugu"]] as const) {
+      const ph = voice.language(l)(l);
+      expect(ph.speechLang).toBe(l);
+      expect(ph.speech).toContain(word);
+      expect(ph.en).toContain(name);
+    }
   });
 });
 

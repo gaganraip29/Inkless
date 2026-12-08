@@ -50,7 +50,8 @@ class NativeRecognition {
       this.sub = h;
       if (this.ended) { void h.remove(); return; }
       // Start only once the listener is registered, so no early result is lost.
-      return Echo.startRecognition({ lang: this.lang });
+      // No internet: ask Android for its offline recogniser (the language pack downloaded on the phone).
+      return Echo.startRecognition({ lang: this.lang, preferOffline: typeof navigator !== "undefined" && navigator.onLine === false });
     }).catch((e: { code?: string; message?: string }) => {
       this.onerror?.({ error: e?.code ?? e?.message ?? "not-allowed" });
       this.end();

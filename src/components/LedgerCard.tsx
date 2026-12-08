@@ -22,19 +22,19 @@ export function LedgerCard({ convo, households }: { convo: Convo; households: Ho
   const target = d.settles ? p.open?.find((o) => o.id === d.settles) : undefined;
   return (
     <section className={`draft card ledger-card kind-${d.kind} ${complete ? "" : "incomplete"}`} data-testid="draft-card" aria-label={t("checkEntry")}>
-      <div className="draft-kicker">{d.kind === "obligation" ? tr({ en: "Money to pay · not paid yet", hi: "Dena hai · abhi diya nahi", mr: "द्यायचे आहे · अजून दिले नाही" }) : tr({ en: "Payment made", hi: "Paisa diya", mr: "पैसे दिले" })}</div>
+      <div className="draft-kicker">{d.kind === "obligation" ? tr({ en: "Money to pay · not paid yet", hi: "Dena hai · abhi diya nahi", mr: "द्यायचे आहे · अजून दिले नाही", kn: "ಕೊಡಬೇಕಾದ ಹಣ · ಇನ್ನೂ ಕೊಟ್ಟಿಲ್ಲ", ta: "கொடுக்க வேண்டிய பணம் · இன்னும் கொடுக்கவில்லை", te: "ఇవ్వాల్సిన డబ్బు · ఇంకా ఇవ్వలేదు" }) : tr({ en: "Payment made", hi: "Paisa diya", mr: "पैसे दिले", kn: "ಹಣ ಕೊಟ್ಟಿದ್ದು", ta: "பணம் கொடுத்தது", te: "డబ్బు ఇచ్చింది" })}</div>
       <div className="draft-main" data-testid="draft-summary">
-        <MoneyLine amount={d.amount} dir={d.kind === "obligation" ? "owed" : "out"} who={who || tr({ en: "Who?", hi: "Kisko?", mr: "कोणाला?" })} size="xl" />
-        <div className="draft-date">📅 {dayLabel(d.date)}{d.label === "advance" ? ` · ${t("advance")}` : ""}{!h && d.party_name ? ` · ${tr({ en: "new person", hi: "naya vyakti", mr: "नवीन व्यक्ती" })}` : ""}</div>
+        <MoneyLine amount={d.amount} dir={d.kind === "obligation" ? "owed" : "out"} who={who || tr({ en: "Who?", hi: "Kisko?", mr: "कोणाला?", kn: "ಯಾರು?", ta: "யார்?", te: "ఎవరు?" })} size="xl" />
+        <div className="draft-date">📅 {dayLabel(d.date)}{d.label === "advance" ? ` · ${t("advance")}` : ""}{!h && d.party_name ? ` · ${tr({ en: "new person", hi: "naya vyakti", mr: "नवीन व्यक्ती", kn: "ಹೊಸ ವ್ಯಕ್ತಿ", ta: "புதிய நபர்", te: "కొత్త వ్యక్తి" })}` : ""}</div>
         {target && (
           <div className="settle-note" data-testid="settle-note">
-            {tr({ en: "Counts against", hi: "Is bakaya mein ginega", mr: "या बाकीत धरले जाईल" })}: ₹{formatINR(target.amount)} ({target.date}) · {tr({ en: "left after this", hi: "iske baad baaki", mr: "यानंतर बाकी" })} ₹{formatINR(Math.max(0, target.left - (d.amount ?? 0)))}
+            {tr({ en: "Counts against", hi: "Is bakaya mein ginega", mr: "या बाकीत धरले जाईल", kn: "ಇದರಿಂದ ಕಳೆಯಿರಿ", ta: "இதிலிருந்து கழி", te: "దీని నుండి తీసివేయి" })}: ₹{formatINR(target.amount)} ({target.date}) · {tr({ en: "left after this", hi: "iske baad baaki", mr: "यानंतर बाकी", kn: "ಇದರ ನಂತರ ಉಳಿದದ್ದು", ta: "இதன் பிறகு மீதம்", te: "దీని తర్వాత మిగిలింది" })} ₹{formatINR(Math.max(0, target.left - (d.amount ?? 0)))}
           </div>
         )}
         {d.kind === "payment_out" && (p.open?.length ?? 0) > 0 && (
           <label className="check">
             <input type="checkbox" checked={!!d.settles} onChange={(e) => convo.patchLedger({ settles: e.target.checked ? p.open![0].id : null })} />
-            {tr({ en: "Count this against money I owe", hi: "Ise bakaya mein gino", mr: "हे बाकीत धरा" })}
+            {tr({ en: "Count this against money I owe", hi: "Ise bakaya mein gino", mr: "हे बाकीत धरा", kn: "ನಾನು ಕೊಡಬೇಕಾದ ಹಣದಿಂದ ಕಳೆಯಿರಿ", ta: "நான் கொடுக்க வேண்டிய பணத்திலிருந்து கழி", te: "నేను ఇవ్వాల్సిన డబ్బు నుండి తీసివేయి" })}
           </label>
         )}
       </div>
@@ -55,7 +55,7 @@ export function LedgerCard({ convo, households }: { convo: Convo; households: Ho
           <div className="seg">
             {(["obligation", "payment_out"] as const).map((k) => (
               <button key={k} type="button" className={`seg-btn ${d.kind === k ? "on" : ""}`} aria-pressed={d.kind === k} onClick={() => convo.patchLedger({ kind: k, settles: null })}>
-                {k === "obligation" ? tr({ en: "◷ To pay", hi: "◷ Dena hai", mr: "◷ द्यायचे" }) : tr({ en: "↑ Paid", hi: "↑ Diya", mr: "↑ दिले" })}
+                {k === "obligation" ? tr({ en: "◷ To pay", hi: "◷ Dena hai", mr: "◷ द्यायचे", kn: "◷ ಕೊಡಬೇಕು", ta: "◷ கொடுக்க வேண்டும்", te: "◷ ఇవ్వాలి" }) : tr({ en: "↑ Paid", hi: "↑ Diya", mr: "↑ दिले", kn: "↑ ಕೊಟ್ಟಿದೆ", ta: "↑ கொடுத்தது", te: "↑ ఇచ్చింది" })}
               </button>
             ))}
           </div>
@@ -81,7 +81,7 @@ export function SalaryCard({ convo, households }: { convo: Convo; households: Ho
   const saving = convo.saveState === "saving";
   return (
     <section className="draft card" data-testid="draft-card">
-      <div className="draft-kicker">{tr({ en: "Salary received · settles the month", hi: "Tankhwah mili · hisaab barabar", mr: "पगार मिळाला · हिशोब पूर्ण" })}</div>
+      <div className="draft-kicker">{tr({ en: "Salary received · settles the month", hi: "Tankhwah mili · hisaab barabar", mr: "पगार मिळाला · हिशोब पूर्ण", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು · ತಿಂಗಳು ಮುಗಿಯಿತು", ta: "சம்பளம் கிடைத்தது · மாதம் முடிந்தது", te: "జీతం వచ్చింది · నెల పూర్తయింది" })}</div>
       <MoneyLine amount={s.amount} dir="in" who={h ? householdLabel(h, getUi()) : ""} size="xl" />
       <VoiceLine voice={convo.voice} />
       <div className="confirm-bar">

@@ -2,7 +2,7 @@
 
 **🔗 Live demo: https://gaganraip29.github.io/Inkless/** (Chrome recommended; allow the microphone) · Requires **Node 20+** to build locally (see `.nvmrc`), or just use Docker.
 
-**A voice-first work diary for domestic workers.** After each job, the worker says one short sentence in Hindi, Hinglish or Marathi. The app keeps a dated record of work, leave, advances and extra tasks for each household. On payday she asks *"Sharma ji ka kitna hua?"*, hears the total read aloud, and sends the employer a clear summary on WhatsApp.
+**A voice-first work diary for domestic workers.** After each job, the worker says one short sentence in Hindi, Hinglish, Marathi, Kannada, Tamil, Telugu or English. The app keeps a dated record of work, leave, advances and extra tasks for each household. On payday she asks *"Sharma ji ka kitna hua?"*, hears the total read aloud, and sends the employer a clear summary on WhatsApp.
 
 > Team **Inkless** · *India Runs on Voice* (Scaler × Wispr Flow), Round 2
 > **Pitch deck (28 slides, with app screenshots): [docs/Mera-Hisaab-Pitch-Deck.pdf](docs/Mera-Hisaab-Pitch-Deck.pdf)** · full pitch text: **[PITCH.md](PITCH.md)** · how to test: **[TESTING.md](TESTING.md)** · the product requirements are in **[docs/PRD.pdf](docs/PRD.pdf)** · the build notes are in **[BUILD_LOG.md](BUILD_LOG.md)**
@@ -17,13 +17,13 @@
 ...
 🗣️  "Sharma ji ka kitna hua?"
 💰  "Sharma ji, November: 27 din kaam, 3 chutti, 500 advance, 200 extra. Aapka hisaab: ₹2,600."
-📤  Share → Sharma ji gets the summary on WhatsApp, in English, Hindi or Marathi.
+📤  Share → Sharma ji gets the summary on WhatsApp, in English, Hindi, Marathi, Kannada, Tamil or Telugu.
 ```
 
 
 ## 📱 Android app (Play Store) + Echo Pod
 
-The same app is also a native Android app (Capacitor), with Android's own speech recognition and voices, plus a **Scan for Echo Pod** button. The Echo Pod is a Bluetooth LE microphone: hold its button, speak, and let go, and the sentence goes into the diary in Hindi, Marathi or English.
+The same app is also a native Android app (Capacitor), with Android's own speech recognition and voices, plus a **Scan for Echo Pod** button. The Echo Pod is a Bluetooth LE microphone: hold its button, speak, and let go, and the sentence goes into the diary in any of the six languages.
 Build, test and publish: **[android/PLAY_STORE.md](android/PLAY_STORE.md)** · one command: `powershell -ExecutionPolicy Bypass -File androiduild-release.ps1`
 
 ---
@@ -182,7 +182,7 @@ leave deduction = max(0, leave days − allowed leave) × round(monthly pay / wo
 | App shell | Vite + React 18 + TypeScript PWA | — |
 | Speech in | Browser Web Speech API, `hi-IN` / `mr-IN` / `en-IN` | Sarvam **`saaras:v4`**, its newest and most accurate speech-to-text, told to expect the household names (keyterms). Key entered in Settings, stored on that phone only |
 | Understanding | Rule-based parser with a bilingual lexicon | Sarvam **`sarvam-105b-conversations`** (same Sarvam key, JSON mode, ~0.3 s, ~₹0.006 a sentence), used only when the rules are unsure. Claude Opus 5.5 is used instead only if an Anthropic key is saved and no Sarvam key |
-| Speech out | `speechSynthesis`, auto-selecting the most natural **female** Hindi/Marathi voice on the device (no key); tones when none exists | Sarvam **`bulbul:v4-flash`** neural voice (same key), a female Ishita voice in Hindi, Marathi or English |
+| Speech out | `speechSynthesis`, auto-selecting the most natural **female** voice on the device for the language she spoke (no key); tones when none exists | Sarvam **`bulbul:v4-flash`** neural voice (same key), Ishita (female) in Hindi, Marathi and English; Chaitra in Kannada, Kavitha in Telugu, and Gokul (male: Sarvam lists no female Tamil voice for this model) in Tamil |
 | Storage | IndexedDB through Dexie | — |
 | Share | Web Share API, or a `wa.me` link | — |
 | Hosting | Any static host; Docker image with nginx | — |
@@ -265,6 +265,12 @@ Without keys, the app behaves exactly the same, minus the upgrade. If an upgrade
 
 * **Speech recognition is done by the browser.** Chrome may send audio to a server-based service, so voice input may need a connection. Entries are always stored and readable offline.
 * **Marathi task words and number words** are covered for common forms. A native speaker still needs to review them.
+* **Kannada, Tamil and Telugu** (added Dec 2026): screen text, spoken replies, task words, number words, dates and
+  language-switch phrases were written without a native speaker. Each language needs a native-speaker review
+  before workers rely on it. Tests: `src/lib/southern.test.ts`.
+* **Southern-language voices offline:** the phone needs a Kannada / Tamil / Telugu voice installed in its
+  text-to-speech engine (Google TTS includes them; Settings → Text-to-speech → Install voice data). A Hindi voice
+  cannot read these scripts, so without one the app shows the text and plays a tone.
 * **Read-back voice:** many phones have a Hindi TTS voice, and fewer have Marathi. When Marathi is missing, the app uses a Hindi voice to read the Devanagari text. When no Indic voice exists at all, the app shows the text and plays a tone.
 * **Payday figures are the worker's record.** The app does not rule on who is right.
 * The **interviews and the pilot** described in the pitch are plans and hypotheses. They are not results.

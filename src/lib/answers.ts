@@ -46,24 +46,24 @@ export interface MoneyAnswer {
 }
 
 export const DIR_LABEL: Record<Direction, Record<ScreenLang, string>> = {
-  in: { en: "Received", hi: "मिला", mr: "मिळाले" },
-  out: { en: "Paid", hi: "दिया", mr: "दिले" },
-  owed: { en: "To pay", hi: "देना है", mr: "द्यायचे" },
-  none: { en: "Note", hi: "नोट", mr: "नोंद" },
+  in: { en: "Received", hi: "मिला", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದ್ದು", ta: "கிடைத்தது", te: "వచ్చింది" },
+  out: { en: "Paid", hi: "दिया", mr: "दिले", kn: "ಕೊಟ್ಟಿದ್ದು", ta: "கொடுத்தது", te: "ఇచ్చింది" },
+  owed: { en: "To pay", hi: "देना है", mr: "द्यायचे", kn: "ಕೊಡಬೇಕು", ta: "கொடுக்க வேண்டும்", te: "ఇవ్వాలి" },
+  none: { en: "Note", hi: "नोट", mr: "नोंद", kn: "ಸೂಚನೆ", ta: "குறிப்பு", te: "గమనిక" },
 };
 
 export function periodWords(period: string, today: Date, l: ScreenLang): string {
-  if (!period) return { en: "so far", hi: "अब तक", mr: "आतापर्यंत" }[l];
-  if (period === iso(today)) return { en: "today", hi: "आज", mr: "आज" }[l];
+  if (!period) return { en: "so far", hi: "अब तक", mr: "आतापर्यंत", kn: "ಇಲ್ಲಿಯವರೆಗೆ", ta: "இதுவரை", te: "ఇప్పటివరకు" }[l];
+  if (period === iso(today)) return { en: "today", hi: "आज", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" }[l];
   if (period.length === 7) {
-    if (period === monthKey(today)) return { en: "this month", hi: "इस महीने", mr: "या महिन्यात" }[l];
+    if (period === monthKey(today)) return { en: "this month", hi: "इस महीने", mr: "या महिन्यात", kn: "ಈ ತಿಂಗಳು", ta: "இந்த மாதம்", te: "ఈ నెల" }[l];
     const prev = monthKey(new Date(today.getFullYear(), today.getMonth() - 1, 1));
-    if (period === prev) return { en: "last month", hi: "पिछले महीने", mr: "मागच्या महिन्यात" }[l];
-    return { en: `in ${monthLabel(period, "en")}`, hi: `${monthLabel(period, "hi")} में`, mr: `${monthLabel(period, "mr")} मध्ये` }[l];
+    if (period === prev) return { en: "last month", hi: "पिछले महीने", mr: "मागच्या महिन्यात", kn: "ಹಿಂದಿನ ತಿಂಗಳು", ta: "கடந்த மாதம்", te: "గత నెల" }[l];
+    return { en: `in ${monthLabel(period, "en")}`, hi: `${monthLabel(period, "hi")} में`, mr: `${monthLabel(period, "mr")} मध्ये`, kn: `${monthLabel(period, "kn")} ನಲ್ಲಿ`, ta: `${monthLabel(period, "ta")} மாதத்தில்`, te: `${monthLabel(period, "te")} లో` }[l];
   }
   return fromIso(period).toLocaleDateString(l === "en" ? "en-IN" : `${l}-IN`, { day: "numeric", month: "long" });
 }
-const all3 = (f: (l: ScreenLang) => string): Record<ScreenLang, string> => ({ en: f("en"), hi: f("hi"), mr: f("mr") });
+const all3 = (f: (l: ScreenLang) => string): Record<ScreenLang, string> => ({ en: f("en"), hi: f("hi"), mr: f("mr"), kn: f("kn"), ta: f("ta"), te: f("te") });
 
 export function partyLabel(h: Household | undefined, l: ScreenLang, fallback = "?"): string {
   if (!h) return fallback;
@@ -80,17 +80,17 @@ function ledgerRow(r: LedgerEntry, parties: Household[], left?: number): Breakdo
     direction: r.kind === "obligation" ? "owed" : "out",
     hl: r.kind === "obligation" ? (adv ? "Advance bakaya" : "Bakaya") : (adv ? "Advance diya" : "Diya"),
     label: r.kind === "obligation"
-      ? { en: adv ? "Advance owed" : "Amount owed", hi: adv ? "एडवांस बकाया" : "बकाया रकम", mr: adv ? "उचल बाकी" : "बाकी रक्कम" }
-      : { en: adv ? "Advance payment" : "Payment", hi: adv ? "एडवांस भुगतान" : "भुगतान", mr: adv ? "उचल भरणा" : "भरणा" },
+      ? { en: adv ? "Advance owed" : "Amount owed", hi: adv ? "एडवांस बकाया" : "बकाया रकम", mr: adv ? "उचल बाकी" : "बाकी रक्कम", kn: adv ? "ಅಡ್ವಾನ್ಸ್ ಬಾಕಿ" : "ಬಾಕಿ ಮೊತ್ತ", ta: adv ? "அட்வான்ஸ் நிலுவை" : "நிலுவைத் தொகை", te: adv ? "అడ్వాన్స్ బాకీ" : "బాకీ మొత్తం" }
+      : { en: adv ? "Advance payment" : "Payment", hi: adv ? "एडवांस भुगतान" : "भुगतान", mr: adv ? "उचल भरणा" : "भरणा", kn: adv ? "ಅಡ್ವಾನ್ಸ್ ಪಾವತಿ" : "ಪಾವತಿ", ta: adv ? "அட்வான்ஸ் செலுத்தியது" : "செலுத்தியது", te: adv ? "అడ్వాన్స్ చెల్లింపు" : "చెల్లింపు" },
     note: r.kind === "obligation" && left != null
-      ? all3((l) => left === 0 ? { en: "settled", hi: "चुक गया", mr: "चुकते" }[l] : `${{ en: "left", hi: "बाकी", mr: "बाकी" }[l]} ₹${formatINR(left)}`)
-      : r.kind === "payment_out" && r.settles ? all3((l) => ({ en: "counted against money to pay", hi: "बकाया में गिना", mr: "बाकीत धरले" }[l])) : undefined,
+      ? all3((l) => left === 0 ? { en: "settled", hi: "चुक गया", mr: "चुकते", kn: "ತೀರಿದೆ", ta: "தீர்ந்தது", te: "తీరింది" }[l] : `${{ en: "left", hi: "बाकी", mr: "बाकी", kn: "ಉಳಿದಿದೆ", ta: "மீதம்", te: "మిగిలింది" }[l]} ₹${formatINR(left)}`)
+      : r.kind === "payment_out" && r.settles ? all3((l) => ({ en: "counted against money to pay", hi: "बकाया में गिना", mr: "बाकीत धरले", kn: "ಕೊಡಬೇಕಾದ ಹಣದಿಂದ ಕಳೆಯಲಾಗಿದೆ", ta: "கொடுக்க வேண்டிய பணத்தில் கழிக்கப்பட்டது", te: "ఇవ్వాల్సిన డబ్బు నుండి తీసివేయబడింది" }[l])) : undefined,
   };
 }
 
 function entryRow(e: Entry, parties: Household[]): BreakdownRow {
   const h = parties.find((p) => p.id === e.household_id);
-  return { id: e.id, date: e.date, partyName: h?.display_name ?? "?", who: whoOf(h), amount: e.amount, direction: "in", raw: e.raw_text, hl: "Advance mila", label: { en: "Advance", hi: "एडवांस", mr: "उचल" } };
+  return { id: e.id, date: e.date, partyName: h?.display_name ?? "?", who: whoOf(h), amount: e.amount, direction: "in", raw: e.raw_text, hl: "Advance mila", label: { en: "Advance", hi: "एडवांस", mr: "उचल", kn: "ಅಡ್ವಾನ್ಸ್", ta: "அட்வான்ஸ்", te: "అడ్వాన్స్" } };
 }
 
 type Query = { measure: Measure; partyId: string | null; partyName: string | null; period: string; periodGiven: boolean; candidates?: PartyHit[] };
@@ -142,17 +142,17 @@ async function answerInner(q: Query, parties: Household[], today: Date, lang: Sc
     const HL: Record<string, string> = { pay: "Mahine ki tankhwah", adv: "− Mila advance", extra: "+ Extra kaam", leave: "− Chutti katauti", due: "= Mahine ka banta", salary: "− Mili tankhwah" };
     const row = (id: string, label: Record<ScreenLang, string>, amount: number, direction: Direction): BreakdownRow => ({ id: `${h.id}:${month}:${id}`, date: month, partyName: h.display_name, label, amount, direction, hl: HL[id] });
     const rows: BreakdownRow[] = [
-      row("pay", { en: "Monthly salary", hi: "महीने की तनख्वाह", mr: "मासिक पगार" }, pd.monthly_pay, "none"),
-      ...(pd.advances ? [row("adv", { en: "− Advances received", hi: "− मिला एडवांस", mr: "− मिळालेली उचल" }, pd.advances, "in")] : []),
-      ...(pd.extras ? [row("extra", { en: "+ Extra work", hi: "+ एक्स्ट्रा काम", mr: "+ जादा काम" }, pd.extras, "none")] : []),
-      ...(pd.leave_deduction ? [row("leave", { en: "− Leave deduction", hi: "− छुट्टी कटौती", mr: "− सुट्टी कपात" }, pd.leave_deduction, "none")] : []),
-      row("due", { en: "= Due for the month", hi: "= महीने का बनता", mr: "= महिन्याचे देय" }, pd.due, "none"),
-      ...(pd.received ? [row("salary", { en: "− Salary received", hi: "− मिली तनख्वाह", mr: "− मिळालेला पगार" }, pd.received, "in")] : []),
+      row("pay", { en: "Monthly salary", hi: "महीने की तनख्वाह", mr: "मासिक पगार", kn: "ತಿಂಗಳ ಸಂಬಳ", ta: "மாதச் சம்பளம்", te: "నెల జీతం" }, pd.monthly_pay, "none"),
+      ...(pd.advances ? [row("adv", { en: "− Advances received", hi: "− मिला एडवांस", mr: "− मिळालेली उचल", kn: "− ಸಿಕ್ಕ ಅಡ್ವಾನ್ಸ್", ta: "− கிடைத்த அட்வான்ஸ்", te: "− వచ్చిన అడ్వాన్స్" }, pd.advances, "in")] : []),
+      ...(pd.extras ? [row("extra", { en: "+ Extra work", hi: "+ एक्स्ट्रा काम", mr: "+ जादा काम", kn: "+ ಹೆಚ್ಚುವರಿ ಕೆಲಸ", ta: "+ கூடுதல் வேலை", te: "+ అదనపు పని" }, pd.extras, "none")] : []),
+      ...(pd.leave_deduction ? [row("leave", { en: "− Leave deduction", hi: "− छुट्टी कटौती", mr: "− सुट्टी कपात", kn: "− ರಜೆ ಕಡಿತ", ta: "− லீவு பிடித்தம்", te: "− సెలవు కోత" }, pd.leave_deduction, "none")] : []),
+      row("due", { en: "= Due for the month", hi: "= महीने का बनता", mr: "= महिन्याचे देय", kn: "= ಈ ತಿಂಗಳು ಬರಬೇಕಾದ್ದು", ta: "= இந்த மாதம் வர வேண்டியது", te: "= ఈ నెల రావాల్సింది" }, pd.due, "none"),
+      ...(pd.received ? [row("salary", { en: "− Salary received", hi: "− मिली तनख्वाह", mr: "− मिळालेला पगार", kn: "− ಸಿಕ್ಕ ಸಂಬಳ", ta: "− கிடைத்த சம்பளம்", te: "− వచ్చిన జీతం" }, pd.received, "in")] : []),
     ];
     return {
       phrase, ctx: { ...ctx, period: month },
       insight: {
-        title: all3((l) => `${b.excess > 0 ? { en: "Received more than due", hi: "बनता से ज़्यादा मिला", mr: "देयपेक्षा जास्त मिळाले" }[l] : { en: "Still to receive", hi: "मिलना बाकी", mr: "मिळायचे बाकी" }[l]} · ${name(l)}`),
+        title: all3((l) => `${b.excess > 0 ? { en: "Received more than due", hi: "बनता से ज़्यादा मिला", mr: "देयपेक्षा जास्त मिळाले", kn: "ಬರಬೇಕಾದ್ದಕ್ಕಿಂತ ಹೆಚ್ಚು ಸಿಕ್ಕಿದೆ", ta: "வர வேண்டியதைவிட அதிகம் கிடைத்தது", te: "రావాల్సిన దానికంటే ఎక్కువ వచ్చింది" }[l] : { en: "Still to receive", hi: "मिलना बाकी", mr: "मिळायचे बाकी", kn: "ಇನ್ನೂ ಸಿಗಬೇಕು", ta: "இன்னும் கிடைக்க வேண்டும்", te: "ఇంకా రావాలి" }[l]} · ${name(l)}`),
         amount: b.recorded ? (b.excess > 0 ? b.excess : b.amount) : null, direction: b.excess > 0 ? "in" : "owed", partyName: h.display_name,
         period: all3((l) => periodWords(month, today, l)), rows: b.recorded ? rows : [], excluded: draftNote,
         measure: "balance_due", periodKey: month, who: whoOf(h),
@@ -167,9 +167,9 @@ async function answerInner(q: Query, parties: Household[], today: Date, lang: Sc
     return {
       phrase, ctx: { ...ctx, period },
       insight: {
-        title: all3((l) => `${{ en: "Salary received", hi: "मिली तनख्वाह", mr: "मिळालेला पगार" }[l]} · ${name(l)}`),
+        title: all3((l) => `${{ en: "Salary received", hi: "मिली तनख्वाह", mr: "मिळालेला पगार", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" }[l]} · ${name(l)}`),
         amount: si.recorded ? si.total : null, direction: "in", partyName: h.display_name, period: all3((l) => periodWords(period, today, l)),
-        rows: si.items.map((p) => ({ id: p.id, date: p.date, partyName: h.display_name, who: whoOf(h), amount: p.amount, direction: "in" as const, raw: p.note, hl: "Tankhwah", label: { en: "Salary", hi: "तनख्वाह", mr: "पगार" } })),
+        rows: si.items.map((p) => ({ id: p.id, date: p.date, partyName: h.display_name, who: whoOf(h), amount: p.amount, direction: "in" as const, raw: p.note, hl: "Tankhwah", label: { en: "Salary", hi: "तनख्वाह", mr: "पगार", kn: "ಸಂಬಳ", ta: "சம்பளம்", te: "జీతం" } })),
         excluded: draftNote, measure: "salary_received", periodKey: period, who: whoOf(h),
       },
     };
@@ -190,9 +190,9 @@ async function answerInner(q: Query, parties: Household[], today: Date, lang: Sc
     return {
       phrase, ctx,
       insight: {
-        title: all3((l) => q.partyId ? `${{ en: "Left to pay", hi: "देना बाकी", mr: "द्यायचे बाकी" }[l]} · ${name(l)}` : { en: "Left to pay · everyone", hi: "देना बाकी · सब", mr: "द्यायचे बाकी · सगळे" }[l]),
+        title: all3((l) => q.partyId ? `${{ en: "Left to pay", hi: "देना बाकी", mr: "द्यायचे बाकी", kn: "ಕೊಡಲು ಉಳಿದದ್ದು", ta: "கொடுக்க மீதம்", te: "ఇవ్వడానికి మిగిలింది" }[l]} · ${name(l)}` : { en: "Left to pay · everyone", hi: "देना बाकी · सब", mr: "द्यायचे बाकी · सगळे", kn: "ಕೊಡಲು ಉಳಿದದ್ದು · ಎಲ್ಲರಿಗೂ", ta: "கொடுக்க மீதம் · எல்லோருக்கும்", te: "ఇవ్వడానికి మిగిలింది · అందరికీ" }[l]),
         amount: tp.recorded ? tp.left : null, direction: "owed", partyName: h?.display_name ?? null,
-        period: all3((l) => ({ en: "as of today", hi: "आज तक", mr: "आजपर्यंत" }[l])), rows: breakdown, excluded: draftNote,
+        period: all3((l) => ({ en: "as of today", hi: "आज तक", mr: "आजपर्यंत", kn: "ಇವತ್ತಿನವರೆಗೆ", ta: "இன்று வரை", te: "ఈరోజు వరకు" }[l])), rows: breakdown, excluded: draftNote,
         measure: "to_pay", periodKey: "", who: h ? whoOf(h) : null,
       },
     };
@@ -205,7 +205,7 @@ async function answerInner(q: Query, parties: Household[], today: Date, lang: Sc
     return {
       phrase, ctx,
       insight: {
-        title: all3((l) => `${{ en: "Paid", hi: "दिया", mr: "दिले" }[l]}${q.partyId ? ` · ${name(l)}` : ""}`),
+        title: all3((l) => `${{ en: "Paid", hi: "दिया", mr: "दिले", kn: "ಕೊಟ್ಟಿದ್ದು", ta: "கொடுத்தது", te: "ఇచ్చింది" }[l]}${q.partyId ? ` · ${name(l)}` : ""}`),
         amount: po.recorded ? po.total : null, direction: "out", partyName: h?.display_name ?? null,
         period: all3((l) => periodWords(q.period, today, l)), rows: po.items.map((p) => ledgerRow(p, parties)), excluded: draftNote,
         measure: "paid_out", periodKey: q.period, who: h ? whoOf(h) : null,
@@ -222,7 +222,7 @@ async function answerInner(q: Query, parties: Household[], today: Date, lang: Sc
   return {
     phrase, ctx: { ...ctx, period },
     insight: {
-      title: all3((l) => `${{ en: "Advance received", hi: "एडवांस मिला", mr: "उचल मिळाली" }[l]} · ${name(l)}`),
+      title: all3((l) => `${{ en: "Advance received", hi: "एडवांस मिला", mr: "उचल मिळाली", kn: "ಅಡ್ವಾನ್ಸ್ ಸಿಕ್ಕಿತು", ta: "அட்வான்ஸ் கிடைத்தது", te: "అడ్వాన్స్ వచ్చింది" }[l]} · ${name(l)}`),
       amount: ai.recorded ? ai.total : null, direction: "in", partyName: h?.display_name ?? null,
       period: all3((l) => periodWords(period, today, l)), rows: ai.items.map((e) => entryRow(e, parties)), excluded: draftNote,
       measure: "advance_in", periodKey: period, who: h ? whoOf(h) : null,

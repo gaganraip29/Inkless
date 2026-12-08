@@ -2,6 +2,7 @@
 // Desktop: main column for the interaction + a side panel with the records behind the answer.
 // Phone: one column; the side panel opens with "View records".
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LANG_NAME_NATIVE, SPOKEN_LANGS } from "../lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
 import { isEmployer, type EntryType, type Household, type Worker } from "../lib/types";
 import type { useConversation } from "../useConversation";
@@ -25,6 +26,9 @@ type Convo = ReturnType<typeof useConversation>;
 const EXAMPLES = {
   hi: ["Sharma ji se ₹300 advance mila", "Sharma ji ko ₹500 dena hai", "Maine Sharma ji ko ₹500 diye", "Sharma ji ko kitna dena baaki hai?", "Naya ghar add karo", "Aaj Activa ke 700 mile"],
   mr: ["शर्मा काकूंकडून पाचशे रुपये उचल घेतली", "शर्मा काकूंना पाचशे रुपये द्यायचे आहेत", "शर्मा ताईंचा हिशोब किती झाला", "आज कुठे काम केलं"],
+  kn: ["ಶರ್ಮಾ ಅವರು 300 ರೂಪಾಯಿ ಅಡ್ವಾನ್ಸ್ ಕೊಟ್ಟರು", "ಶರ್ಮಾ ಅವರಿಗೆ 500 ರೂಪಾಯಿ ಕೊಡಬೇಕು", "ಶರ್ಮಾ ಅವರ ಲೆಕ್ಕ ಎಷ್ಟು?", "ಹೊಸ ಮನೆ ಸೇರಿಸಿ"],
+  ta: ["சர்மா 300 ரூபாய் அட்வான்ஸ் கொடுத்தாங்க", "சர்மாவுக்கு 500 ரூபாய் கொடுக்க வேண்டும்", "சர்மா கணக்கு எவ்வளவு?", "புது வீடு சேர்"],
+  te: ["శర్మ గారు 300 రూపాయలు అడ్వాన్స్ ఇచ్చారు", "శర్మ గారికి 500 రూపాయలు ఇవ్వాలి", "శర్మ గారి లెక్క ఎంత?", "కొత్త ఇల్లు చేర్చు"],
 };
 
 export function Home({ convo, worker, households, online, demo }: { convo: Convo; worker: Worker; households: Household[]; online: boolean; demo: boolean }) {
@@ -65,7 +69,7 @@ export function Home({ convo, worker, households, online, demo }: { convo: Convo
     <>
       {insight && lastApp?.kind === "answer" ? <InsightPanel insight={insight} /> : (
         <section className="side-quick">
-          <p className="eyebrow">{tr({ en: "Quick entry", hi: "Jaldi entry", mr: "पटकन नोंद" })}</p>
+          <p className="eyebrow">{tr({ en: "Quick entry", hi: "Jaldi entry", mr: "पटकन नोंद", kn: "ತ್ವರಿತ ನಮೂದು", ta: "விரைவுப் பதிவு", te: "త్వరిత నమోదు" })}</p>
           {employers.length === 0 && <FirstHousehold />}
           <div className="hh-grid compact">
             {employers.map((h) => <HouseCard key={h.id} h={h} p={paydays.get(h.id)!} convo={convo} />)}
@@ -79,13 +83,13 @@ export function Home({ convo, worker, households, online, demo }: { convo: Convo
     <div className="assistant">
       <div className="assist-main">
         {demo && (
-          <section className="demo-questions card" aria-label={tr({ en: "Demo questions", hi: "Demo sawaal", mr: "डेमो प्रश्न" })}>
-            <p className="eyebrow">🧪 {tr({ en: "Try asking — answers come from the demo diary", hi: "Poochh kar dekhiye — jawab demo diary se", mr: "विचारून पाहा — उत्तरे डेमो वहीतून" })}</p>
+          <section className="demo-questions card" aria-label={tr({ en: "Demo questions", hi: "Demo sawaal", mr: "डेमो प्रश्न", kn: "ಡೆಮೊ ಪ್ರಶ್ನೆಗಳು", ta: "டெமோ கேள்விகள்", te: "డెమో ప్రశ్నలు" })}>
+            <p className="eyebrow">🧪 {tr({ en: "Try asking — answers come from the demo diary", hi: "Poochh kar dekhiye — jawab demo diary se", mr: "विचारून पाहा — उत्तरे डेमो वहीतून", kn: "ಕೇಳಿ ನೋಡಿ — ಉತ್ತರಗಳು ಡೆಮೊ ಡೈರಿಯಿಂದ ಬರುತ್ತವೆ", ta: "கேட்டுப் பாருங்கள் — பதில்கள் டெமோ டைரியிலிருந்து வரும்", te: "అడిగి చూడండి — జవాబులు డెమో డైరీ నుండి వస్తాయి" })}</p>
             <div className="chips">{DEMO_QUESTIONS.map((q) => <button key={q} className="chip strong" onClick={() => convo.submitText(q)} data-testid="demo-question">{q}</button>)}</div>
           </section>
         )}
 
-        <section className="composer" aria-label={tr({ en: "Speak or type", hi: "Boliye ya likhiye", mr: "बोला किंवा लिहा" })}>
+        <section className="composer" aria-label={tr({ en: "Speak or type", hi: "Boliye ya likhiye", mr: "बोला किंवा लिहा", kn: "ಮಾತಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ", ta: "பேசுங்கள் அல்லது டைப் செய்யுங்கள்", te: "మాట్లాడండి లేదా టైప్ చేయండి" })}>
           <button className={`mic ${convo.phase}`} onClick={convo.toggleMic} aria-label={micLabel} data-testid="mic">
             <span className="mic-icon" aria-hidden>{micIcon}</span>
             <span className="mic-text">{micLabel}</span>
@@ -96,9 +100,9 @@ export function Home({ convo, worker, households, online, demo }: { convo: Convo
             <button className="small-btn primary" type="submit" disabled={!text.trim()}>{t("send")}</button>
           </form>
           <div className="composer-meta">
-            <label className="mic-locale">{tr({ en: "Mic language", hi: "Mic ki bhasha", mr: "माइकची भाषा" })}
+            <label className="mic-locale">{tr({ en: "Mic language", hi: "Mic ki bhasha", mr: "माइकची भाषा", kn: "ಮೈಕ್ ಭಾಷೆ", ta: "மைக் மொழி", te: "మైక్ భాష" })}
               <select value={convo.micLang} onChange={(e) => convo.chooseMicLang(e.target.value as typeof convo.micLang)}>
-                <option value="hi">हिंदी</option><option value="mr">मराठी</option><option value="en">English</option>
+                {[...SPOKEN_LANGS, "en" as const].map((l) => <option key={l} value={l}>{LANG_NAME_NATIVE[l]}</option>)}
               </select>
             </label>
             {!online && <span className="offline-chip">📴 {t("offline")}</span>}
@@ -126,13 +130,13 @@ export function Home({ convo, worker, households, online, demo }: { convo: Convo
             <p className="answer-text"><span aria-hidden>{lastApp.kind === "saved" ? "✅ " : lastApp.kind === "error" ? "⚠️ " : ""}</span>{turnText(lastApp)}</p>
             <div className="row wrap">
               <button className="small-btn" onClick={() => void convo.replay()} data-testid="replay">{t("hearAgain")}</button>
-              {insight && lastApp.kind === "answer" && <button className="small-btn only-phone" onClick={() => setShowSide((s) => !s)} aria-expanded={showSide} data-testid="view-records">{tr({ en: "View records", hi: "Records dekho", mr: "नोंदी पाहा" })}</button>}
+              {insight && lastApp.kind === "answer" && <button className="small-btn only-phone" onClick={() => setShowSide((s) => !s)} aria-expanded={showSide} data-testid="view-records">{tr({ en: "View records", hi: "Records dekho", mr: "नोंदी पाहा", kn: "ದಾಖಲೆಗಳನ್ನು ನೋಡಿ", ta: "பதிவுகளைப் பாருங்கள்", te: "రికార్డులు చూడండి" })}</button>}
             </div>
             {!p && <VoiceLine voice={convo.voice} compact />}
           </div>
         )}
         {convo.choices.length > 0 && (
-          <div className="choices" role="group" aria-label={tr({ en: "Choices", hi: "Vikalp", mr: "पर्याय" })}>
+          <div className="choices" role="group" aria-label={tr({ en: "Choices", hi: "Vikalp", mr: "पर्याय", kn: "ಆಯ್ಕೆಗಳು", ta: "தேர்வுகள்", te: "ఎంపికలు" })}>
             {convo.choices.map((c) => <button key={c.label} className="small-btn choice" onClick={() => convo.submitText(c.label)}>{c.label}</button>)}
           </div>
         )}
@@ -170,7 +174,7 @@ export function Home({ convo, worker, households, online, demo }: { convo: Convo
         )}
         <div className="only-phone">{!insight || lastApp?.kind !== "answer" ? side : null}</div>
       </div>
-      <aside className="assist-side only-wide" aria-label={tr({ en: "Details", hi: "Vivaran", mr: "तपशील" })}>{side}</aside>
+      <aside className="assist-side only-wide" aria-label={tr({ en: "Details", hi: "Vivaran", mr: "तपशील", kn: "ವಿವರಗಳು", ta: "விவரங்கள்", te: "వివరాలు" })}>{side}</aside>
     </div>
   );
 }
@@ -259,7 +263,7 @@ export function AddHouseForm({ onAdded, role = "employer" }: { onAdded?: (id: st
   };
   return (
     <form className="add-house" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-      <label className="field">{role === "person" ? tr({ en: "Name (e.g. Ramesh bhai)", hi: "Naam (jaise Ramesh bhai)", mr: "नाव (जसं रमेश भाऊ)" }) : t("houseName")}
+      <label className="field">{role === "person" ? tr({ en: "Name (e.g. Ramesh bhai)", hi: "Naam (jaise Ramesh bhai)", mr: "नाव (जसं रमेश भाऊ)", kn: "ಹೆಸರು (ಉದಾ. ರಮೇಶ್)", ta: "பெயர் (எ.கா. ரமேஷ்)", te: "పేరు (ఉదా. రమేష్)" }) : t("houseName")}
         <input value={name} onChange={(e) => { setName(e.target.value); setDup(null); }} data-testid="new-house-name" autoComplete="off" />
       </label>
       {role === "employer" && (
@@ -267,8 +271,8 @@ export function AddHouseForm({ onAdded, role = "employer" }: { onAdded?: (id: st
           <input type="number" inputMode="numeric" min={0} value={pay} onChange={(e) => setPay(e.target.value)} data-testid="new-house-pay" />
         </label>
       )}
-      {dup && <p className="voice-line warn" role="alert">{tr({ en: `${dup} is already saved.`, hi: `${dup} pehle se save hai.`, mr: `${dup} आधीच जतन आहे.` })}</p>}
-      <button className="small-btn primary" type="submit" disabled={!name.trim() || busy} data-testid="new-house-add">{role === "person" ? tr({ en: "＋ Add person", hi: "＋ Vyakti jodo", mr: "＋ व्यक्ती जोडा" }) : t("addHouse")}</button>
+      {dup && <p className="voice-line warn" role="alert">{tr({ en: `${dup} is already saved.`, hi: `${dup} pehle se save hai.`, mr: `${dup} आधीच जतन आहे.`, kn: `${dup} ಈಗಾಗಲೇ ಉಳಿಸಲಾಗಿದೆ.`, ta: `${dup} ஏற்கனவே சேமிக்கப்பட்டுள்ளது.`, te: `${dup} ఇప్పటికే సేవ్ అయింది.` })}</p>}
+      <button className="small-btn primary" type="submit" disabled={!name.trim() || busy} data-testid="new-house-add">{role === "person" ? tr({ en: "＋ Add person", hi: "＋ Vyakti jodo", mr: "＋ व्यक्ती जोडा", kn: "＋ ವ್ಯಕ್ತಿ ಸೇರಿಸಿ", ta: "＋ நபரைச் சேர்", te: "＋ వ్యక్తిని చేర్చు" }) : t("addHouse")}</button>
     </form>
   );
 }

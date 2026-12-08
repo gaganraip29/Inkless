@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-// Fonts are self-hosted for offline use (plan.md Phase 5): Inter + Noto Sans Devanagari, variable weights.
+// Fonts are self-hosted for offline use (plan.md Phase 5): Inter + Noto Sans Devanagari, Kannada, Tamil and Telugu, variable weights.
 import "./v4/fonts.css";
 // Both interfaces ship in the entry bundle (so both are precached for offline use); only one is applied.
 import classicCss from "./styles.css?inline";

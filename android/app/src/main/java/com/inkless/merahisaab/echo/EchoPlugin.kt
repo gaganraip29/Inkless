@@ -18,6 +18,8 @@ import android.util.Log
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.provider.Settings
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
@@ -34,6 +36,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val GOOGLE_SPEECH = "com.google.android.tts" // Speech services by Google
 
 /**
  * Native features the WebView cannot provide, exposed to the web app as the "Echo" plugin:
@@ -211,13 +215,17 @@ class EchoPlugin : Plugin() {
 
     private fun beginRecognition(call: PluginCall) {
         val lang = call.getString("lang") ?: langTag
+        val preferOffline = call.getBoolean("preferOffline") ?: false
         main.post {
             runCatching { phoneRecognizer?.destroy() }
             stopMic(discard = true)
             if (!SpeechRecognizer.isRecognitionAvailable(context)) {
                 call.reject("service-not-allowed", "service-not-allowed"); return@post
             }
-            val rec = SpeechRecognizer.createSpeechRecognizer(context)
+            // No internet: Android 12+'s on-device recognizer when the phone has one, else the usual one told
+            // to prefer its offline language pack (EXTRA_PREFER_OFFLINE below).
+            val onDevice = preferOffline && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            val rec = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
             phoneRecognizer = rec
             // Test lab (Android 13+): the app records the mic itself and hands the same sound to the same
             // recognizer through a pipe, so the recording is exactly what the recognizer heard.
@@ -248,6 +256,7 @@ class EchoPlugin : Plugin() {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+                if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 if (source != null && Build.VERSION.SDK_INT >= 33) {
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
@@ -358,7 +367,10 @@ class EchoPlugin : Plugin() {
         speaker.voices { list ->
             val arr = JSArray()
             list.forEach { v ->
-                arr.put(JSObject().put("name", v.name).put("lang", v.locale.toLanguageTag()).put("local", !v.isNetworkConnectionRequired))
+                arr.put(
+                    JSObject().put("name", v.name).put("lang", v.locale.toLanguageTag()).put("local", !v.isNetworkConnectionRequired)
+                        .put("installed", !v.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)),
+                )
             }
             call.resolve(JSObject().put("voices", arr))
         }
@@ -376,6 +388,36 @@ class EchoPlugin : Plugin() {
 
     @PluginMethod
     fun stopSpeaking(call: PluginCall) { speaker.stop(); call.resolve() }
+
+    /** Opens Android's own voice screens so she (or the person setting up the phone) can download offline voices. */
+    @PluginMethod
+    fun openVoiceSetup(call: PluginCall) {
+        val intents = when (call.getString("what")) {
+            "tts-install" -> listOf(
+                Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage("com.google.android.tts"),
+                Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA),
+                Intent("com.android.settings.TTS_SETTINGS"),
+            )
+            // Offline listening: the "add offline languages" screen of Speech services by Google (the phone's
+            // recognizer on most phones, e.g. Xiaomi), then its language settings, then Android's voice input.
+            "voice-input" -> listOf(
+                Intent().setClassName(GOOGLE_SPEECH, "com.google.android.libraries.speech.modelmanager.languagepack.settings.AddLanguagesActivity"),
+                Intent("com.google.android.libraries.speech.modelmanager.languagepack.settings.SettingsActivity").setPackage(GOOGLE_SPEECH),
+                Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+                Intent(Settings.ACTION_INPUT_METHOD_SETTINGS),
+            )
+            else -> listOf(Intent("com.android.settings.TTS_SETTINGS"))
+        }
+        val activity = activity
+        val opened = intents.any { i ->
+            runCatching {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (i.resolveActivity(context.packageManager) == null) return@runCatching false
+                (activity ?: context).startActivity(i); true
+            }.getOrDefault(false)
+        }
+        call.resolve(JSObject().put("opened", opened))
+    }
 
     // ------------------------------------------------------------------ Echo Pod
 

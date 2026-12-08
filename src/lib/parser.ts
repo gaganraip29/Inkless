@@ -2,7 +2,7 @@
 //  1. normalise  2. match household  3. pick intent  4. read amount  5. resolve date
 //  6. all fields found -> read back; one missing -> ask for that field only.
 import type { Draft, EntryType, Household, HouseholdDraft, ParseResult } from "./types";
-import { comparable, isDevanagari, normalize, similarity, tokenize, translit } from "./normalize";
+import { comparable, isDevanagari, isSouthernScript, normalize, similarity, southernToDevanagari, tamilFold, tokenize, tokenSays, translit } from "./normalize";
 import { LEX, hasAny } from "./lexicon";
 import { findNumbers, isMoneyRun, type NumberRun } from "./numbers";
 import { resolveDate, resolveMonth, iso } from "./dates";
@@ -34,7 +34,7 @@ function stopWithVocab(vocab: Vocabulary): Set<string> {
 const DATE_WORDS = new Set(
   ["aaj", "aj", "kal", "kall", "kaal", "parson", "parso", "parva", "today", "yesterday", "आज", "कल", "काल", "परसों", "परसो", "परवा",
     "somvar", "mangalvar", "budhvar", "guruvar", "shukravar", "shanivar", "ravivar", "itvaar", "सोमवार", "मंगलवार", "मंगळवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार",
-    "tarikh", "तारीख"].map(normalize),
+    "tarikh", "तारीख", "ಇವತ್ತು", "ನಿನ್ನೆ", "ಮೊನ್ನೆ", "இன்று", "நேத்து", "நேற்று", "ఈరోజు", "నిన్న", "మొన్న"].map(normalize),
 );
 
 // ---------------------------------------------------------------- household
@@ -53,6 +53,8 @@ export function matchHousehold(tokens: string[], households: Household[], stop: 
     // "sharmaji" -> "sharma"; Marathi "शर्मांकडे" handled by prefix match below
     const bare = tok.replace(/(ji|jee|जी)$/u, "") || tok;
     const tc = comparable(bare);
+    // Tamil has one letter for k/g, t/d, p/b and ch/s/j: compare both sides folded the same way
+    const tamil = /[\u0b80-\u0bff]/.test(bare);
     for (const h of households) {
       for (const alias of [...h.aliases, h.display_name.replace(/\s+(ji|jee)$/i, "")]) {
         const a = normalize(alias);
@@ -64,6 +66,11 @@ export function matchHousehold(tokens: string[], households: Household[], stop: 
           const ac = comparable(a);
           if (ac.length >= 3 && tc.startsWith(ac)) score = 0.9;
           else score = similarity(tc, ac);
+          if (tamil) {
+            const tf = tamilFold(tc), af = tamilFold(ac);
+            if (af.length >= 3 && tf.startsWith(af)) score = Math.max(score, 0.88);
+            else score = Math.max(score, similarity(tf, af));
+          }
         }
         if (score >= 0.75 && (!best || score > best.score)) best = { id: h.id, score, tokenIdx: i };
       }
@@ -100,7 +107,7 @@ export function findTasks(text: string, vocab: Vocabulary = DOMESTIC): string[] 
         if (p >= 0 && (pos < 0 || p < pos)) pos = p;
       } else {
         const idx = tokens.findIndex(
-          (tok) => tok === nw || (isDevanagari(nw) && nw.length >= 3 && tok.startsWith(nw)),
+          (tok) => tok === nw || (isDevanagari(nw) && nw.length >= 3 && tok.startsWith(nw)) || tokenSays(tok, nw),
         );
         if (idx >= 0) {
           const p = padded.indexOf(` ${tokens[idx]}`);
@@ -254,9 +261,11 @@ function parseAddHousehold(text: string, norm: string, tokens: string[], vocab: 
   const pay = payRuns.length ? Math.max(...payRuns.map((r) => r.value)) : null;
   const tasks = findTasks(text, vocab).filter((t) => !EXTRA_TASKS.has(t));
 
+  const south = !!name && isSouthernScript(name);
+  const latin = name ? (south ? latinName(name) : isDevanagari(name) ? translit(name) : name) : "";
   const hd: HouseholdDraft = {
-    display_name: name ? `${titleCase(isDevanagari(name) ? translit(name) : name)} ji` : "",
-    aliases: name ? [...new Set([name, isDevanagari(name) ? translit(name) : name].map((a) => a.toLowerCase()))] : [],
+    display_name: name ? (south ? titleCase(latin) : `${titleCase(latin)} ji`) : "",
+    aliases: name ? [...new Set([name, latin, ...(south ? [southernToDevanagari(name)] : [])].map((a) => a.toLowerCase()))] : [],
     monthly_pay: pay,
     agreed_tasks: tasks,
     allowed_leave_days: leaveRun ? leaveRun.value : 2,
@@ -265,6 +274,11 @@ function parseAddHousehold(text: string, norm: string, tokens: string[], vocab: 
   if (!name) missing.push("name");
   if (pay == null) missing.push("pay");
   return { intent: "add_household", householdDraft: hd, missing, confidence: missing.length ? 0.5 : 0.9, via: "rules" };
+}
+
+/** "ಮೆಹ್ತಾ" / "மேத்தா" / "మెహతా" -> "mehta": through Devanagari, with the long final vowel shortened. */
+function latinName(word: string): string {
+  return translit(southernToDevanagari(word)).replace(/aa$/, "a");
 }
 
 function titleCase(s: string): string {

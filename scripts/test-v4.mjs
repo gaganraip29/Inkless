@@ -78,9 +78,11 @@ try {
     // Every icon is decorative (aria-hidden) or names itself; none stands for a word on its own.
     const icons = [...document.querySelectorAll('svg')].filter((e) => shown(e) && e.getAttribute('aria-hidden') !== 'true' && !e.getAttribute('aria-label')).length;
     const totals = [...document.querySelectorAll('[data-testid$="-total"]')].filter(shown).map((t) => t.innerText.replace(/\\s+/g, ' ').trim());
-    return { vw, hScroll: document.documentElement.scrollWidth > vw, clipped, glyphs, icons, mics: document.querySelectorAll('.v4-mic').length, totals };
+    const wide = document.documentElement.scrollWidth > vw ? [...document.querySelectorAll('main *')].filter((e) => shown(e) && e.getBoundingClientRect().right > vw + 1).slice(-4).map((e) => e.className + ' ' + Math.round(e.getBoundingClientRect().width) + ': ' + (e.innerText || '').slice(0, 40)) : [];
+    return { vw, hScroll: document.documentElement.scrollWidth > vw, wide, clipped, glyphs, icons, mics: document.querySelectorAll('.v4-mic').length, totals };
   })()`;
   const qa = async (label, needTotal = false) => {
+    await run("document.fonts.ready.then(() => true)"); // measure with the real fonts, not the fallback shown while they load
     const r = await run(QA);
     const ok = !r.hScroll && !r.clipped.length && !r.glyphs.length && r.icons === 0 && r.mics <= 1 && (!needTotal || r.totals.length > 0);
     results.push({ label, ok, ...r });
@@ -120,10 +122,13 @@ try {
     hi: "Mehta ji ka kitna hua?",
     mr: "मेहता जींचा हिशोब किती झाला?",
     en: "How much does Mehta ji owe me?",
+    kn: "ಮೆಹ್ತಾ ಅವರ ಲೆಕ್ಕ ಎಷ್ಟು?",
+    ta: "மேத்தா கணக்கு எவ்வளவு?",
+    te: "మెహతా గారి లెక్క ఎంత?",
   };
   for (const w of [360, 390, 768, 1440]) {
     await size(w);
-    for (const l of ["hi", "mr", "en"]) {
+    for (const l of ["hi", "mr", "en", "kn", "ta", "te"]) {
       await setLang(l);
       for (const pct of [100, 130]) {
         await scale(pct);
@@ -132,6 +137,7 @@ try {
         if (pct === 100 && l === "hi") await shot(`${w}-answer`);
         if (pct === 100 && l === "hi" && w === 390) { await dark(true); await sleep(150); await qa("390 hi answer dark"); await shot("390-answer-dark"); await dark(false); }
         if (w === 360 && l === "mr" && pct === 130) await shot("360-marathi-130-answer");
+        if (w === 390 && pct === 100 && (l === "kn" || l === "ta" || l === "te")) await shot(`390-${l}-answer`);
         await run("location.hash='#/overview'"); await wait("!!" + sel(test("money")) + "&&!!" + sel(test("ov-to-get")), "money");
         await qa(`${w} ${l} ${pct}% money`);
         if (pct === 100 && l === "hi") await shot(`${w}-overview`);
@@ -190,7 +196,7 @@ try {
   const failed = results.filter((r) => !r.ok);
   await writeFile(path.join(OUT, "qa-results.json"), JSON.stringify(results.map(({ label, ok, vw, hScroll, clipped, glyphs, icons, totals }) => ({ label, ok, vw, hScroll, clipped, glyphs, icons, totals })), null, 2));
   assert.equal(failed.length, 0, failed.map((f) => f.label).join(", "));
-  console.log(`Redesigned interface: ${results.length} responsive checks passed (360/390/768/1440 px, 100% and 130% text, Hinglish/Marathi/English, long name); no glyph icons, one mic; Yes/Change/Cancel on every draft; saved once.`);
+  console.log(`Redesigned interface: ${results.length} responsive checks passed (360/390/768/1440 px, 100% and 130% text, Hinglish/Marathi/English/Kannada/Tamil/Telugu, long name); no glyph icons, one mic; Yes/Change/Cancel on every draft; saved once.`);
 } finally {
   try { sock?.close(); } catch { /* ignore */ }
   chrome.kill(); await Promise.race([exited, sleep(2000)]);

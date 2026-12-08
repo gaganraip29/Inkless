@@ -5,6 +5,7 @@
 // they are clear: Sarvam may call Hinglish "en-IN", but "Sharma ji ke yahan jhaadu ho gaya" is Hindi.
 // A bare "haan" / "ok" / "nahi" says nothing about the language: the previous one is kept.
 import type { ScreenLang } from "./types";
+import { southernScript } from "./langs";
 
 const HI_DEV = new Set("है हैं हुआ हुई हुए गया गई गए गयी किया कि का की के को से ने में नहीं मिला मिले मिली कितना कितने कितनी दिया दिए दी यहाँ यहां था थी बताओ बताइए दिखाओ क्या और पर लिए मुझे मेरा मेरी मेरे उनका उनके आया आई वाले वाली रुपये रुपए".split(" "));
 const MR_DEV = new Set("आहे आहेत झाला झाली झाले झालं केला केली केले केलं मिळाले मिळाला मिळाली नाही नको काय किती माझे माझा माझी मला तुम्ही आम्ही आणि पण होते होता होती दिले दिला दिली घेतले घेतला घेतली सांगा दाखवा पाहिजे उचल रुपये".split(" ").filter((w) => w !== "रुपये"));
@@ -15,7 +16,7 @@ const HG = new Set("ka ki ke ko se ne mein hai hain tha thi ho gaya gayi gaye hu
 const MR_LAT = new Set("ahe aahe zala zali zale jhala jhali jhale kela keli kele milale milala milali kiti kay majhe maza mazi majha mala kade kadun kaku dila dile ghetla ghetle sanga dakhva pahije ani pan hota hoti nako".split(" "));
 const YESNO = new Set("haan haa ha han hanji ho nahi nahin nako yes no ok okay theek thik hmm ji bas sahi galat chhodo हाँ हां हा हो नहीं नाही नको ठीक बस सही गलत".split(" "));
 
-const SARVAM_TO_LANG: Record<string, ScreenLang> = { "hi-IN": "hi", "mr-IN": "mr", "en-IN": "en" };
+const SARVAM_TO_LANG: Record<string, ScreenLang> = { "hi-IN": "hi", "mr-IN": "mr", "en-IN": "en", "kn-IN": "kn", "ta-IN": "ta", "te-IN": "te" };
 
 /** Sarvam's language code ("mr-IN") as one of the app's languages, or undefined for anything else. */
 export function fromSarvamLang(code: string | null | undefined): ScreenLang | undefined {
@@ -26,6 +27,13 @@ export function spokenLanguage(text: string, detected: ScreenLang | undefined, p
   const tokens = text.toLowerCase().normalize("NFC").match(/[\p{L}\p{M}]+/gu) ?? [];
   if (!tokens.length) return detected ?? prev;
   if (tokens.every((t) => YESNO.has(t))) return prev;
+  // Kannada, Tamil and Telugu each have their own script: the letters say the language outright.
+  const south = southernScript(text);
+  if (south) return south;
+  // Southern speech that came back in Latin letters ("tumba", "romba"): trust Sarvam's ear for it.
+  if (detected === "kn" || detected === "ta" || detected === "te") {
+    if (!/[ऀ-ॿ]/.test(text)) return detected;
+  }
 
   const letters = tokens.join("");
   const dev = (letters.match(/[ऀ-ॿ]/g) ?? []).length;

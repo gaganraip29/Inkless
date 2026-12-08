@@ -3,6 +3,7 @@
 import { clearVoiceCache } from "./voicecache";
 import { completeRow, type ServiceJob, type ServiceBatch } from "./services";
 import Dexie, { type Table } from "dexie";
+import { isLang, isScreenLang } from "./langs";
 import { FROM_START, type Entry, type EntryVersion, type Household, type Lang, type LedgerEntry, type PayTerms, type PaymentVersion, type SalaryPayment, type ScreenLang, type Worker } from "./types";
 import { demoEntries, demoHouseholds } from "./seed";
 import { baseTerms, withTerms } from "./payday";
@@ -367,7 +368,7 @@ export function parseBackup(text: string): BackupCheck {
       allowed_leave_days: isNum(h.allowed_leave_days) ? h.allowed_leave_days : 2,
       working_days_per_month: isNum(h.working_days_per_month) && h.working_days_per_month > 0 ? h.working_days_per_month : 30,
       deduct_leave: h.deduct_leave === true,
-      employer_language: h.employer_language === "en" || h.employer_language === "mr" ? h.employer_language : "hi",
+      employer_language: isScreenLang(h.employer_language) ? h.employer_language : "hi",
       created_at: isStr(h.created_at) ? h.created_at : new Date().toISOString(),
       demo: h.demo === true ? true : undefined,
       role: h.role === "person" ? "person" : undefined,
@@ -393,7 +394,7 @@ export function parseBackup(text: string): BackupCheck {
     entries.push({
       id: e.id, household_id: e.household_id, date: e.date as string, type: e.type as Entry["type"],
       tasks: Array.isArray(e.tasks) ? e.tasks.filter(isStr) : [], amount: Math.round(e.amount),
-      raw_text: isStr(e.raw_text) ? e.raw_text : "", language: e.language === "mr" ? "mr" : "hi",
+      raw_text: isStr(e.raw_text) ? e.raw_text : "", language: isLang(e.language) ? e.language : "hi",
       confidence: isNum(e.confidence) ? e.confidence : 1, confirmed: e.confirmed === true,
       created_at: isStr(e.created_at) ? e.created_at : new Date().toISOString(),
       source: e.source === "manual" || e.source === "typed" ? e.source : "voice",
@@ -431,7 +432,7 @@ export function parseBackup(text: string): BackupCheck {
       id: r.id, party_id: r.party_id, kind: r.kind, amount: Math.round(r.amount), date: r.date as string,
       label: isStr(r.label) ? r.label : "", note: isStr(r.note) ? r.note : "",
       settles: r.kind === "payment_out" && isStr(r.settles) ? r.settles : null,
-      raw_text: isStr(r.raw_text) ? r.raw_text : "", language: r.language === "en" || r.language === "mr" ? r.language : "hi",
+      raw_text: isStr(r.raw_text) ? r.raw_text : "", language: isScreenLang(r.language) ? r.language : "hi",
       created_at: isStr(r.created_at) ? r.created_at : new Date().toISOString(),
       source: r.source === "manual" || r.source === "typed" ? r.source : "voice",
       deleted: r.deleted === true ? true : undefined,
@@ -440,7 +441,7 @@ export function parseBackup(text: string): BackupCheck {
   }
   const w = raw.worker as Record<string, unknown> | null | undefined;
   const worker: Worker | null =
-    w && isStr(w.id) ? { id: w.id, name: isStr(w.name) ? w.name : "", language: w.language === "mr" ? "mr" : "hi", created_at: isStr(w.created_at) ? w.created_at : new Date().toISOString() } : null;
+    w && isStr(w.id) ? { id: w.id, name: isStr(w.name) ? w.name : "", language: isLang(w.language) ? w.language : "hi", created_at: isStr(w.created_at) ? w.created_at : new Date().toISOString() } : null;
   return { ok: true, backup: { version, exported_at: isStr(raw.exported_at) ? raw.exported_at : null, worker, households, entries, payments, services, ledger } };
 }
 

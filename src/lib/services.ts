@@ -2,6 +2,7 @@ import { normalize, comparable } from "./normalize";
 import { findNumbers, formatINR, isMoneyRun, spokenNumber } from "./numbers";
 import { resolveDate } from "./dates";
 import type { ScreenLang } from "./types";
+import { southernScript } from "./langs";
 import type { PhraseFn } from "./phrases";
 
 export interface ServiceRow {
@@ -32,15 +33,17 @@ export function completeRow(r: ServiceRow): boolean {
     [r.charged, r.received].every(n => n === null || validMoney(n));
 }
 export function languageOf(s: string, fallback: ScreenLang): ScreenLang {
+  const south = southernScript(s);
+  if (south) return south;
   if (/किती|मिळ|उचल|आजचे|केले|झाल|आहे|माझ|पैसे आले|\b(kiti|milale|majhe)\b/i.test(s)) return "mr";
   if (/कितन|मिले|किया|हुआ|रुपये मिले|\b(kitn[aei]|mila|mile|hua|batao)\b/i.test(s)) return "hi";
   if (/\b(what|how much|did|received|charged|paid|price|outstanding|show me)\b/i.test(s)) return "en";
   return fallback;
 }
-export const isQuestion = (s: string) => /[?？]|^did\b|\b(what|how much|how many|which|show|tell|retrieve|find|dikhao|kitn\w*|kiti|batao|bataiye)\b|कित[नीत]|कितना|बताओ|दिखाओ|दिखाइए|दाखव|सांग|क्या|काय|\bkya\b/i.test(s);
+export const isQuestion = (s: string) => /[?？]|^did\b|\b(what|how much|how many|which|show|tell|retrieve|find|dikhao|kitn\w*|kiti|batao|bataiye)\b|कित[नीत]|कितना|बताओ|दिखाओ|दिखाइए|दाखव|सांग|क्या|काय|\bkya\b|ಎಷ್ಟು|ಏನು|ಯಾವ|ತೋರಿಸು|ಹೇಳಿ|எவ்வளவு|எவ்ளோ|என்ன|எந்த|காட்டு|சொல்லுங்க|ఎంత|ఏమి|ఏం|ఏ |చూపించు|చెప్పండి/i.test(s);
 
-const paid = /\b(paid|received|mila|mile|milale|got)\b|मिल[ेाी]|मिळाल[ेी]|जमा/i;
-const price = /\b(charged?|price|cost|rate|daam|kimat)\b|कीमत|किंमत|शुल्क|दाम|दर/iu;
+const paid = /\b(paid|received|mila|mile|milale|got)\b|मिल[ेाी]|मिळाल[ेी]|जमा|ಸಿಕ್ಕ|ಬಂತು|ಕೊಟ್ಟರು|கிடைச்ச|கிடைத்த|வந்தது|వచ్చింది|ఇచ్చారు/i;
+const price = /\b(charged?|price|cost|rate|daam|kimat)\b|कीमत|किंमत|शुल्क|दाम|दर|ಬೆಲೆ|ಚಾರ್ಜ್|விலை|சார்ஜ்|ధర|చార్జ్/iu;
 export function moneyKind(s: string): "charged" | "received" | "unspecified" {
   return paid.test(s) ? "received" : price.test(s) ? "charged" : "unspecified";
 }
@@ -110,23 +113,23 @@ export function parseServices(raw: string): ServiceRow[] | null {
 }
 
 export const copy = {
-  service: { en: "Service jobs", hi: "Service kaam", mr: "सेवेची कामे" },
-  name: { en: "Job or item", hi: "Kaam ya item", mr: "काम किंवा वस्तू" },
-  charged: { en: "Price", hi: "कीमत", mr: "किंमत" },
-  received: { en: "Received", hi: "मिले", mr: "मिळाले" },
-  unspecified: { en: "Price or receipt?", hi: "कीमत या मिले हुए पैसे?", mr: "किंमत की मिळाले?" },
-  total: { en: "Total", hi: "कुल", mr: "एकूण" },
-  add: { en: "Add job", hi: "Kaam jodein", mr: "काम जोडा" },
-  review: { en: "Review jobs", hi: "Kaam jaanchein", mr: "कामे तपासा" },
-  history: { en: "Service history", hi: "Pichhle kaam", mr: "कामांचा इतिहास" },
-  edit: { en: "Edit", hi: "Badlein", mr: "बदला" },
-  date: { en: "Date", hi: "Tareekh", mr: "तारीख" },
+  service: { en: "Service jobs", hi: "Service kaam", mr: "सेवेची कामे", kn: "ಸೇವಾ ಕೆಲಸಗಳು", ta: "சேவை வேலைகள்", te: "సేవా పనులు" },
+  name: { en: "Job or item", hi: "Kaam ya item", mr: "काम किंवा वस्तू", kn: "ಕೆಲಸ ಅಥವಾ ವಸ್ತು", ta: "வேலை அல்லது பொருள்", te: "పని లేదా వస్తువు" },
+  charged: { en: "Price", hi: "कीमत", mr: "किंमत", kn: "ಬೆಲೆ", ta: "விலை", te: "ధర" },
+  received: { en: "Received", hi: "मिले", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದ್ದು", ta: "கிடைத்தது", te: "వచ్చింది" },
+  unspecified: { en: "Price or receipt?", hi: "कीमत या मिले हुए पैसे?", mr: "किंमत की मिळाले?", kn: "ಬೆಲೆಯೋ, ಸಿಕ್ಕ ಹಣವೋ?", ta: "விலையா, கிடைத்த பணமா?", te: "ధరా, వచ్చిన డబ్బా?" },
+  total: { en: "Total", hi: "कुल", mr: "एकूण", kn: "ಒಟ್ಟು", ta: "மொத்தம்", te: "మొత్తం" },
+  add: { en: "Add job", hi: "Kaam jodein", mr: "काम जोडा", kn: "ಕೆಲಸ ಸೇರಿಸಿ", ta: "வேலையைச் சேர்", te: "పని చేర్చు" },
+  review: { en: "Review jobs", hi: "Kaam jaanchein", mr: "कामे तपासा", kn: "ಕೆಲಸಗಳನ್ನು ನೋಡಿ", ta: "வேலைகளைப் பாருங்கள்", te: "పనులు చూడండి" },
+  history: { en: "Service history", hi: "Pichhle kaam", mr: "कामांचा इतिहास", kn: "ಸೇವೆಯ ಇತಿಹಾಸ", ta: "சேவை வரலாறு", te: "సేవ చరిత్ర" },
+  edit: { en: "Edit", hi: "Badlein", mr: "बदला", kn: "ಬದಲಿಸಿ", ta: "மாற்று", te: "మార్చు" },
+  date: { en: "Date", hi: "Tareekh", mr: "तारीख", kn: "ದಿನಾಂಕ", ta: "தேதி", te: "తేదీ" },
 };
 export function localized(fn: (l: ScreenLang, speech: boolean) => string, language: ScreenLang): PhraseFn {
   return l => ({ display: fn(l, false), en: fn("en", false), speech: fn(language, true), speechLang: language });
 }
 export function money(n: number, l: ScreenLang, speech: boolean) {
-  return speech ? spokenNumber(n, l) + " " + ({ en: "rupees", hi: "रुपये", mr: "रुपये" }[l]) : "₹" + formatINR(n);
+  return speech ? spokenNumber(n, l) + " " + ({ en: "rupees", hi: "रुपये", mr: "रुपये", kn: "ರೂಪಾಯಿ", ta: "ரூபாய்", te: "రూపాయలు" }[l]) : "₹" + formatINR(n);
 }
 export function batchPhrase(batch: ServiceBatch): PhraseFn {
   return localized((l, speech) => {
@@ -136,10 +139,10 @@ export function batchPhrase(batch: ServiceBatch): PhraseFn {
     for (const k of columns) if (batch.rows.some(r => r[k] !== null))
       text.push(copy.total[l] + " " + copy[k][l] + " " + money(batch.rows.reduce((a, r) => a + (r[k] ?? 0), 0), l, speech));
     if (batch.rows.some(r => !r.name.trim())) {
-      text.push({ en: "What is the job name?", hi: "काम का नाम क्या है?", mr: "कामाचे नाव काय आहे?" }[l]);
+      text.push({ en: "What is the job name?", hi: "काम का नाम क्या है?", mr: "कामाचे नाव काय आहे?", kn: "ಕೆಲಸದ ಹೆಸರೇನು?", ta: "வேலையின் பெயர் என்ன?", te: "పని పేరు ఏమిటి?" }[l]);
       return text.join(". ");
     }
-    text.push(batch.rows.some(r => r.unspecified !== null) ? copy.unspecified[l] : { en: "Is that right?", hi: "सही है?", mr: "बरोबर आहे का?" }[l]);
+    text.push(batch.rows.some(r => r.unspecified !== null) ? copy.unspecified[l] : { en: "Is that right?", hi: "सही है?", mr: "बरोबर आहे का?", kn: "ಸರಿನಾ?", ta: "சரியா?", te: "సరేనా?" }[l]);
     return text.join(". ");
   }, batch.language);
 }

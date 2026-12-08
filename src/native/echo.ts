@@ -44,11 +44,14 @@ export interface EchoPlugin {
   fileWrite(o: { name: string; data: string; append: boolean }): Promise<void>;
   fileShare(o: { name: string; mime: string; title?: string }): Promise<void>;
   // phone microphone
-  startRecognition(o: { lang: string }): Promise<void>;
+  startRecognition(o: { lang: string; preferOffline?: boolean }): Promise<void>;
   stopRecognition(): Promise<void>;
   abortRecognition(): Promise<void>;
   // speech output
-  getVoices(): Promise<{ voices: { name: string; lang: string; local: boolean }[] }>;
+  getVoices(): Promise<{ voices: { name: string; lang: string; local: boolean; installed?: boolean }[] }>;
+  // Opens Android's own screens: "tts-install" = download voice data, "tts" = text-to-speech settings,
+  // "voice-input" = voice input (where the offline speech-recognition languages are downloaded).
+  openVoiceSetup(o: { what: "tts-install" | "tts" | "voice-input" }): Promise<{ opened: boolean }>;
   speak(o: { id: string; text: string; lang: string; voice?: string; rate?: number; pitch?: number }): Promise<{ id: string }>;
   stopSpeaking(): Promise<void>;
   // Echo Pod

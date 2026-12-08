@@ -1,0 +1,240 @@
+[
+ {
+  "file": "src/lib/answers.ts",
+  "line": 66,
+  "en": "f(\"en\")",
+  "hi": "f(\"hi\")",
+  "mr": "f(\"mr\")"
+ },
+ {
+  "file": "src/lib/answers.ts",
+  "line": 83,
+  "en": "adv ? \"Advance owed\" : \"Amount owed\"",
+  "hi": "adv ? \"एडवांस बकाया\" : \"बकाया रकम\"",
+  "mr": "adv ? \"उचल बाकी\" : \"बाकी रक्कम\""
+ },
+ {
+  "file": "src/lib/answers.ts",
+  "line": 84,
+  "en": "adv ? \"Advance payment\" : \"Payment\"",
+  "hi": "adv ? \"एडवांस भुगतान\" : \"भुगतान\"",
+  "mr": "adv ? \"उचल भरणा\" : \"भरणा\""
+ },
+ {
+  "file": "src/lib/dates.ts",
+  "line": 129,
+  "en": "[\"January\", \"February\", \"March\", \"April\", \"May\", \"June\", \"July\", \"August\", \"September\", \"October\", \"November\", \"December\"]",
+  "hi": "[\"जनवरी\", \"फरवरी\", \"मार्च\", \"अप्रैल\", \"मई\", \"जून\", \"जुलाई\", \"अगस्त\", \"सितंबर\", \"अक्टूबर\", \"नवंबर\", \"दिसंबर\"]",
+  "mr": "[\"जानेवारी\", \"फेब्रुवारी\", \"मार्च\", \"एप्रिल\", \"मे\", \"जून\", \"जुलै\", \"ऑगस्ट\", \"सप्टेंबर\", \"ऑक्टोबर\", \"नोव्हेंबर\", \"डिसेंबर\"]"
+ },
+ {
+  "file": "src/lib/lookup.ts",
+  "line": 90,
+  "en": "when + \", you received \" + amount + \" in advances from \" + name + \".\"",
+  "hi": "when + \" \" + name + \" से \" + amount + \" एडवांस मिले।\"",
+  "mr": "when + \" \" + name + \" कडून \" + amount + \" उचल मिळाली.\""
+ },
+ {
+  "file": "src/lib/lookup.ts",
+  "line": 92,
+  "en": "when + \", nothing is left to get from \" + name + \".\"",
+  "hi": "when + \" \" + name + \" से कुछ बाकी नहीं है।\"",
+  "mr": "when + \" \" + name + \" कडून काही बाकी नाही.\""
+ },
+ {
+  "file": "src/lib/lookup.ts",
+  "line": 93,
+  "en": "when + \", \" + name + \" still owes you \" + amount + \".\"",
+  "hi": "when + \" \" + name + \" से \" + amount + \" मिलना बाकी है।\"",
+  "mr": "when + \" \" + name + \" कडून \" + amount + \" येणे बाकी आहे.\""
+ },
+ {
+  "file": "src/lib/lookup.ts",
+  "line": 94,
+  "en": "when + \", you got \" + amount + \" salary from \" + name + \".\"",
+  "hi": "when + \" \" + name + \" से \" + amount + \" तनख्वाह मिली।\"",
+  "mr": "when + \" \" + name + \" कडून \" + amount + \" पगार मिळाला.\""
+ },
+ {
+  "file": "src/lib/lookup.ts",
+  "line": 95,
+  "en": "when + \", \" + name + \" gave \" + amount + \" extra.\"",
+  "hi": "when + \" \" + name + \" से \" + amount + \" अतिरिक्त मिले।\"",
+  "mr": "when + \" \" + name + \" कडून \" + amount + \" जादा मिळाले.\""
+ },
+ {
+  "file": "src/lib/lookup.ts",
+  "line": 129,
+  "en": "\"Amount unrecorded for \" + unknown + \" jobs.\"",
+  "hi": "unknown + \" कामों की रकम दर्ज नहीं है।\"",
+  "mr": "unknown + \" कामांची रक्कम नोंदलेली नाही.\""
+ },
+ {
+  "file": "src/lib/lookup.ts",
+  "line": 130,
+  "en": "when + \", \" + label + \": received \" + amount + \".\"",
+  "hi": "when + \" · \" + label + \" के लिए \" + amount + \" मिले।\"",
+  "mr": "when + \" · \" + label + \" साठी \" + amount + \" मिळाले.\""
+ },
+ {
+  "file": "src/lib/numbers.ts",
+  "line": 261,
+  "en": "\"minus\"",
+  "hi": "\"ऋण\"",
+  "mr": "\"उणे\""
+ },
+ {
+  "file": "src/lib/numbers.ts",
+  "line": 264,
+  "en": "\"crore\"",
+  "hi": "\"करोड़\"",
+  "mr": "\"कोटी\""
+ },
+ {
+  "file": "src/lib/numbers.ts",
+  "line": 264,
+  "en": "\"lakh\"",
+  "hi": "\"लाख\"",
+  "mr": "\"लाख\""
+ },
+ {
+  "file": "src/lib/numbers.ts",
+  "line": 264,
+  "en": "\"thousand\"",
+  "hi": "\"हजार\"",
+  "mr": "\"हजार\""
+ },
+ {
+  "file": "src/lib/numbers.ts",
+  "line": 264,
+  "en": "\"hundred\"",
+  "hi": "\"सौ\"",
+  "mr": "\"शे\""
+ },
+ {
+  "file": "src/lib/replies/index.ts",
+  "line": 318,
+  "en": "[\"Back to the assistant.\", \"\"]",
+  "hi": "[\"Wapas aa gaye.\", \"वापस आ गए।\"]",
+  "mr": "[\"परत आलो.\", \"\"]"
+ },
+ {
+  "file": "src/lib/replies/index.ts",
+  "line": 319,
+  "en": "[\"Opened your records.\", \"\"]",
+  "hi": "[\"Records khol diye.\", \"रिकॉर्ड खोल दिए।\"]",
+  "mr": "[\"नोंदी उघडल्या.\", \"\"]"
+ },
+ {
+  "file": "src/lib/replies/index.ts",
+  "line": 320,
+  "en": "[\"Opened people and jobs.\", \"\"]",
+  "hi": "[\"Log aur kaam khol diye.\", \"लोग और काम खोल दिए।\"]",
+  "mr": "[\"लोक आणि कामे उघडली.\", \"\"]"
+ },
+ {
+  "file": "src/lib/replies/index.ts",
+  "line": 321,
+  "en": "[\"Opened the overview.\", \"\"]",
+  "hi": "[\"Saransh khol diya.\", \"सारांश खोल दिया।\"]",
+  "mr": "[\"आढावा उघडला.\", \"\"]"
+ },
+ {
+  "file": "src/lib/replies/index.ts",
+  "line": 322,
+  "en": "[\"Opened settings.\", \"\"]",
+  "hi": "[\"Settings khol di.\", \"सेटिंग्स खोल दी।\"]",
+  "mr": "[\"सेटिंग्ज उघडल्या.\", \"\"]"
+ },
+ {
+  "file": "src/lib/replies/index.ts",
+  "line": 361,
+  "en": "\"अंग्रेज़ी\"",
+  "hi": "\"हिंदी\"",
+  "mr": "\"मराठी\""
+ },
+ {
+  "file": "src/lib/replies/index.ts",
+  "line": 362,
+  "en": "\"इंग्रजीत\"",
+  "hi": "\"हिंदीत\"",
+  "mr": "\"मराठीत\""
+ },
+ {
+  "file": "src/lib/replies/index.ts",
+  "line": 363,
+  "en": "`Okay, I'll speak ${latin} now.`",
+  "hi": "sp ? `ठीक है, अब ${deva} में बोलूँगी।` : `Theek hai, ab ${latin} mein bolungi.`",
+  "mr": "`ठीक आहे, आता ${mrIn} बोलते.`"
+ },
+ {
+  "file": "src/lib/speech.ts",
+  "line": 15,
+  "en": "\"en-IN\"",
+  "hi": "\"hi-IN\"",
+  "mr": "\"mr-IN\""
+ },
+ {
+  "file": "src/lib/upgrades.ts",
+  "line": 47,
+  "en": "\"ishita_en_customer\"",
+  "hi": "\"ishita_hi_social\"",
+  "mr": "\"ishita_mr_conversational\""
+ },
+ {
+  "file": "src/lib/upgrades.ts",
+  "line": 52,
+  "en": "\"en-IN\"",
+  "hi": "\"hi-IN\"",
+  "mr": "\"mr-IN\""
+ },
+ {
+  "file": "src/useConversation.ts",
+  "line": 225,
+  "en": "ph.en ?? ph.display",
+  "hi": "l === \"hi\" ? ph.display : other.display",
+  "mr": "l === \"mr\" ? ph.display : other.display"
+ },
+ {
+  "file": "src/useConversation.ts",
+  "line": 661,
+  "en": "`This list is not saved yet: ${batch.rows.length} jobs${rec ? `, received ${moneyText(rec, l, sp)}` : \"\"}${price ? `, price ${moneyText(price, l, sp)}` : \"\"}. Confirm to save it.`",
+  "hi": "`यह सूची अभी सेव नहीं हुई: ${batch.rows.length} काम${rec ? `, कुल मिले ${moneyText(rec, l, sp)}` : \"\"}${price ? `, कुल कीमत ${moneyText(price, l, sp)}` : \"\"}। सेव करने के लिए पक्का कीजिए।`",
+  "mr": "`ही यादी अजून जतन झाली नाही: ${batch.rows.length} कामे${rec ? `, एकूण मिळाले ${moneyText(rec, l, sp)}` : \"\"}${price ? `, एकूण किंमत ${moneyText(price, l, sp)}` : \"\"}. जतन करण्यासाठी पक्के करा.`"
+ },
+ {
+  "file": "src/useConversation.ts",
+  "line": 882,
+  "en": "j.charged != null ? `Received (price ₹${j.charged})` : \"Received\"",
+  "hi": "j.charged != null ? `मिले (कीमत ₹${j.charged})` : \"मिले\"",
+  "mr": "j.charged != null ? `मिळाले (किंमत ₹${j.charged})` : \"मिळाले\""
+ },
+ {
+  "file": "src/useConversation.ts",
+  "line": 1110,
+  "en": "V.muted(l)(\"hi\").en ?? \"\"",
+  "hi": "V.muted(l)(\"hi\").display",
+  "mr": "V.muted(l)(\"mr\").display"
+ },
+ {
+  "file": "src/v4/Houses.tsx",
+  "line": 164,
+  "en": "j.count === 1 ? \"time\" : \"times\"",
+  "hi": "\"baar\"",
+  "mr": "\"वेळा\""
+ },
+ {
+  "file": "src/v4/Today.tsx",
+  "line": 18,
+  "en": "\"en-IN\"",
+  "hi": "\"en-IN\"",
+  "mr": "\"mr-IN\""
+ },
+ {
+  "file": "src/v4/Today.tsx",
+  "line": 22,
+  "en": "[`${n}, sweeping and dishes done`, `${n} gave me ₹300 advance`, `How much does ${n} owe me?`]",
+  "hi": "[`${n}, jhaadu bartan ho gaya`, `${n} se ₹300 advance mila`, `${n} ka kitna hua?`]",
+  "mr": "[`${n} कडे झाडू भांडी झाली`, `${n} कडून ३०० रुपये उचल घेतली`, `${n} चा हिशोब किती झाला`]"
+ }
+]

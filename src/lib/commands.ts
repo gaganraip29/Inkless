@@ -20,27 +20,30 @@ export type Command =
   | { kind: "navigate"; to: Destination; partyId?: string; partyName?: string };
 
 const P = (s: string) => s.split("|").map((w) => normalize(w)).filter(Boolean);
-const REPLAY = P("phir se bolo|phir se|phir bolo|dobara bolo|dobara|ek baar aur|repeat|say again|again|say that again|pardon|फिर से बोलो|फिर से|दोबारा|दोबारा बोलो|पुन्हा सांग|पुन्हा सांगा|पुन्हा बोला|परत सांगा");
-const DETAIL = P("aur batao|aur bataiye|aur bolo|detail|details|sab batao|poora batao|pura batao|vistaar se|tell me more|more detail|more details|breakdown|और बताओ|और बताइए|पूरा बताओ|विस्तार से|आणखी सांगा|सविस्तर सांगा|तपशील");
-const MUTE = P("chup|chup raho|chup ho jao|awaaz band|awaaz band karo|aawaz band|mute|stop talking|be quiet|quiet|चुप|चुप रहो|आवाज़ बंद|आवाज बंद|आवाज बंद कर|गप्प बस|शांत");
-const UNMUTE = P("awaaz chalu|awaaz chalu karo|aawaz chalu|bolo|unmute|speak again|turn voice on|voice on|आवाज़ चालू|आवाज चालू|आवाज चालू कर|बोला");
-const END = P("bas|bas karo|bas itna|bas ho gaya|band karo|that's all|thats all|that is all|stop listening|done for now|बस|बस करो|बस इतना|बंद करो|पुरे|पुरे झाले|संपले|थांब");
-const PAUSE = P("ruko|ruk jao|ruko zara|zara ruko|thoda ruko|ek minute|ek min|ek second|ek sec|ek minute ruko|do minute|baad mein|baad me|abhi nahi|wait|wait a minute|hold on|one minute|one second|रुको|रुक जाओ|ज़रा रुको|जरा रुको|थोड़ा रुको|एक मिनट|एक सेकंड|बाद में|अभी नहीं|थांबा|जरा थांबा|थांब जरा|एक मिनिट|नंतर");
-const CONTINUE = P("aur ek|ek aur entry|aur likhna hai|haan aur ek|next|one more entry|और एक|एक और एंट्री|आणखी एक नोंद");
-const HELP = P("help|madad|madad karo|kya bolu|kya bol sakti hoon|kya bol sakta hoon|kya bolna hai|what can i say|how does this work|मदद|क्या बोलूं|क्या बोल सकती हूँ|मदत|काय बोलू|काय बोलू शकते");
+const REPLAY = P("phir se bolo|phir se|phir bolo|dobara bolo|dobara|ek baar aur|repeat|say again|again|say that again|pardon|फिर से बोलो|फिर से|दोबारा|दोबारा बोलो|पुन्हा सांग|पुन्हा सांगा|पुन्हा बोला|परत सांगा|ಮತ್ತೆ ಹೇಳಿ|ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ|ಇನ್ನೊಮ್ಮೆ|மறுபடி சொல்லு|மறுபடியும் சொல்லுங்க|மறுபடியும்|மళ్ళీ చెప్పు|మళ్ళీ చెప్పండి|ఇంకోసారి");
+const DETAIL = P("aur batao|aur bataiye|aur bolo|detail|details|sab batao|poora batao|pura batao|vistaar se|tell me more|more detail|more details|breakdown|और बताओ|और बताइए|पूरा बताओ|विस्तार से|आणखी सांगा|सविस्तर सांगा|तपशील|ಇನ್ನಷ್ಟು ಹೇಳಿ|ವಿವರ|ವಿವರವಾಗಿ|இன்னும் சொல்லுங்க|விவரம்|விவரமா|ఇంకా చెప్పండి|వివరాలు|వివరంగా");
+const MUTE = P("chup|chup raho|chup ho jao|awaaz band|awaaz band karo|aawaz band|mute|stop talking|be quiet|quiet|चुप|चुप रहो|आवाज़ बंद|आवाज बंद|आवाज बंद कर|गप्प बस|शांत|ಧ್ವನಿ ಆಫ್|ಸುಮ್ಮನಿರು|ಮಾತು ನಿಲ್ಲಿಸು|குரல் ஆஃப்|பேசாதே|அமைதி|గొంతు ఆఫ్|మాట్లాడకు|నిశ్శబ్దం");
+const UNMUTE = P("awaaz chalu|awaaz chalu karo|aawaz chalu|bolo|unmute|speak again|turn voice on|voice on|आवाज़ चालू|आवाज चालू|आवाज चालू कर|बोला|ಧ್ವನಿ ಆನ್|ಮಾತಾಡು|குரல் ஆன்|பேசு|గొంతు ఆన్|మాట్లాడు");
+const END = P("bas|bas karo|bas itna|bas ho gaya|band karo|that's all|thats all|that is all|stop listening|done for now|बस|बस करो|बस इतना|बंद करो|पुरे|पुरे झाले|संपले|थांब|ಸಾಕು|ಸಾಕು ನಿಲ್ಲಿಸು|ಮುಗೀತು|போதும்|போதும் நிறுத்து|முடிஞ்சது|చాలు|చాలు ఆపు|అయిపోయింది");
+const PAUSE = P("ruko|ruk jao|ruko zara|zara ruko|thoda ruko|ek minute|ek min|ek second|ek sec|ek minute ruko|do minute|baad mein|baad me|abhi nahi|wait|wait a minute|hold on|one minute|one second|रुको|रुक जाओ|ज़रा रुको|जरा रुको|थोड़ा रुको|एक मिनट|एक सेकंड|बाद में|अभी नहीं|थांबा|जरा थांबा|थांब जरा|एक मिनिट|नंतर|ಸ್ವಲ್ಪ ನಿಲ್ಲಿ|ಒಂದು ನಿಮಿಷ|ತಾಳಿ|ಇರಿ|கொஞ்சம் இருங்க|ஒரு நிமிஷம்|இருங்க|ఒక్క నిమిషం|ఆగండి|కాసేపు ఆగు");
+const CONTINUE = P("aur ek|ek aur entry|aur likhna hai|haan aur ek|next|one more entry|और एक|एक और एंट्री|आणखी एक नोंद|ಇನ್ನೊಂದು|ಇನ್ನೊಂದು ನಮೂದು|இன்னொன்று|இன்னொரு பதிவு|ఇంకొకటి|ఇంకో నమోదు");
+const HELP = P("help|madad|madad karo|kya bolu|kya bol sakti hoon|kya bol sakta hoon|kya bolna hai|what can i say|how does this work|मदद|क्या बोलूं|क्या बोल सकती हूँ|मदत|काय बोलू|काय बोलू शकते|ಸಹಾಯ|ಏನು ಹೇಳಲಿ|ಹೆಲ್ಪ್|உதவி|என்ன சொல்லணும்|ஹெல்ப்|సహాయం|ఏం చెప్పాలి|హెల్ప్");
 const LANG: [ScreenLang, string[]][] = [
   ["mr", P("marathi mein bolo|marathi me bolo|marathi mein|marathi me|marathi please|speak marathi|in marathi|मराठी में बोलो|मराठी में|मराठीत बोला|मराठीत|मराठी बोला")],
   ["hi", P("hindi mein bolo|hindi me bolo|hindi mein|hindi me|hindi please|speak hindi|in hindi|हिंदी में बोलो|हिंदी में|हिंदीत बोला|हिंदीत")],
-  ["en", P("english mein bolo|english me bolo|english mein|english me|english please|speak english|in english|इंग्लिश में|अंग्रेज़ी में|इंग्रजीत बोला|इंग्रजीत")],
+  ["kn", P("kannada mein bolo|kannada me bolo|kannada please|speak kannada|in kannada|kannadalli maatadi|kannadalli maatadu|ಕನ್ನಡದಲ್ಲಿ ಮಾತಾಡಿ|ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ|ಕನ್ನಡದಲ್ಲಿ ಮಾತಾಡು|ಕನ್ನಡದಲ್ಲಿ ಹೇಳು|ಕನ್ನಡದಲ್ಲಿ|ಕನ್ನಡ|कन्नड़ में बोलो|कन्नड़ में")],
+  ["ta", P("tamil mein bolo|tamil me bolo|tamil please|speak tamil|in tamil|tamil la pesu|tamil le pesu|tamilil pesu|தமிழில் பேசு|தமிழில் பேசுங்கள்|தமிழ்ல பேசுங்க|தமிழ்ல பேசு|தமிழில் பேசுங்க|தமிழ்ல|தமிழில்|தமிழ்|तमिल में बोलो|तमिल में")],
+  ["te", P("telugu mein bolo|telugu me bolo|telugu please|speak telugu|in telugu|telugulo matladu|telugu lo matladu|తెలుగులో మాట్లాడండి|తెలుగులో మాట్లాడు|తెలుగులో చెప్పు|తెలుగులో|తెలుగు|तेलुगु में बोलो|तेलुगु में")],
+  ["en", P("english mein bolo|english me bolo|english mein|english me|english please|speak english|in english|इंग्लिश में|अंग्रेज़ी में|इंग्रजीत बोला|इंग्रजीत|ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ|ಇಂಗ್ಲಿಷ್ ನಲ್ಲಿ|ஆங்கிலத்தில்|இங்கிலீஷ்ல|ఇంగ్లీష్‌లో|ఇంగ్లీషులో")],
 ];
 const NAV: [Destination, string[]][] = [
-  ["records", P("records dikhao|record dikhao|records kholo|entries dikhao|sab entries|show records|open records|records|नोंदी दाखवा|नोंदी उघडा|रिकॉर्ड दिखाओ|रिकॉर्ड्स दिखाओ|एंट्री दिखाओ")],
-  ["overview", P("overview|overview dikhao|saransh|saransh dikhao|show overview|open overview|summary dikhao|आढावा|आढावा दाखवा|सारांश|सारांश दिखाओ")],
-  ["people", P("log dikhao|logon ko dikhao|ghar dikhao|sab ghar|people|show people|people and jobs|log aur kaam|लोक दाखवा|घर दिखाओ|लोग दिखाओ")],
-  ["settings", P("settings|settings kholo|open settings|सेटिंग्ज|सेटिंग्स|सेटिंग्ज उघडा")],
-  ["assistant", P("home|ghar wapas|wapas jao|go back home|assistant|main screen|सहाय्यक|होम|वापस जाओ|मागे जा")],
+  ["records", P("records dikhao|record dikhao|records kholo|entries dikhao|sab entries|show records|open records|records|नोंदी दाखवा|नोंदी उघडा|रिकॉर्ड दिखाओ|रिकॉर्ड्स दिखाओ|एंट्री दिखाओ|ದಾಖಲೆ ತೋರಿಸು|ದಾಖಲೆಗಳು|ದಾಖಲೆ|பதிவுகளைக் காட்டு|பதிவுகள்|பதிவு காட்டு|రికార్డులు చూపించు|రికార్డులు|రికార్డు")],
+  ["overview", P("overview|overview dikhao|saransh|saransh dikhao|show overview|open overview|summary dikhao|आढावा|आढावा दाखवा|सारांश|सारांश दिखाओ|ಸಾರಾಂಶ|ಸಾರಾಂಶ ತೋರಿಸು|சுருக்கம்|சுருக்கம் காட்டு|సారాంశం|సారాంశం చూపించు")],
+  ["people", P("log dikhao|logon ko dikhao|ghar dikhao|sab ghar|people|show people|people and jobs|log aur kaam|लोक दाखवा|घर दिखाओ|लोग दिखाओ|ಮನೆಗಳು|ಜನರು|ಮನೆಗಳನ್ನು ತೋರಿಸು|வீடுகள்|ஆட்கள்|வீடுகளைக் காட்டு|ఇళ్ళు|వ్యక్తులు|ఇళ్ళు చూపించు")],
+  ["settings", P("settings|settings kholo|open settings|सेटिंग्ज|सेटिंग्स|सेटिंग्ज उघडा|ಸೆಟ್ಟಿಂಗ್|ಸೆಟ್ಟಿಂಗ್‌ಗಳು|ಸೆಟ್ಟಿಂಗ್ಸ್|அமைப்புகள்|செட்டிங்ஸ்|సెట్టింగ్‌లు|సెట్టింగ్స్")],
+  ["assistant", P("home|ghar wapas|wapas jao|go back home|assistant|main screen|सहाय्यक|होम|वापस जाओ|मागे जा|ಮುಖಪುಟ|ಹಿಂದೆ ಹೋಗು|முகப்பு|பின்னால் போ|హోమ్|వెనక్కి వెళ్ళు")],
 ];
-const OPEN = P("kholo|khol do|dikhao|open|show|उघडा|दाखवा|खोलो|दिखाओ");
+const OPEN = P("kholo|khol do|dikhao|open|show|उघडा|दाखवा|खोलो|दिखाओ|ತೆರೆ|ತೆರೆಯಿರಿ|ತೋರಿಸು|ತೋರಿಸಿ|திற|திறங்க|காட்டு|காட்டுங்க|తెరువు|తెరవండి|చూపించు|చూపించండి");
 
 function whole(n: string, words: string[]): boolean {
   return words.includes(n);

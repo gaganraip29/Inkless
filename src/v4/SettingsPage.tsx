@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LANG_NAME_EN, SCREEN_LANGS, SPOKEN_LANGS } from "../lib/langs";
 import type { Household, Lang, ScreenLang, Worker } from "../lib/types";
 import {
   exportAll, getMeta, parseBackup, planRestore, removeDemo, resetAll, restoreBackup, saveWorker, setMeta,
@@ -12,6 +13,7 @@ import { TestVoice } from "../components/TestVoice";
 import { AddHouseForm } from "../components/Home";
 import { HouseholdEditor } from "../components/Settings";
 import { Icon } from "./icons";
+import { OfflineVoice } from "./OfflineVoice";
 
 /** Settings, in the order she needs them: the natural voice first, then her name and languages, houses, backup. */
 export function SettingsPage({ worker, households, onWorker, screen, onScreen, onDemo, demo }: {
@@ -44,7 +46,7 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
     await setMeta("keys", { ...prev, sarvam: v });
     setSarvam("");
     await refresh();
-    flash(v ? tr({ en: "Key saved. The natural voice is on.", hi: "Key save ho gayi. Asli awaaz chalu hai.", mr: "Key जतन झाली. नैसर्गिक आवाज चालू आहे." }) : t("saved"));
+    flash(v ? tr({ en: "Key saved. The natural voice is on.", hi: "Key save ho gayi. Asli awaaz chalu hai.", mr: "Key जतन झाली. नैसर्गिक आवाज चालू आहे.", kn: "Key ಉಳಿಸಲಾಗಿದೆ. ಸಹಜ ಧ್ವನಿ ಆನ್ ಆಗಿದೆ.", ta: "Key சேமிக்கப்பட்டது. இயல்பான குரல் இயங்குகிறது.", te: "Key సేవ్ అయింది. సహజ గొంతు ఆన్‌లో ఉంది." }) : t("saved"));
   };
   const paste = async () => {
     try {
@@ -88,84 +90,86 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
   const hasDemo = households.some((h) => h.demo);
   const fromEnv = active && !saved.sarvam && !!devSarvamKey();
   const masked = saved.sarvam ? `•••• ${saved.sarvam.slice(-4)}` : "";
-  const hiVoice = voiceFor("hi");
-  const mrVoice = voiceFor("mr");
 
   return (
     <div className="v4-page v4-settings" data-testid="settings">
       {msg && <div className="toast" role="status">{msg}</div>}
-      <a className="v4-back" href="#/menu"><Icon name="left" size={20} />{tr({ en: "More", hi: "Aur", mr: "अधिक" })}</a>
+      <a className="v4-back" href="#/menu"><Icon name="left" size={20} />{tr({ en: "More", hi: "Aur", mr: "अधिक", kn: "ಇನ್ನಷ್ಟು", ta: "மேலும்", te: "మరిన్ని" })}</a>
       <h1>{t("settingsTitle")}</h1>
 
       {/* 1. The natural voice: what decides whether the phone sounds robotic. */}
-      <p className="v4-group-title">{tr({ en: "Voice", hi: "Awaaz", mr: "आवाज" })}</p>
+      <p className="v4-group-title">{tr({ en: "Voice", hi: "Awaaz", mr: "आवाज", kn: "ಧ್ವನಿ", ta: "குரல்", te: "గొంతు" })}</p>
       <section className="v4-card" data-testid="voice-card">
         <div className="v4-voice-status">
           <span className={`kind-badge ${active ? "tone-in" : "tone-owed"}`} style={{ width: 48, height: 48 }} aria-hidden="true"><Icon name={active ? "check" : "speaker"} size={24} /></span>
           <div>
             <strong className={active ? "v4-status-ok" : "v4-status-warn"} data-testid="voice-state">
-              {active === null ? "…" : active ? tr({ en: "Natural voice is on", hi: "Asli awaaz chalu hai", mr: "नैसर्गिक आवाज चालू आहे" }) : tr({ en: "Using the phone's own voice", hi: "Phone ki apni awaaz chal rahi hai", mr: "फोनचा स्वतःचा आवाज वापरला जात आहे" })}
+              {active === null ? "…" : active ? tr({ en: "Natural voice is on", hi: "Asli awaaz chalu hai", mr: "नैसर्गिक आवाज चालू आहे", kn: "ಸಹಜ ಧ್ವನಿ ಆನ್ ಆಗಿದೆ", ta: "இயல்பான குரல் இயங்குகிறது", te: "సహజ గొంతు ఆన్‌లో ఉంది" }) : tr({ en: "Using the phone's own voice", hi: "Phone ki apni awaaz chal rahi hai", mr: "फोनचा स्वतःचा आवाज वापरला जात आहे", kn: "ಫೋನಿನದೇ ಧ್ವನಿ ಬಳಸುತ್ತಿದೆ", ta: "போனின் சொந்தக் குரல் பயன்படுகிறது", te: "ఫోన్ సొంత గొంతు వాడుతోంది" })}
             </strong>
             <p className="v4-fine">{active
-              ? tr({ en: "Sarvam listens and speaks. Better for Hindi and Marathi.", hi: "Sarvam sunta aur bolta hai. Hindi aur Marathi ke liye behtar.", mr: "Sarvam ऐकतं आणि बोलतं. हिंदी-मराठीसाठी चांगलं." })
-              : tr({ en: "Paste your Sarvam key below for a natural voice and better listening.", hi: "Asli awaaz ke liye neeche Sarvam key paste kijiye.", mr: "नैसर्गिक आवाजासाठी खाली Sarvam key पेस्ट करा." })}</p>
+              ? tr({ en: "Sarvam listens and speaks. Better for Hindi and Marathi.", hi: "Sarvam sunta aur bolta hai. Hindi aur Marathi ke liye behtar.", mr: "Sarvam ऐकतं आणि बोलतं. हिंदी-मराठीसाठी चांगलं.", kn: "Sarvam ಕೇಳುತ್ತದೆ ಮತ್ತು ಮಾತಾಡುತ್ತದೆ. ಭಾರತೀಯ ಭಾಷೆಗಳಿಗೆ ಉತ್ತಮ.", ta: "Sarvam கேட்கும், பேசும். இந்திய மொழிகளுக்குச் சிறந்தது.", te: "Sarvam వింటుంది, మాట్లాడుతుంది. భారతీయ భాషలకు మంచిది." })
+              : tr({ en: "Paste your Sarvam key below for a natural voice and better listening.", hi: "Asli awaaz ke liye neeche Sarvam key paste kijiye.", mr: "नैसर्गिक आवाजासाठी खाली Sarvam key पेस्ट करा.", kn: "ಸಹಜ ಧ್ವನಿ ಮತ್ತು ಉತ್ತಮ ಕೇಳುವಿಕೆಗಾಗಿ ನಿಮ್ಮ Sarvam key ಕೆಳಗೆ ಹಾಕಿ.", ta: "இயல்பான குரலுக்கும் சிறந்த கேட்பதற்கும் உங்கள் Sarvam key-ஐக் கீழே ஒட்டுங்கள்.", te: "సహజ గొంతు, మెరుగైన వినికిడి కోసం మీ Sarvam key కింద పేస్ట్ చేయండి." })}</p>
           </div>
         </div>
 
         {saved.sarvam && (
           <div className="v4-key-saved">
-            <Icon name="key" size={18} /><span>{tr({ en: "Sarvam key saved", hi: "Sarvam key save hai", mr: "Sarvam key जतन आहे" })} <b>{masked}</b></span>
-            <button className="v4-mini danger" onClick={() => void saveKey("")} data-testid="remove-key"><Icon name="trash" size={16} />{tr({ en: "Remove", hi: "Hatao", mr: "काढा" })}</button>
+            <Icon name="key" size={18} /><span>{tr({ en: "Sarvam key saved", hi: "Sarvam key save hai", mr: "Sarvam key जतन आहे", kn: "Sarvam key ಉಳಿಸಲಾಗಿದೆ", ta: "Sarvam key சேமிக்கப்பட்டது", te: "Sarvam key సేవ్ అయింది" })} <b>{masked}</b></span>
+            <button className="v4-mini danger" onClick={() => void saveKey("")} data-testid="remove-key"><Icon name="trash" size={16} />{tr({ en: "Remove", hi: "Hatao", mr: "काढा", kn: "ತೆಗೆದುಹಾಕಿ", ta: "நீக்கு", te: "తీసివేయి" })}</button>
           </div>
         )}
-        {fromEnv && <p className="v4-fine">{tr({ en: "Using the key from .env (this computer only). The phone app needs its own key.", hi: ".env ki key (sirf is computer par). Phone app ko apni key chahiye.", mr: ".env मधील key (फक्त या संगणकावर). फोन ॲपला स्वतःची key लागेल." })}</p>}
+        {fromEnv && <p className="v4-fine">{tr({ en: "Using the key from .env (this computer only). The phone app needs its own key.", hi: ".env ki key (sirf is computer par). Phone app ko apni key chahiye.", mr: ".env मधील key (फक्त या संगणकावर). फोन ॲपला स्वतःची key लागेल.", kn: ".env ನ key ಬಳಸುತ್ತಿದೆ (ಈ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಮಾತ್ರ). ಫೋನ್ ಆ್ಯಪ್‌ಗೆ ತನ್ನದೇ key ಬೇಕು.", ta: ".env key பயன்படுகிறது (இந்தக் கணினியில் மட்டும்). போன் ஆப்புக்குத் தனி key தேவை.", te: ".env key వాడుతోంది (ఈ కంప్యూటర్‌లో మాత్రమే). ఫోన్ యాప్‌కి సొంత key కావాలి." })}</p>}
 
         <form onSubmit={(e) => { e.preventDefault(); if (sarvam.trim()) void saveKey(sarvam); }}>
-          <label className="field">{saved.sarvam ? tr({ en: "Change the Sarvam key", hi: "Sarvam key badlein", mr: "Sarvam key बदला" }) : tr({ en: "Sarvam API key", hi: "Sarvam API key", mr: "Sarvam API key" })}
+          <label className="field">{saved.sarvam ? tr({ en: "Change the Sarvam key", hi: "Sarvam key badlein", mr: "Sarvam key बदला", kn: "Sarvam key ಬದಲಿಸಿ", ta: "Sarvam key-ஐ மாற்று", te: "Sarvam key మార్చు" }) : tr({ en: "Sarvam API key", hi: "Sarvam API key", mr: "Sarvam API key", kn: "Sarvam API key", ta: "Sarvam API key", te: "Sarvam API key" })}
             <input ref={keyRef} type="password" value={sarvam} onChange={(e) => setSarvam(e.target.value)} autoComplete="off" spellCheck={false}
               placeholder="sk_…" data-testid="sarvam-key" />
           </label>
-          {pasteHint && <p className="v4-fine v4-status-warn" role="status">{tr({ en: "Press and hold inside the box, then tap Paste.", hi: "Box ke andar dabaakar rakhiye, phir Paste dabaiye.", mr: "बॉक्समध्ये दाबून ठेवा, मग Paste दाबा." })}</p>}
+          {pasteHint && <p className="v4-fine v4-status-warn" role="status">{tr({ en: "Press and hold inside the box, then tap Paste.", hi: "Box ke andar dabaakar rakhiye, phir Paste dabaiye.", mr: "बॉक्समध्ये दाबून ठेवा, मग Paste दाबा.", kn: "ಬಾಕ್ಸ್ ಒಳಗೆ ಒತ್ತಿ ಹಿಡಿದು, ನಂತರ Paste ಒತ್ತಿ.", ta: "பெட்டிக்குள் அழுத்திப் பிடித்து, பிறகு Paste தொடுங்கள்.", te: "బాక్స్ లోపల నొక్కి పట్టి, తర్వాత Paste నొక్కండి." })}</p>}
           <div className="v4-btn-row">
-            <button type="button" className="v4-btn" onClick={() => void paste()} data-testid="paste-key"><Icon name="paste" size={18} />{tr({ en: "Paste", hi: "Paste", mr: "पेस्ट" })}</button>
-            <button type="submit" className="v4-btn primary" disabled={!sarvam.trim()} data-testid="save-keys"><Icon name="check" size={18} />{tr({ en: "Save key", hi: "Key save karo", mr: "Key जतन करा" })}</button>
+            <button type="button" className="v4-btn" onClick={() => void paste()} data-testid="paste-key"><Icon name="paste" size={18} />{tr({ en: "Paste", hi: "Paste", mr: "पेस्ट", kn: "ಪೇಸ್ಟ್", ta: "ஒட்டு", te: "పేస్ట్" })}</button>
+            <button type="submit" className="v4-btn primary" disabled={!sarvam.trim()} data-testid="save-keys"><Icon name="check" size={18} />{tr({ en: "Save key", hi: "Key save karo", mr: "Key जतन करा", kn: "Key ಉಳಿಸಿ", ta: "Key சேமி", te: "Key సేవ్ చేయి" })}</button>
           </div>
-          <p className="v4-fine"><Icon name="lock" size={14} /> {tr({ en: "The key stays on this phone. Get one free at dashboard.sarvam.ai.", hi: "Key isi phone par rehti hai. dashboard.sarvam.ai par muft milti hai.", mr: "Key याच फोनवर राहते. dashboard.sarvam.ai वर मोफत मिळते." })}</p>
+          <p className="v4-fine"><Icon name="lock" size={14} /> {tr({ en: "The key stays on this phone. Get one free at dashboard.sarvam.ai.", hi: "Key isi phone par rehti hai. dashboard.sarvam.ai par muft milti hai.", mr: "Key याच फोनवर राहते. dashboard.sarvam.ai वर मोफत मिळते.", kn: "Key ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತದೆ. dashboard.sarvam.ai ನಲ್ಲಿ ಉಚಿತವಾಗಿ ಪಡೆಯಿರಿ.", ta: "Key இந்த போனிலேயே இருக்கும். dashboard.sarvam.ai-இல் இலவசமாகப் பெறுங்கள்.", te: "Key ఈ ఫోన్‌లోనే ఉంటుంది. dashboard.sarvam.ai లో ఉచితంగా పొందండి." })}</p>
         </form>
 
-        <div className="field">{tr({ en: "Cloud mode", hi: "Cloud mode", mr: "क्लाउड मोड" })}
+        <div className="field">{tr({ en: "Cloud mode", hi: "Cloud mode", mr: "क्लाउड मोड", kn: "ಕ್ಲೌಡ್ ಮೋಡ್", ta: "கிளவுட் முறை", te: "క్లౌడ్ మోడ్" })}
           <div className="v4-seg" role="group" aria-label="Cloud mode">
             <button className={quality === "best" ? "on" : ""} aria-pressed={quality === "best"} onClick={() => { setQuality("best"); setQualityState("best"); }} data-testid="quality-best"><Icon name="sparkle" size={16} />Best</button>
             <button className={quality === "lowcost" ? "on" : ""} aria-pressed={quality === "lowcost"} onClick={() => { setQuality("lowcost"); setQualityState("lowcost"); }} data-testid="quality-lowcost"><Icon name="coins" size={16} />Low cost</button>
           </div>
         </div>
         <p className="v4-fine">{quality === "best"
-          ? tr({ en: "Best: words appear while you speak, Sarvam's natural voice, faster answers. About ₹0.10 per entry.", hi: "Best: bolte samay shabd dikhte hain, Sarvam ki asli awaaz, jaldi jawaab. Lagbhag ₹0.10 ek entry.", mr: "Best: बोलताना शब्द दिसतात, Sarvam चा नैसर्गिक आवाज, लवकर उत्तर. सुमारे ₹0.10 एक नोंद." })
-          : tr({ en: "Low cost: the phone's own voice, the recording is sent once you stop. About ₹0.05 per entry.", hi: "Low cost: phone ki apni awaaz, rukne ke baad ek baar bhejta hai. Lagbhag ₹0.05 ek entry.", mr: "Low cost: फोनचा स्वतःचा आवाज, थांबल्यावर एकदाच पाठवतं. सुमारे ₹0.05 एक नोंद." })}</p>
+          ? tr({ en: "Best: words appear while you speak, Sarvam's natural voice, faster answers. About ₹0.10 per entry.", hi: "Best: bolte samay shabd dikhte hain, Sarvam ki asli awaaz, jaldi jawaab. Lagbhag ₹0.10 ek entry.", mr: "Best: बोलताना शब्द दिसतात, Sarvam चा नैसर्गिक आवाज, लवकर उत्तर. सुमारे ₹0.10 एक नोंद.", kn: "ಉತ್ತಮ: ಮಾತಾಡುವಾಗಲೇ ಪದಗಳು ಕಾಣುತ್ತವೆ, Sarvam ನ ಸಹಜ ಧ್ವನಿ, ಬೇಗ ಉತ್ತರ. ಪ್ರತಿ ನಮೂದಿಗೆ ಸುಮಾರು ₹0.10.", ta: "சிறந்தது: பேசும்போதே வார்த்தைகள் தெரியும், Sarvam-இன் இயல்பான குரல், வேகமான பதில். ஒரு பதிவுக்குச் சுமார் ₹0.10.", te: "ఉత్తమం: మాట్లాడుతుండగానే మాటలు కనిపిస్తాయి, Sarvam సహజ గొంతు, త్వరగా జవాబు. ఒక నమోదుకు సుమారు ₹0.10." })
+          : tr({ en: "Low cost: the phone's own voice, the recording is sent once you stop. About ₹0.05 per entry.", hi: "Low cost: phone ki apni awaaz, rukne ke baad ek baar bhejta hai. Lagbhag ₹0.05 ek entry.", mr: "Low cost: फोनचा स्वतःचा आवाज, थांबल्यावर एकदाच पाठवतं. सुमारे ₹0.05 एक नोंद.", kn: "ಕಡಿಮೆ ಖರ್ಚು: ಫೋನಿನದೇ ಧ್ವನಿ, ನಿಲ್ಲಿಸಿದ ಮೇಲೆ ರೆಕಾರ್ಡಿಂಗ್ ಒಮ್ಮೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ಪ್ರತಿ ನಮೂದಿಗೆ ಸುಮಾರು ₹0.05.", ta: "குறைந்த செலவு: போனின் சொந்தக் குரல், நிறுத்தியதும் பதிவு ஒருமுறை அனுப்பப்படும். ஒரு பதிவுக்குச் சுமார் ₹0.05.", te: "తక్కువ ఖర్చు: ఫోన్ సొంత గొంతు, ఆపిన తర్వాత రికార్డింగ్ ఒకసారి పంపబడుతుంది. ఒక నమోదుకు సుమారు ₹0.05." })}</p>
         <div className="field">{t("voiceCheck")}<TestVoice lang={worker.language} /></div>
       </section>
 
+      {/* 1b. No internet: natural voice saved on the phone, and the phone's own offline voice and listening. */}
+      <p className="v4-group-title">{tr({ en: "Without internet", hi: "Bina internet", mr: "इंटरनेटशिवाय", kn: "ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ", ta: "இணையம் இல்லாமல்", te: "ఇంటర్నెట్ లేకుండా" })}</p>
+      <OfflineVoice households={households} language={worker.language} />
+
       {/* 2. Her and her languages. */}
-      <p className="v4-group-title">{tr({ en: "You", hi: "Aap", mr: "तुम्ही" })}</p>
+      <p className="v4-group-title">{tr({ en: "You", hi: "Aap", mr: "तुम्ही", kn: "ನೀವು", ta: "நீங்கள்", te: "మీరు" })}</p>
       <section className="v4-card">
         <label className="field">{t("yourName")}
           <input value={worker.name} placeholder="Sunita" onChange={(e) => { const w = { ...worker, name: e.target.value }; onWorker(w); void saveWorker(w); }} data-testid="your-name" />
         </label>
-        <div className="field">{tr({ en: "Screen text", hi: "Screen ke akshar", mr: "पडद्यावरची अक्षरे" })}
-          <div className="v4-seg">
-            {(["en", "hi", "mr"] as ScreenLang[]).map((l) => (
+        <div className="field">{tr({ en: "Screen text", hi: "Screen ke akshar", mr: "पडद्यावरची अक्षरे", kn: "ಪರದೆಯ ಅಕ್ಷರ", ta: "திரை எழுத்து", te: "స్క్రీన్ అక్షరాలు" })}
+          <div className="v4-seg v4-seg-wrap">
+            {SCREEN_LANGS.map((l) => (
               <button key={l} className={screen === l ? "on" : ""} aria-pressed={screen === l} onClick={() => onScreen(l)} data-testid={`set-screen-${l}`}>{SCREEN_LANG_LONG[l]}</button>
             ))}
           </div>
         </div>
-        <div className="field">{tr({ en: "I mostly speak", hi: "Main zyaadatar bolti hoon", mr: "मी बहुतेक बोलते" })}
-          <div className="v4-seg">
-            {(["hi", "mr"] as Lang[]).map((l) => (
+        <div className="field">{tr({ en: "I mostly speak", hi: "Main zyaadatar bolti hoon", mr: "मी बहुतेक बोलते", kn: "ನಾನು ಹೆಚ್ಚಾಗಿ ಮಾತಾಡುವುದು", ta: "நான் பெரும்பாலும் பேசுவது", te: "నేను ఎక్కువగా మాట్లాడేది" })}
+          <div className="v4-seg v4-seg-wrap">
+            {SPOKEN_LANGS.map((l) => (
               <button key={l} className={worker.language === l ? "on" : ""} aria-pressed={worker.language === l} onClick={() => void setLang(l)} data-testid={`set-spoken-${l}`}>{SPOKEN_LANG_LABEL[l]}</button>
             ))}
           </div>
         </div>
-        <p className="v4-fine">{tr({ en: "The app always answers in the language you speak, whatever is set here.", hi: "App hamesha usi bhasha mein jawaab deta hai jismein aap bolti hain.", mr: "तुम्ही ज्या भाषेत बोलता त्याच भाषेत ॲप नेहमी उत्तर देतं." })}</p>
+        <p className="v4-fine">{tr({ en: "The app always answers in the language you speak, whatever is set here.", hi: "App hamesha usi bhasha mein jawaab deta hai jismein aap bolti hain.", mr: "तुम्ही ज्या भाषेत बोलता त्याच भाषेत ॲप नेहमी उत्तर देतं.", kn: "ಇಲ್ಲಿ ಏನೇ ಇಟ್ಟರೂ, ನೀವು ಮಾತಾಡುವ ಭಾಷೆಯಲ್ಲೇ ಆ್ಯಪ್ ಉತ್ತರಿಸುತ್ತದೆ.", ta: "இங்கே என்ன வைத்தாலும், நீங்கள் பேசும் மொழியிலேயே ஆப் பதில் சொல்லும்.", te: "ఇక్కడ ఏది పెట్టినా, మీరు మాట్లాడే భాషలోనే యాప్ జవాబు ఇస్తుంది." })}</p>
       </section>
 
       {/* 3. Houses. */}
@@ -180,9 +184,9 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
       <section className="v4-card">
         <p className="v4-fine">{t("backupExplain")}</p>
         <div className="v4-btn-row">
-          <button className="v4-btn" onClick={() => void download()} data-testid="export"><Icon name="backup" size={18} />{tr({ en: "Save a backup", hi: "Backup banao", mr: "बॅकअप घ्या" })}</button>
+          <button className="v4-btn" onClick={() => void download()} data-testid="export"><Icon name="backup" size={18} />{tr({ en: "Save a backup", hi: "Backup banao", mr: "बॅकअप घ्या", kn: "ಬ್ಯಾಕಪ್ ಉಳಿಸಿ", ta: "பேக்கப் சேமி", te: "బ్యాకప్ సేవ్ చేయి" })}</button>
           <label className="v4-btn file-btn">
-            <Icon name="arrowDown" size={18} />{tr({ en: "Restore", hi: "Wapas laao", mr: "परत आणा" })}
+            <Icon name="arrowDown" size={18} />{tr({ en: "Restore", hi: "Wapas laao", mr: "परत आणा", kn: "ಮರಳಿ ತನ್ನಿ", ta: "மீட்டெடு", te: "తిరిగి తెచ్చు" })}
             <input ref={fileRef} type="file" accept="application/json,.json" onChange={(e) => void pickFile(e.target.files?.[0])} data-testid="restore-file" />
           </label>
         </div>
@@ -194,7 +198,7 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
             <ul>
               <li>{restore.plan.households.add} {t("housesN")} ({restore.plan.households.keep} {t("alreadyHere")})</li>
               <li>{restore.plan.entries.add} {t("entriesN")} ({restore.plan.entries.keep} {t("alreadyHere")})</li>
-              <li>{restore.plan.services.add} {({ en: "service jobs", hi: "service kaam", mr: "सेवा कामे" })[screen]} ({restore.plan.services.keep} {t("alreadyHere")})</li>
+              <li>{restore.plan.services.add} {({ en: "service jobs", hi: "service kaam", mr: "सेवा कामे", kn: "ಸೇವಾ ಕೆಲಸಗಳು", ta: "சேவை வேலைகள்", te: "సేవా పనులు" })[screen]} ({restore.plan.services.keep} {t("alreadyHere")})</li>
               <li>{restore.plan.payments.add} {t("paymentsN")} ({restore.plan.payments.keep} {t("alreadyHere")})</li>
             </ul>
             <p className="v4-fine">{t("restoreKeep")}</p>
@@ -205,7 +209,7 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
           </div>
         )}
         <div className="v4-btn-row" style={{ marginTop: 10 }}>
-          {!demo && <button className="v4-btn ghost" onClick={onDemo}><Icon name="sparkle" size={18} />{tr({ en: "Try the demo diary", hi: "Demo diary dekho", mr: "डेमो वही पाहा" })}</button>}
+          {!demo && <button className="v4-btn ghost" onClick={onDemo}><Icon name="sparkle" size={18} />{tr({ en: "Try the demo diary", hi: "Demo diary dekho", mr: "डेमो वही पाहा", kn: "ಡೆಮೊ ಡೈರಿ ನೋಡಿ", ta: "டெமோ டைரியைப் பாருங்கள்", te: "డెమో డైరీ చూడండి" })}</button>}
           {hasDemo && <button className="v4-btn ghost" onClick={() => void removeDemo()}>{t("removeDemo")}</button>}
         </div>
       </section>
@@ -215,7 +219,7 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
         <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="wrench" size={19} /></span>{t("advanced")}<Icon name="down" className="chev" /></summary>
         <div className="v4-fold-body">
           <p className="v4-fine">
-            Speech recognition: {speechSupported() ? "yes" : "no"} · Hindi voice: {hiVoice ? hiVoice.name : "none"} · Marathi voice: {mrVoice ? mrVoice.name : "none"} · {navigator.onLine === false ? "offline" : "online"}
+            Speech recognition: {speechSupported() ? "yes" : "no"} · {SPOKEN_LANGS.map((l) => `${LANG_NAME_EN[l]} voice: ${voiceFor(l)?.name ?? "none"}`).join(" · ")} · {navigator.onLine === false ? "offline" : "online"}
           </p>
           <label className="field">Anthropic API key (optional, used only without a Sarvam key) {saved.anthropic && "(saved)"}
             <input type="password" value={anthropic} onChange={(e) => setAnthropic(e.target.value)} autoComplete="off" />

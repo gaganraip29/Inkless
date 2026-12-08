@@ -49,24 +49,24 @@ export function People({ sel, worker, households, say }: { sel: string | null; w
   const list = (
     <div className="people-list">
       <header className="page-head">
-        <h1>{tr({ en: "People & jobs", hi: "Log aur kaam", mr: "लोक आणि कामे" })}</h1>
+        <h1>{tr({ en: "People & jobs", hi: "Log aur kaam", mr: "लोक आणि कामे", kn: "ಜನರು ಮತ್ತು ಕೆಲಸಗಳು", ta: "ஆட்கள் & வேலைகள்", te: "వ్యక్తులు & పనులు" })}</h1>
       </header>
-      <label className="field">{tr({ en: "Find", hi: "Khojein", mr: "शोधा" })}
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr({ en: "Name", hi: "Naam", mr: "नाव" })} data-testid="people-search" />
+      <label className="field">{tr({ en: "Find", hi: "Khojein", mr: "शोधा", kn: "ಹುಡುಕಿ", ta: "தேடு", te: "వెతుకు" })}
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr({ en: "Name", hi: "Naam", mr: "नाव", kn: "ಹೆಸರು", ta: "பெயர்", te: "పేరు" })} data-testid="people-search" />
       </label>
       <div className="seg" role="group">
         {(["all", "households", "people", "jobs"] as Tab[]).map((x) => (
           <button key={x} className={`seg-btn ${tab === x ? "on" : ""}`} aria-pressed={tab === x} onClick={() => setTab(x)}>
-            {tr({ all: { en: "All", hi: "Sab", mr: "सगळे" }, households: { en: "Households", hi: "Ghar", mr: "घरं" }, people: { en: "People", hi: "Log", mr: "लोक" }, jobs: { en: "Jobs", hi: "Kaam", mr: "कामे" } }[x])}
+            {tr({ all: { en: "All", hi: "Sab", mr: "सगळे", kn: "ಎಲ್ಲಾ", ta: "எல்லாம்", te: "అన్నీ" }, households: { en: "Households", hi: "Ghar", mr: "घरं", kn: "ಮನೆಗಳು", ta: "வீடுகள்", te: "ఇళ్ళు" }, people: { en: "People", hi: "Log", mr: "लोक", kn: "ಜನರು", ta: "ஆட்கள்", te: "వ్యక్తులు" }, jobs: { en: "Jobs", hi: "Kaam", mr: "कामे", kn: "ಕೆಲಸಗಳು", ta: "வேலைகள்", te: "పనులు" } }[x])}
           </button>
         ))}
       </div>
       <div className="row wrap">
-        <button className="small-btn" onClick={() => setAdding(adding === "employer" ? null : "employer")} aria-expanded={adding === "employer"} data-testid="add-household">＋ {tr({ en: "Household", hi: "Ghar", mr: "घर" })}</button>
-        <button className="small-btn" onClick={() => setAdding(adding === "person" ? null : "person")} aria-expanded={adding === "person"} data-testid="add-person">＋ {tr({ en: "Person", hi: "Vyakti", mr: "व्यक्ती" })}</button>
+        <button className="small-btn" onClick={() => setAdding(adding === "employer" ? null : "employer")} aria-expanded={adding === "employer"} data-testid="add-household">＋ {tr({ en: "Household", hi: "Ghar", mr: "घर", kn: "ಮನೆ", ta: "வீடு", te: "ఇల్లు" })}</button>
+        <button className="small-btn" onClick={() => setAdding(adding === "person" ? null : "person")} aria-expanded={adding === "person"} data-testid="add-person">＋ {tr({ en: "Person", hi: "Vyakti", mr: "व्यक्ती", kn: "ವ್ಯಕ್ತಿ", ta: "நபர்", te: "వ్యక్తి" })}</button>
       </div>
       {adding && <div className="card"><AddHouseForm role={adding} onAdded={(id) => { setAdding(null); window.location.hash = `#/people/${encodeURIComponent(id)}`; }} /></div>}
-      <ul className="plist" aria-label={tr({ en: "People and jobs", hi: "Log aur kaam", mr: "लोक आणि कामे" })}>
+      <ul className="plist" aria-label={tr({ en: "People and jobs", hi: "Log aur kaam", mr: "लोक आणि कामे", kn: "ಜನರು ಮತ್ತು ಕೆಲಸಗಳು", ta: "ஆட்கள் மற்றும் வேலைகள்", te: "వ్యక్తులు మరియు పనులు" })}>
         {shownHouses.map((h) => {
           const tp = toPay(ledger, h.id);
           const pd = isEmployer(h) ? computePayday(h, monthEntries, month, monthPayments) : null;
@@ -75,8 +75,8 @@ export function People({ sel, worker, households, say }: { sel: string | null; w
               <a href={`#/people/${encodeURIComponent(h.id)}`} className={`pitem ${selHouse?.id === h.id ? "on" : ""}`} aria-current={selHouse?.id === h.id ? "page" : undefined} data-testid={`person-${h.id}`}>
                 <span className="pname">{isEmployer(h) ? "🏠" : "👤"} {householdLabel(h, l)}</span>
                 <span className="pmeta">
-                  {pd && <span>{tr({ en: "Due", hi: "Banta", mr: "देय" })} ₹{formatINR(pd.received ? pd.pending : pd.due)}</span>}
-                  {tp.left > 0 && <span className="dir-text-owed">◷ {tr({ en: "To pay", hi: "Dena", mr: "द्यायचे" })} ₹{formatINR(tp.left)}</span>}
+                  {pd && <span>{tr({ en: "Due", hi: "Banta", mr: "देय", kn: "ಬಾಕಿ", ta: "நிலுவை", te: "బాకీ" })} ₹{formatINR(pd.received ? pd.pending : pd.due)}</span>}
+                  {tp.left > 0 && <span className="dir-text-owed">◷ {tr({ en: "To pay", hi: "Dena", mr: "द्यायचे", kn: "ಕೊಡಬೇಕು", ta: "கொடுக்க வேண்டும்", te: "ఇవ్వాలి" })} ₹{formatINR(tp.left)}</span>}
                 </span>
               </a>
             </li>
@@ -86,11 +86,11 @@ export function People({ sel, worker, households, say }: { sel: string | null; w
           <li key={j.key}>
             <a href={`#/people/job/${encodeURIComponent(j.key)}`} className={`pitem ${selJob === j.key ? "on" : ""}`} data-testid={`job-${j.key}`}>
               <span className="pname">🛠 {j.name}</span>
-              <span className="pmeta"><span>{j.count}×</span> <span className="dir-text-in">↓ {tr({ en: "Received", hi: "Mila", mr: "मिळाले" })} ₹{formatINR(j.received)}</span></span>
+              <span className="pmeta"><span>{j.count}×</span> <span className="dir-text-in">↓ {tr({ en: "Received", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದ್ದು", ta: "கிடைத்தது", te: "వచ్చింది" })} ₹{formatINR(j.received)}</span></span>
             </a>
           </li>
         ))}
-        {!shownHouses.length && !shownJobs.length && <li className="muted">{tr({ en: "Nobody found.", hi: "Koi nahi mila.", mr: "कोणी सापडले नाही." })}</li>}
+        {!shownHouses.length && !shownJobs.length && <li className="muted">{tr({ en: "Nobody found.", hi: "Koi nahi mila.", mr: "कोणी सापडले नाही.", kn: "ಯಾರೂ ಸಿಗಲಿಲ್ಲ.", ta: "யாரும் கிடைக்கவில்லை.", te: "ఎవరూ దొరకలేదు." })}</li>}
       </ul>
     </div>
   );
@@ -100,14 +100,14 @@ export function People({ sel, worker, households, say }: { sel: string | null; w
     ? <div><HouseholdPage id={selHouse.id} worker={worker} households={households} say={say} /><MoneyOut h={selHouse} /></div>
     : <PersonDetail h={selHouse} />;
   else if (selJob) detail = <JobDetail jobKey={selJob} />;
-  else if (sel) detail = <p className="card">{tr({ en: "Not found.", hi: "Nahi mila.", mr: "सापडले नाही." })}</p>;
+  else if (sel) detail = <p className="card">{tr({ en: "Not found.", hi: "Nahi mila.", mr: "सापडले नाही.", kn: "ಸಿಗಲಿಲ್ಲ.", ta: "கிடைக்கவில்லை.", te: "దొరకలేదు." })}</p>;
 
   return (
     <div className={`people ${sel ? "has-detail" : ""}`}>
       <div className="people-col">{list}</div>
       <div className="people-detail">
-        {sel && <a className="back only-phone" href="#/people">← {tr({ en: "People & jobs", hi: "Log aur kaam", mr: "लोक आणि कामे" })}</a>}
-        {detail ?? <p className="empty only-wide">{tr({ en: "Choose a person or job to see their history and totals.", hi: "Kisi vyakti ya kaam ko chuniye.", mr: "व्यक्ती किंवा काम निवडा." })}</p>}
+        {sel && <a className="back only-phone" href="#/people">← {tr({ en: "People & jobs", hi: "Log aur kaam", mr: "लोक आणि कामे", kn: "ಜನರು ಮತ್ತು ಕೆಲಸಗಳು", ta: "ஆட்கள் & வேலைகள்", te: "వ్యక్తులు & పనులు" })}</a>}
+        {detail ?? <p className="empty only-wide">{tr({ en: "Choose a person or job to see their history and totals.", hi: "Kisi vyakti ya kaam ko chuniye.", mr: "व्यक्ती किंवा काम निवडा.", kn: "ಇತಿಹಾಸ ಮತ್ತು ಒಟ್ಟು ನೋಡಲು ವ್ಯಕ್ತಿ ಅಥವಾ ಕೆಲಸ ಆರಿಸಿ.", ta: "வரலாறும் மொத்தமும் பார்க்க ஒரு நபரையோ வேலையையோ தேர்ந்தெடுங்கள்.", te: "చరిత్ర, మొత్తం చూడడానికి ఒక వ్యక్తిని లేదా పనిని ఎంచుకోండి." })}</p>}
       </div>
     </div>
   );
@@ -125,9 +125,9 @@ export function PersonDetail({ h }: { h: Household }) {
     <div className="person-detail">
       <h1>👤 {householdLabel(h, l)}</h1>
       <div className="figures">
-        <Figure label={tr({ en: "Left to pay", hi: "Dena baaki", mr: "द्यायचे बाकी" })} amount={tp.recorded ? tp.left : null} dir="owed" href={recordsHref({ party: h.id, kind: "to_pay" })} testid="person-to-pay" />
-        <Figure label={tr({ en: "Already paid", hi: "Diya ja chuka", mr: "आधीच दिले" })} amount={po.recorded ? po.total : null} dir="out" href={recordsHref({ party: h.id, kind: "paid" })} testid="person-paid" />
-        <Figure label={tr({ en: "Received from them", hi: "Unse mila", mr: "त्यांच्याकडून मिळाले" })} amount={ai.recorded ? ai.total : null} dir="in" href={recordsHref({ party: h.id, dir: "in" })} />
+        <Figure label={tr({ en: "Left to pay", hi: "Dena baaki", mr: "द्यायचे बाकी", kn: "ಕೊಡಲು ಉಳಿದದ್ದು", ta: "கொடுக்க மீதம்", te: "ఇవ్వడానికి మిగిలింది" })} amount={tp.recorded ? tp.left : null} dir="owed" href={recordsHref({ party: h.id, kind: "to_pay" })} testid="person-to-pay" />
+        <Figure label={tr({ en: "Already paid", hi: "Diya ja chuka", mr: "आधीच दिले", kn: "ಈಗಾಗಲೇ ಕೊಟ್ಟಿದ್ದು", ta: "ஏற்கனவே கொடுத்தது", te: "ఇప్పటికే ఇచ్చింది" })} amount={po.recorded ? po.total : null} dir="out" href={recordsHref({ party: h.id, kind: "paid" })} testid="person-paid" />
+        <Figure label={tr({ en: "Received from them", hi: "Unse mila", mr: "त्यांच्याकडून मिळाले", kn: "ಅವರಿಂದ ಸಿಕ್ಕಿದ್ದು", ta: "அவர்களிடமிருந்து கிடைத்தது", te: "వారి నుండి వచ్చింది" })} amount={ai.recorded ? ai.total : null} dir="in" href={recordsHref({ party: h.id, dir: "in" })} />
       </div>
       <MoneyOut h={h} />
     </div>
@@ -153,24 +153,24 @@ export function MoneyOut({ h }: { h: Household }) {
     } catch { setErr(true); } finally { setBusy(false); }
   };
   if (!rows.length && isEmployer(h) && !form) {
-    return <div className="row wrap money-out-actions"><button className="small-btn" onClick={() => setForm("obligation")}>＋ {tr({ en: "Money I owe them", hi: "Inhe dena hai", mr: "यांना द्यायचे आहे" })}</button></div>;
+    return <div className="row wrap money-out-actions"><button className="small-btn" onClick={() => setForm("obligation")}>＋ {tr({ en: "Money I owe them", hi: "Inhe dena hai", mr: "यांना द्यायचे आहे", kn: "ನಾನು ಅವರಿಗೆ ಕೊಡಬೇಕಾದ ಹಣ", ta: "நான் அவர்களுக்குக் கொடுக்க வேண்டிய பணம்", te: "నేను వారికి ఇవ్వాల్సిన డబ్బు" })}</button></div>;
   }
   return (
     <section className="card money-out" data-testid="money-out">
-      <h2>{tr({ en: "Money to pay / paid", hi: "Dena hai / diya", mr: "द्यायचे / दिले" })}</h2>
+      <h2>{tr({ en: "Money to pay / paid", hi: "Dena hai / diya", mr: "द्यायचे / दिले", kn: "ಕೊಡಬೇಕಾದ್ದು / ಕೊಟ್ಟಿದ್ದು", ta: "கொடுக்க வேண்டியது / கொடுத்தது", te: "ఇవ్వాల్సింది / ఇచ్చింది" })}</h2>
       <div className="row wrap">
-        <button className="small-btn" onClick={() => setForm(form === "obligation" ? null : "obligation")} aria-expanded={form === "obligation"} data-testid="add-to-pay">◷ {tr({ en: "＋ To pay", hi: "＋ Dena hai", mr: "＋ द्यायचे" })}</button>
-        <button className="small-btn" onClick={() => setForm(form === "payment_out" ? null : "payment_out")} aria-expanded={form === "payment_out"} data-testid="add-paid">↑ {tr({ en: "＋ Paid", hi: "＋ Diya", mr: "＋ दिले" })}</button>
+        <button className="small-btn" onClick={() => setForm(form === "obligation" ? null : "obligation")} aria-expanded={form === "obligation"} data-testid="add-to-pay">◷ {tr({ en: "＋ To pay", hi: "＋ Dena hai", mr: "＋ द्यायचे", kn: "＋ ಕೊಡಬೇಕು", ta: "＋ கொடுக்க வேண்டும்", te: "＋ ఇవ్వాలి" })}</button>
+        <button className="small-btn" onClick={() => setForm(form === "payment_out" ? null : "payment_out")} aria-expanded={form === "payment_out"} data-testid="add-paid">↑ {tr({ en: "＋ Paid", hi: "＋ Diya", mr: "＋ दिले", kn: "＋ ಕೊಟ್ಟಿದೆ", ta: "＋ கொடுத்தது", te: "＋ ఇచ్చింది" })}</button>
       </div>
       {form && (
         <form className="entry-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <label className="field">{tr({ en: "Amount (₹)", hi: "Rakam (₹)", mr: "रक्कम (₹)" })}
+          <label className="field">{tr({ en: "Amount (₹)", hi: "Rakam (₹)", mr: "रक्कम (₹)", kn: "ಮೊತ್ತ (₹)", ta: "தொகை (₹)", te: "మొత్తం (₹)" })}
             <input autoFocus type="number" inputMode="numeric" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="money-out-amount" />
           </label>
-          {form === "payment_out" && open.length === 1 && <p className="muted small">{tr({ en: "Counts against", hi: "Is bakaya mein", mr: "या बाकीत" })} ₹{formatINR(open[0].o.amount)} ({fmtDate(open[0].o.date)})</p>}
-          {err && <p className="voice-line warn" role="alert">{tr({ en: "Could not save. Nothing was changed.", hi: "Save nahi hua. Kuch nahi badla.", mr: "जतन झाले नाही. काही बदलले नाही." })}</p>}
-          <div className="row"><button className="small-btn primary" type="submit" disabled={busy || !(Number(amount) > 0)} data-testid="money-out-save">{tr({ en: "💾 Save", hi: "💾 Save", mr: "💾 जतन" })}</button>
-            <button className="small-btn" type="button" onClick={() => setForm(null)}>{tr({ en: "Cancel", hi: "Chhodo", mr: "रद्द" })}</button></div>
+          {form === "payment_out" && open.length === 1 && <p className="muted small">{tr({ en: "Counts against", hi: "Is bakaya mein", mr: "या बाकीत", kn: "ಇದರಿಂದ ಕಳೆಯಿರಿ", ta: "இதிலிருந்து கழி", te: "దీని నుండి తీసివేయి" })} ₹{formatINR(open[0].o.amount)} ({fmtDate(open[0].o.date)})</p>}
+          {err && <p className="voice-line warn" role="alert">{tr({ en: "Could not save. Nothing was changed.", hi: "Save nahi hua. Kuch nahi badla.", mr: "जतन झाले नाही. काही बदलले नाही.", kn: "ಉಳಿಸಲು ಆಗಲಿಲ್ಲ. ಏನೂ ಬದಲಾಗಿಲ್ಲ.", ta: "சேமிக்க முடியவில்லை. எதுவும் மாறவில்லை.", te: "సేవ్ చేయలేకపోయాం. ఏమీ మారలేదు." })}</p>}
+          <div className="row"><button className="small-btn primary" type="submit" disabled={busy || !(Number(amount) > 0)} data-testid="money-out-save">{tr({ en: "💾 Save", hi: "💾 Save", mr: "💾 जतन", kn: "💾 ಉಳಿಸಿ", ta: "💾 சேமி", te: "💾 సేవ్ చేయి" })}</button>
+            <button className="small-btn" type="button" onClick={() => setForm(null)}>{tr({ en: "Cancel", hi: "Chhodo", mr: "रद्द", kn: "ರದ್ದು ಮಾಡಿ", ta: "ரத்து செய்", te: "రద్దు చేయి" })}</button></div>
         </form>
       )}
       <ul className="ledger-list">
@@ -181,9 +181,9 @@ export function MoneyOut({ h }: { h: Household }) {
               <span>{fmtDate(r.date)}</span>
               <DirPill dir={r.kind === "obligation" ? "owed" : "out"} />
               <strong>₹{formatINR(r.amount)}</strong>
-              {r.kind === "obligation" && <small className="muted">{st ? `${tr({ en: "left", hi: "baaki", mr: "बाकी" })} ₹${formatINR(st.left)}` : tr({ en: "settled", hi: "chuk gaya", mr: "चुकते" })}</small>}
-              {r.kind === "payment_out" && r.settles && <small className="muted">{tr({ en: "against money owed", hi: "bakaya mein", mr: "बाकीत" })}</small>}
-              <button className="small-btn" aria-label={tr({ en: "Delete", hi: "Hatao", mr: "काढा" })} onClick={() => void deleteLedger(r.id)}>🗑️</button>
+              {r.kind === "obligation" && <small className="muted">{st ? `${tr({ en: "left", hi: "baaki", mr: "बाकी", kn: "ಉಳಿದಿದೆ", ta: "மீதம்", te: "మిగిలింది" })} ₹${formatINR(st.left)}` : tr({ en: "settled", hi: "chuk gaya", mr: "चुकते", kn: "ತೀರಿದೆ", ta: "தீர்ந்தது", te: "తీరింది" })}</small>}
+              {r.kind === "payment_out" && r.settles && <small className="muted">{tr({ en: "against money owed", hi: "bakaya mein", mr: "बाकीत", kn: "ಕೊಡಬೇಕಾದ ಹಣದಿಂದ", ta: "கொடுக்க வேண்டிய பணத்திலிருந்து", te: "ఇవ్వాల్సిన డబ్బు నుండి" })}</small>}
+              <button className="small-btn" aria-label={tr({ en: "Delete", hi: "Hatao", mr: "काढा", kn: "ಅಳಿಸಿ", ta: "நீக்கு", te: "తొలగించు" })} onClick={() => void deleteLedger(r.id)}>🗑️</button>
             </li>
           );
         })}
@@ -196,7 +196,7 @@ export function JobDetail({ jobKey }: { jobKey: string }) {
   const l = getUi();
   const services = useLiveQuery(() => db.services.toArray(), [], []);
   const rows = services.filter((j) => nameKey(j.name) === jobKey).sort((a, b) => b.date.localeCompare(a.date));
-  if (!rows.length) return <p className="card">{tr({ en: "No jobs saved with this name.", hi: "Is naam se koi kaam nahi.", mr: "या नावाने काम नाही." })}</p>;
+  if (!rows.length) return <p className="card">{tr({ en: "No jobs saved with this name.", hi: "Is naam se koi kaam nahi.", mr: "या नावाने काम नाही.", kn: "ಈ ಹೆಸರಿನಲ್ಲಿ ಯಾವ ಕೆಲಸವೂ ಉಳಿಸಿಲ್ಲ.", ta: "இந்தப் பெயரில் எந்த வேலையும் சேமிக்கப்படவில்லை.", te: "ఈ పేరుతో ఏ పనీ సేవ్ కాలేదు." })}</p>;
   const received = rows.reduce((a, j) => a + (j.received ?? 0), 0);
   const charged = rows.filter((j) => j.charged != null).reduce((a, j) => a + (j.charged ?? 0), 0);
   return (
@@ -205,7 +205,7 @@ export function JobDetail({ jobKey }: { jobKey: string }) {
       <p className="answer-headline" data-testid="job-received"><span className="hl-figure dir-text-in">₹{formatINR(received)}</span><span className="hl-rest"> · {copy.received[l]}{charged ? ` · ${copy.charged[l]} ₹${formatINR(charged)}` : ""}</span></p>
       {/* plan.md T4: price, received and balance per job */}
       <MoneyTable testid="job-table" model={jobsTable(rows, l, rows[0].name, { showJob: false })} />
-      <p><a href={recordsHref({ party: `job:${jobKey}` })}>{tr({ en: "View in records", hi: "Records mein dekho", mr: "नोंदींमध्ये पाहा" })}</a></p>
+      <p><a href={recordsHref({ party: `job:${jobKey}` })}>{tr({ en: "View in records", hi: "Records mein dekho", mr: "नोंदींमध्ये पाहा", kn: "ದಾಖಲೆಗಳಲ್ಲಿ ನೋಡಿ", ta: "பதிவுகளில் பாருங்கள்", te: "రికార్డులలో చూడండి" })}</a></p>
     </div>
   );
 }

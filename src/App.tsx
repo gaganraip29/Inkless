@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SCREEN_LANGS } from "./lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getWorker, saveWorker } from "./lib/db";
 import type { ScreenLang, Worker } from "./lib/types";
@@ -17,8 +18,8 @@ import { Records } from "./components/Records";
 import { People } from "./components/People";
 import { Overview } from "./components/Overview";
 import { getUi, resolveScreenLang, SCREEN_LANG_LABEL, setUi, t, tr } from "./lib/i18n";
-import { setCloudVoice, setMuted } from "./lib/speech";
-import { getKeys, sarvamAudio } from "./lib/upgrades";
+import { setCloudVoice, setMuted, setSavedVoice } from "./lib/speech";
+import { getKeys, sarvamAudio, sarvamSavedAudio } from "./lib/upgrades";
 import { onQualityChange, plan } from "./lib/quality";
 import { enterDemo, getMode, leaveDemo, type Mode } from "./lib/demo";
 import { parseQuery } from "./lib/records";
@@ -56,10 +57,10 @@ function useOnline(): boolean {
 }
 
 const NAV = [
-  { path: "/", icon: "🎤", label: { en: "Assistant", hi: "Sahayak", mr: "सहाय्यक" }, testid: "nav-assistant" },
-  { path: "/records", icon: "📜", label: { en: "Records", hi: "Records", mr: "नोंदी" }, testid: "nav-records" },
-  { path: "/people", icon: "👥", label: { en: "People & jobs", hi: "Log, kaam", mr: "लोक, कामे" }, testid: "nav-people" },
-  { path: "/overview", icon: "📊", label: { en: "Overview", hi: "Saransh", mr: "आढावा" }, testid: "nav-overview" },
+  { path: "/", icon: "🎤", label: { en: "Assistant", hi: "Sahayak", mr: "सहाय्यक", kn: "ಸಹಾಯಕ", ta: "உதவியாளர்", te: "సహాయకుడు" }, testid: "nav-assistant" },
+  { path: "/records", icon: "📜", label: { en: "Records", hi: "Records", mr: "नोंदी", kn: "ದಾಖಲೆಗಳು", ta: "பதிவுகள்", te: "రికార్డులు" }, testid: "nav-records" },
+  { path: "/people", icon: "👥", label: { en: "People & jobs", hi: "Log, kaam", mr: "लोक, कामे", kn: "ಜನರು ಮತ್ತು ಕೆಲಸಗಳು", ta: "ஆட்கள் & வேலைகள்", te: "వ్యక్తులు & పనులు" }, testid: "nav-people" },
+  { path: "/overview", icon: "📊", label: { en: "Overview", hi: "Saransh", mr: "आढावा", kn: "ಸಾರಾಂಶ", ta: "சுருக்கம்", te: "సారాంశం" }, testid: "nav-overview" },
 ];
 
 export default function App() {
@@ -95,7 +96,11 @@ export default function App() {
   useEffect(() => { setMuted(muted); }, [muted]);
   useEffect(() => {
     // Sarvam's voice in Best mode; Low cost speaks with the phone's own (free) voice.
-    const apply = () => getKeys().then((k) => setCloudVoice(k.sarvam && plan().cloudVoice ? (text, l, signal) => sarvamAudio(text, l, k, signal) : null));
+    const apply = () => getKeys().then((k) => {
+      setCloudVoice(k.sarvam && plan().cloudVoice ? (text, l, signal) => sarvamAudio(text, l, k, signal) : null);
+      // Clips already on the phone play in every mode and with no internet: they cost nothing more.
+      setSavedVoice(k.sarvam ? (text, l) => sarvamSavedAudio(text, l, k) : null);
+    });
     void apply();
     return onQualityChange(() => void apply());
   }, [route, mode]);
@@ -190,7 +195,7 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
 
   return (
     <div className={`shell mode-${mode}`}>
-      <a className="skip-link" href="#main">{tr({ en: "Skip to content", hi: "Content par jaayein", mr: "मजकुराकडे जा" })}</a>
+      <a className="skip-link" href="#main">{tr({ en: "Skip to content", hi: "Content par jaayein", mr: "मजकुराकडे जा", kn: "ವಿಷಯಕ್ಕೆ ಹೋಗಿ", ta: "உள்ளடக்கத்திற்குச் செல்லவும்", te: "విషయానికి వెళ్ళండి" })}</a>
       <header className="topbar">
         <a href="#/" className="brand" aria-label={t("appName")}>
           <span className="logo" aria-hidden>📒</span>
@@ -198,12 +203,12 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
         </a>
         <div className="topbar-actions">
           {mode === "real"
-            ? <button className="pill-btn" onClick={() => void switchMode("demo")} data-testid="try-demo">🧪 {tr({ en: "Try demo", hi: "Demo dekho", mr: "डेमो पाहा" })}</button>
+            ? <button className="pill-btn" onClick={() => void switchMode("demo")} data-testid="try-demo">🧪 {tr({ en: "Try demo", hi: "Demo dekho", mr: "डेमो पाहा", kn: "ಡೆಮೊ ನೋಡಿ", ta: "டெமோ பாருங்கள்", te: "డెమో చూడండి" })}</button>
             : null}
           <label className="lang-select">
             <span className="sr-only">{t("screenLang")}</span>
             <select value={screen} onChange={(e) => setScreen(e.target.value as ScreenLang)} data-testid="screen-lang" aria-label={t("screenLang")}>
-              {(["en", "hi", "mr"] as ScreenLang[]).map((l) => <option key={l} value={l}>{SCREEN_LANG_LABEL[l]}</option>)}
+              {SCREEN_LANGS.map((l) => <option key={l} value={l}>{SCREEN_LANG_LABEL[l]}</option>)}
             </select>
           </label>
           <button className={`icon-btn ${muted ? "is-muted" : ""}`} aria-pressed={muted} aria-label={muted ? t("unmute") : t("mute")} onClick={() => setMute(!muted)} data-testid="mute">
@@ -214,18 +219,18 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
       </header>
       {mode === "demo" && (
         <div className="demo-bar" role="status" data-testid="demo-bar">
-          <span>🧪 <strong>{tr({ en: "Demo diary", hi: "Demo diary", mr: "डेमो वही" })}</strong> — {tr({ en: "sample records; your real diary is untouched.", hi: "sample records; aapki asli diary pe asar nahi.", mr: "नमुना नोंदी; तुमची खरी वही बदलत नाही." })}</span>
-          <button className="small-btn primary" onClick={() => void switchMode("real")} data-testid="leave-demo">← {tr({ en: "Back to my diary", hi: "Apni diary par wapas", mr: "माझ्या वहीत परत" })}</button>
+          <span>🧪 <strong>{tr({ en: "Demo diary", hi: "Demo diary", mr: "डेमो वही", kn: "ಡೆಮೊ ಡೈರಿ", ta: "டெமோ டைரி", te: "డెమో డైరీ" })}</strong> — {tr({ en: "sample records; your real diary is untouched.", hi: "sample records; aapki asli diary pe asar nahi.", mr: "नमुना नोंदी; तुमची खरी वही बदलत नाही.", kn: "ಮಾದರಿ ದಾಖಲೆಗಳು; ನಿಮ್ಮ ನಿಜವಾದ ಡೈರಿ ಹಾಗೇ ಇದೆ.", ta: "மாதிரி பதிவுகள்; உங்கள் உண்மையான டைரி மாறவில்லை.", te: "నమూనా రికార్డులు; మీ అసలు డైరీ అలాగే ఉంది." })}</span>
+          <button className="small-btn primary" onClick={() => void switchMode("real")} data-testid="leave-demo">← {tr({ en: "Back to my diary", hi: "Apni diary par wapas", mr: "माझ्या वहीत परत", kn: "ನನ್ನ ಡೈರಿಗೆ ಹಿಂತಿರುಗಿ", ta: "என் டைரிக்குத் திரும்பு", te: "నా డైరీకి తిరిగి వెళ్ళు" })}</button>
         </div>
       )}
       {!online && <div className="offline-bar" role="status">📴 {t("offline")}</div>}
       {muted && <div className="muted-bar" role="status">🔇 {t("muted")}</div>}
-      <nav className="nav" aria-label={tr({ en: "Main", hi: "Mukhya", mr: "मुख्य" })}>
+      <nav className="nav" aria-label={tr({ en: "Main", hi: "Mukhya", mr: "मुख्य", kn: "ಮುಖ್ಯ", ta: "முதன்மை", te: "ముఖ్యం" })}>
         {NAV.map((n) => (
           <a key={n.path} href={`#${n.path}`} className={`nav-item ${active === n.path ? "on" : ""}`} aria-current={active === n.path ? "page" : undefined} data-testid={n.testid}>
             <span className="nav-icon" aria-hidden>{n.icon}</span>
             <span className="nav-label">{tr(n.label)}</span>
-            {n.path === "/" && pendingDot && <span className="nav-dot" aria-label={tr({ en: "draft waiting", hi: "entry baaki", mr: "नोंद बाकी" })} />}
+            {n.path === "/" && pendingDot && <span className="nav-dot" aria-label={tr({ en: "draft waiting", hi: "entry baaki", mr: "नोंद बाकी", kn: "ಉಳಿಸಲು ಕಾಯುತ್ತಿದೆ", ta: "சேமிக்கக் காத்திருக்கிறது", te: "సేవ్ చేయడానికి వేచి ఉంది" })} />}
           </a>
         ))}
       </nav>
@@ -239,8 +244,8 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
       )}
       {convo.session && (
         <div className="session-pill" role="status" data-testid="session-pill">
-          <span>🎙 {tr({ en: "Hands-free on — say “bas” to stop", hi: "Hands-free chalu — rokne ke liye “bas” boliye", mr: "हँड्स-फ्री चालू — थांबवायला “बस” म्हणा" })}</span>
-          <button className="small-btn" onClick={convo.endSession} data-testid="end-session">{tr({ en: "Stop", hi: "Roko", mr: "थांबवा" })}</button>
+          <span>🎙 {tr({ en: "Hands-free on — say “bas” to stop", hi: "Hands-free chalu — rokne ke liye “bas” boliye", mr: "हँड्स-फ्री चालू — थांबवायला “बस” म्हणा", kn: "ಕೈ ಬಳಸದೆ ಮಾತು ಆನ್ — ನಿಲ್ಲಿಸಲು “ಸಾಕು” ಎನ್ನಿ", ta: "கை இல்லாமல் பேசும் முறை ஆன் — நிறுத்த “போதும்” என்று சொல்லுங்கள்", te: "చేతులు లేకుండా మాట్లాడడం ఆన్ — ఆపడానికి “చాలు” అనండి" })}</span>
+          <button className="small-btn" onClick={convo.endSession} data-testid="end-session">{tr({ en: "Stop", hi: "Roko", mr: "थांबवा", kn: "ನಿಲ್ಲಿಸಿ", ta: "நிறுத்து", te: "ఆపు" })}</button>
         </div>
       )}
       <main id="main" tabIndex={-1} className={`page page-${active.slice(1) || "assistant"}`}>{page}</main>

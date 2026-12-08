@@ -9,6 +9,15 @@ export function normalize(input: string): string {
   let s = input.toLowerCase();
   // Devanagari digits -> ASCII
   s = s.replace(/[०-९]/g, (d) => String(DEVANAGARI_DIGITS.indexOf(d)));
+  // Kannada, Telugu and Tamil digits -> ASCII (each block's digits run 0..9 from its own zero)
+  s = s.replace(/[೦-೯౦-౯௦-௯]/g, (d) => {
+    const c = d.codePointAt(0)!;
+    return String(c - (c >= 0x0ce6 ? 0x0ce6 : c >= 0x0c66 ? 0x0c66 : 0x0be6));
+  });
+  // Zero-width joiners (Kannada/Telugu recognisers put them inside words like ಎಕ್ಸ್‌ಟ್ರಾ): drop
+  s = s.replace(/[‌‍]/g, "");
+  // A number glued to a Kannada/Tamil/Telugu word: 500ರೂಪಾಯಿ -> 500 ರೂಪಾಯಿ
+  s = s.replace(/(\d)(?=[஀-೿])/g, "$1 ").replace(/([஀-೿])(?=\d)/g, "$1 ");
   // Nukta and chandrabindu variants: ड़ -> ड, ँ -> ं (recognisers are inconsistent)
   s = s.replace(/़/g, "").replace(/ँ/g, "ं");
   // Thousands separators inside numbers: 1,500 -> 1500
@@ -91,9 +100,53 @@ export function isDevanagari(s: string): boolean {
   return /[ऀ-ॿ]/.test(s);
 }
 
-/** Comparable Latin skeleton for any token in either script. */
+/** Kannada, Tamil or Telugu letters in the word. */
+export function isSouthernScript(s: string): boolean {
+  return /[஀-௿ఀ-౿ಀ-೿]/.test(s);
+}
+
+/** Kannada / Telugu / Tamil letters moved to the matching Devanagari letter (the Unicode blocks are parallel). */
+export function southernToDevanagari(word: string): string {
+  return [...word]
+    .map((ch) => {
+      const c = ch.codePointAt(0)!;
+      if (c >= 0x0c80 && c <= 0x0cff) return String.fromCodePoint(c - 0x0c80 + 0x0900);
+      if (c >= 0x0c00 && c <= 0x0c7f) return String.fromCodePoint(c - 0x0c00 + 0x0900);
+      if (c >= 0x0b80 && c <= 0x0bff) {
+        if (c === 0x0bb4) return "ल"; // ழ
+        if (c === 0x0bb1) return "र"; // ற
+        if (c === 0x0ba9) return "न"; // ன
+        return String.fromCodePoint(c - 0x0b80 + 0x0900);
+      }
+      return ch;
+    })
+    .join("")
+    // Kannada, Telugu and Tamil have a short e and short o that Hindi does not: read them as e and o.
+    .replace(/\u0946/g, "\u0947").replace(/\u094a/g, "\u094b").replace(/\u090e/g, "\u090f").replace(/\u0912/g, "\u0913");
+}
+
+/** Tamil writes k/g, t/d, p/b, ch/s/j with one letter each: fold a Latin skeleton the same way to compare. */
+export function tamilFold(latin: string): string {
+  return latin
+    .replace(/kh|gh|g/g, "k").replace(/chh|ch|jh|j|sh|z/g, "s").replace(/th|dh|d/g, "t").replace(/ph|bh|b|f/g, "p")
+    .replace(/h/g, "") // no h in Tamil script: "Mehta" is written மேத்தா
+    .replace(/(.)\1+/g, "$1")
+    .replace(/a+$/, "a");
+}
+
+/** Comparable Latin skeleton for any token in any of the scripts. */
 export function comparable(word: string): string {
+  if (isSouthernScript(word)) return skeleton(translit(southernToDevanagari(word)));
   return skeleton(isDevanagari(word) ? translit(word) : word);
+}
+
+/**
+ * Does the token say this word? Exact, or, for Kannada / Tamil / Telugu words, the word with a case ending
+ * stuck on: these languages add endings to the word itself (ರಜೆ → ರಜೆಯಲ್ಲಿ, அட்வான்ஸ் → அட்வான்ஸா).
+ */
+export function tokenSays(tok: string, word: string): boolean {
+  if (tok === word) return true;
+  return word.length >= 3 && isSouthernScript(word) && tok.startsWith(word) && tok.length - word.length <= 8;
 }
 
 export function levenshtein(a: string, b: string): number {

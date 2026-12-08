@@ -12,7 +12,7 @@
 // the UI asks her (Test voice) - it is never inferred from a browser event.
 import type { Lang } from "./types";
 
-export const RECOGNITION_LANG: Record<Lang | "en", string> = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" };
+export const RECOGNITION_LANG: Record<Lang | "en", string> = { en: "en-IN", hi: "hi-IN", mr: "mr-IN", kn: "kn-IN", ta: "ta-IN", te: "te-IN" };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecognition = any;
@@ -238,6 +238,13 @@ export function setCloudVoice(fn: CloudVoice | null) {
   cloudVoice = fn;
 }
 
+/** Offline voice: a natural clip already on the phone for this exact sentence, or null. Never uses the network. */
+export type SavedVoice = (text: string, lang: Lang | "en") => Promise<string | null>;
+let savedVoice: SavedVoice | null = null;
+export function setSavedVoice(fn: SavedVoice | null) {
+  savedVoice = fn;
+}
+
 let gen = 0; // every new reply / stop bumps this; anything older that resolves later is stale
 let cloudAbort: AbortController | null = null;
 let currentAudio: AudioLike | null = null;
@@ -280,6 +287,17 @@ export async function speak(text: string, lang: Lang | "en", opts: SpeakOptions 
     clearTimeout(timer);
     if (cloudAbort === ac) cloudAbort = null;
     if (my !== gen) return { result: "interrupted", started: false, engine: "cloud" }; // a newer turn won
+    if (src) {
+      const o = await playAudio(src, my, opts);
+      if (o.result !== "failed") return o;
+      if (my !== gen) return { ...o, result: "interrupted" };
+    }
+  }
+  // No internet (or the natural voice is switched off): a sentence fetched before is still played in the
+  // natural voice from the phone; only sentences never heard before fall back to the phone's own voice.
+  if (savedVoice && !(cloudVoice && env.online())) {
+    const src = await savedVoice(text, lang).catch(() => null);
+    if (my !== gen) return { result: "interrupted", started: false, engine: "cloud" };
     if (src) {
       const o = await playAudio(src, my, opts);
       if (o.result !== "failed") return o;

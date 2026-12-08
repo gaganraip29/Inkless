@@ -39,6 +39,7 @@ import { recordWithSarvamRealtime } from "./lib/realtime";
 import { needsCheck, plan } from "./lib/quality";
 import { getKeys, llmParse, recordWithSarvam, sarvamKeyterms } from "./lib/upgrades";
 import { spokenLanguage } from "./lib/spokenLang";
+import { SPOKEN_LANGS } from "./lib/langs";
 import { beginTrial, finishTrial, LAB_DEFAULTS, labControls, logSpeechError, markDraft, pendingSummary, trialReply, wantAudio } from "./lib/lab";
 import { b64ToBlob, canTapeBesideRecognizer, startTape } from "./lib/audio";
 import { isNative } from "./native/echo";
@@ -54,7 +55,7 @@ export interface Turn {
   id: number;
   who: "me" | "app";
   text: string; // what she said, or the reply in her spoken language
-  byLang?: { hi: string; mr: string; en: string }; // the reply in every screen language
+  byLang?: Record<ScreenLang, string>; // the reply in every screen language
   kind?: "question" | "saved" | "error" | "answer" | "info";
   via?: "rules" | "llm";
 }
@@ -108,8 +109,8 @@ export function voiceStateFrom(o: PlayOutcome): VoiceState {
 interface Snapshot { turns: Turn[]; pending: Pending | null; awaiting: Awaiting; ctx: ConvContext; insight: Insight | null; clarify: string | null }
 const SNAPSHOTS = new Map<string, Snapshot>();
 
-const ASK_PARTY: PhraseFn = localized((l) => ({ en: "To whom?", hi: "किसको?", mr: "कोणाला?" }[l]), "hi");
-const ASK_SETTLE: PhraseFn = localized((l) => ({ en: "Which amount to pay does this payment settle? Choose one below.", hi: "यह भुगतान किस बकाया में गिनूँ? नीचे चुनिए।", mr: "हा भरणा कोणत्या बाकीत धरू? खाली निवडा." }[l]), "hi");
+const ASK_PARTY: PhraseFn = localized((l) => ({ en: "To whom?", hi: "किसको?", mr: "कोणाला?", kn: "ಯಾರಿಗೆ?", ta: "யாருக்கு?", te: "ఎవరికి?" }[l]), "hi");
+const ASK_SETTLE: PhraseFn = localized((l) => ({ en: "Which amount to pay does this payment settle? Choose one below.", hi: "यह भुगतान किस बकाया में गिनूँ? नीचे चुनिए।", mr: "हा भरणा कोणत्या बाकीत धरू? खाली निवडा.", kn: "ಈ ಪಾವತಿ ಯಾವ ಕೊಡಬೇಕಾದ ಹಣವನ್ನು ತೀರಿಸುತ್ತದೆ? ಕೆಳಗೆ ಒಂದನ್ನು ಆರಿಸಿ.", ta: "இந்தப் பணம் எந்தக் கொடுக்க வேண்டிய தொகையைத் தீர்க்கிறது? கீழே ஒன்றைத் தேர்ந்தெடுங்கள்.", te: "ఈ చెల్లింపు ఏ ఇవ్వాల్సిన మొత్తాన్ని తీరుస్తుంది? కింద ఒకటి ఎంచుకోండి." }[l]), "hi");
 const EK_AUR = /^\s*(?:ek aur|aur ek|one more|another one|another|add another|एक और|और एक|आणखी एक)\b[\s,]*(?:(?:add|jod|jodo|jod do|जोड़ो|जोडा)\s*(?:karo|kar do|kijiye|do|करो)?)?[\s,:।-]*/i;
 const BATCH_TOTAL = /\b(total|kul|sum|sab jod|sab jodo|jod do|jodo|kitna hua|kitne hue|kitna hai)\b|कुल|जोड़|एकूण|किती झाले/i;
 
@@ -221,8 +222,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     lastSaid.current = fn;
     trialReply(trialRef.current, { text: ph.display, kind, via });
     if (opts.log !== false) {
-      const other = fn(l === "hi" ? "mr" : "hi");
-      const byLang = { hi: l === "hi" ? ph.display : other.display, mr: l === "mr" ? ph.display : other.display, en: ph.en ?? ph.display };
+      const byLang = inEveryLang(fn, l, ph);
       addTurn({ who: "app", text: ph.display, byLang, kind, via });
     }
     if (kind === "saved") { tone("saved"); vibrate([40, 40, 80]); }
@@ -253,6 +253,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       code === "not-allowed" || code === "service-not-allowed" || code === "NotAllowedError" ? "micDenied"
         : code === "network" || code === "offline" ? "micNetwork"
           : code === "audio-capture" || code === "NotFoundError" ? "micNoDevice"
+            // The phone's recognizer has no offline pack for this language (no internet, pack not downloaded).
+            : code === "language-unavailable" || code === "language-not-supported" ? "micOfflinePack"
             : code === "timeout" ? "cloudSlow"
               : code === "unsupported" ? "micNone" : "cloudSlow";
     setNotice(key);
@@ -270,14 +272,17 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     setNotice(null);
     setInterim("");
     const l = micLangRef.current;
-    if (OFFLINE()) return micProblem("offline"); // recognition needs the network; buttons still work
+    // No internet: the website cannot listen (Chrome's recogniser is online only), but the Android app asks the
+    // phone's own recogniser to work offline (its downloaded language pack). Sarvam is skipped: it needs the network.
+    const offline = OFFLINE();
+    if (offline && !isNative()) return micProblem("offline"); // buttons still work
     const keys = await getKeys();
     if (g !== turnGen.current) return;
     const noSpeechMs = purpose === "confirm" ? 5000 : 8000;
     const lab = labControls(); // Test lab: engine choice and pause length (defaults unless test mode is on)
     const t0 = Date.now();
 
-    if (keys.sarvam && lab.stt !== "phone" && plan().stt === "realtime" && typeof WebSocket !== "undefined") {
+    if (keys.sarvam && !offline && lab.stt !== "phone" && plan().stt === "realtime" && typeof WebSocket !== "undefined") {
       // Best mode: Sarvam realtime. Words appear while she speaks; falls back to one upload by itself.
       try {
         tone("listen");
@@ -306,7 +311,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         /* otherwise try the upload path below */
       }
     }
-    if (keys.sarvam && lab.stt !== "phone") {
+    if (keys.sarvam && !offline && lab.stt !== "phone") {
       try {
         tone("listen");
         setPhase("listening");
@@ -588,7 +593,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   /** "Mehta House is already in your diary." + an Open choice. Never creates a duplicate. */
   const exists = async (id: string, name: string) => {
     const h = hhRef.current.find((x) => x.id === id);
-    const fn = localized((l) => ({ en: `${name} is already in your diary. Open it?`, hi: `${partyLabel(h, "hi", name)} पहले से आपकी डायरी में है। खोलूँ?`, mr: `${partyLabel(h, "mr", name)} आधीच तुमच्या वहीत आहे. उघडू?` }[l]), lang());
+    const fn = localized((l) => ({ en: `${name} is already in your diary. Open it?`, hi: `${partyLabel(h, "hi", name)} पहले से आपकी डायरी में है। खोलूँ?`, mr: `${partyLabel(h, "mr", name)} आधीच तुमच्या वहीत आहे. उघडू?`, kn: `${name} ಈಗಾಗಲೇ ನಿಮ್ಮ ಡೈರಿಯಲ್ಲಿದೆ. ತೆರೆಯಲಾ?`, ta: `${name} ஏற்கனவே உங்கள் டைரியில் உள்ளது. திறக்கட்டுமா?`, te: `${name} ఇప్పటికే మీ డైరీలో ఉంది. తెరవనా?` }[l]), lang());
     offer([{ label: `↗ ${name}`, phrase: fn, run: async () => { window.location.hash = `#/people/${encodeURIComponent(id)}`; } }]);
     ctxRef.current = { ...ctxRef.current, partyId: id, partyName: name, at: Date.now() };
     setInsight(null);
@@ -613,7 +618,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
           ledgerPending({ ...d, settles: null }, open, null);
           offer([
             ...open.map((o, i) => ({ label: `${i + 1}. ₹${o.left} / ₹${o.amount} · ${o.date}`, phrase: ASK_SETTLE, run: async () => { await completeLedger({ ...d, settles: o.id }); } })),
-            { label: { en: "Not against any", hi: "किसी में नहीं", mr: "कोणत्याही नाही" }[lang() === "mr" ? "mr" : "hi"], phrase: ASK_SETTLE, run: async () => { await completeLedger({ ...d, settles: null }); } },
+            { label: { en: "Not against any", hi: "किसी में नहीं", mr: "कोणत्याही नाही", kn: "ಯಾವುದರಿಂದಲೂ ಅಲ್ಲ", ta: "எதிலிருந்தும் இல்லை", te: "దేని నుండీ కాదు" }[lang()], phrase: ASK_SETTLE, run: async () => { await completeLedger({ ...d, settles: null }); } },
           ]);
           setAwait("confirm");
           await say(ASK_SETTLE, "question");
@@ -662,6 +667,9 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
           en: `This list is not saved yet: ${batch.rows.length} jobs${rec ? `, received ${moneyText(rec, l, sp)}` : ""}${price ? `, price ${moneyText(price, l, sp)}` : ""}. Confirm to save it.`,
           hi: `यह सूची अभी सेव नहीं हुई: ${batch.rows.length} काम${rec ? `, कुल मिले ${moneyText(rec, l, sp)}` : ""}${price ? `, कुल कीमत ${moneyText(price, l, sp)}` : ""}। सेव करने के लिए पक्का कीजिए।`,
           mr: `ही यादी अजून जतन झाली नाही: ${batch.rows.length} कामे${rec ? `, एकूण मिळाले ${moneyText(rec, l, sp)}` : ""}${price ? `, एकूण किंमत ${moneyText(price, l, sp)}` : ""}. जतन करण्यासाठी पक्के करा.`,
+          kn: `ಈ ಪಟ್ಟಿ ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ: ${batch.rows.length} ಕೆಲಸ${rec ? `, ಒಟ್ಟು ಸಿಕ್ಕಿದ್ದು ${moneyText(rec, l, sp)}` : ""}${price ? `, ಒಟ್ಟು ಬೆಲೆ ${moneyText(price, l, sp)}` : ""}. ಉಳಿಸಲು ಖಚಿತಪಡಿಸಿ.`,
+          ta: `இந்தப் பட்டியல் இன்னும் சேமிக்கப்படவில்லை: ${batch.rows.length} வேலைகள்${rec ? `, மொத்தம் கிடைத்தது ${moneyText(rec, l, sp)}` : ""}${price ? `, மொத்த விலை ${moneyText(price, l, sp)}` : ""}. சேமிக்க உறுதி செய்யுங்கள்.`,
+          te: `ఈ జాబితా ఇంకా సేవ్ కాలేదు: ${batch.rows.length} పనులు${rec ? `, మొత్తం వచ్చింది ${moneyText(rec, l, sp)}` : ""}${price ? `, మొత్తం ధర ${moneyText(price, l, sp)}` : ""}. సేవ్ చేయడానికి నిర్ధారించండి.`,
         }[l]), lng), "answer");
         return true;
       }
@@ -739,15 +747,15 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         }
         setInsight(a.insight);
         voiceMode.current = false;
-        const withNote: PhraseFn = note ? (x) => { const ph = a.phrase(x); return { ...ph, display: `${ph.display} ${note[x as "hi" | "mr"] ?? note.hi}`, en: `${ph.en ?? ph.display} ${note.en}` }; } : a.phrase;
+        const withNote: PhraseFn = note ? (x) => { const ph = a.phrase(x); return { ...ph, display: `${ph.display} ${note[x]}`, en: `${ph.en ?? ph.display} ${note.en}` }; } : a.phrase;
         await say(withNote, "answer");
         return true;
       }
       case "check_party": {
         if (r.partyId) { await exists(r.partyId, r.name ?? ""); return true; }
         const name = r.name;
-        if (!name) { await say(localized((l) => ({ en: "Which name should I check?", hi: "कौन सा नाम देखूँ?", mr: "कोणते नाव पाहू?" }[l]), lng), "question"); return true; }
-        const fn = localized((l) => ({ en: `${name} is not in your diary yet. Add it?`, hi: `${name} अभी आपकी डायरी में नहीं है। जोड़ दूँ?`, mr: `${name} अजून तुमच्या वहीत नाही. जोडू?` }[l]), lng);
+        if (!name) { await say(localized((l) => ({ en: "Which name should I check?", hi: "कौन सा नाम देखूँ?", mr: "कोणते नाव पाहू?", kn: "ಯಾವ ಹೆಸರು ನೋಡಲಿ?", ta: "எந்தப் பெயரைப் பார்க்கட்டும்?", te: "ఏ పేరు చూడాలి?" }[l]), lng), "question"); return true; }
+        const fn = localized((l) => ({ en: `${name} is not in your diary yet. Add it?`, hi: `${name} अभी आपकी डायरी में नहीं है। जोड़ दूँ?`, mr: `${name} अजून तुमच्या वहीत नाही. जोडू?`, kn: `${name} ಇನ್ನೂ ನಿಮ್ಮ ಡೈರಿಯಲ್ಲಿ ಇಲ್ಲ. ಸೇರಿಸಲಾ?`, ta: `${name} இன்னும் உங்கள் டைரியில் இல்லை. சேர்க்கட்டுமா?`, te: `${name} ఇంకా మీ డైరీలో లేరు. చేర్చనా?` }[l]), lng);
         offer([{ label: `＋ ${name}`, phrase: fn, run: async () => { await completeHousehold({ display_name: name, aliases: [], monthly_pay: null, agreed_tasks: [], allowed_leave_days: 2 }); } }]);
         setInsight(null);
         await say(fn, "answer");
@@ -780,7 +788,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       case "clarify": {
         clarifyRef.current = said;
         ctxRef.current = { ...ctxRef.current, partyId: r.partyId, partyName: r.partyName, at: Date.now() };
-        await ask(localized((l) => ({ en: "Do you have to pay it, or did you receive it?", hi: "आपको देना है या आपको मिला था?", mr: "तुम्हाला द्यायचे आहे की तुम्हाला मिळाले?" }[l]), lng), "direction");
+        await ask(localized((l) => ({ en: "Do you have to pay it, or did you receive it?", hi: "आपको देना है या आपको मिला था?", mr: "तुम्हाला द्यायचे आहे की तुम्हाला मिळाले?", kn: "ನೀವು ಕೊಡಬೇಕೋ, ಅಥವಾ ನಿಮಗೆ ಸಿಕ್ಕಿದೆಯೋ?", ta: "நீங்கள் கொடுக்க வேண்டுமா, அல்லது உங்களுக்குக் கிடைத்ததா?", te: "మీరు ఇవ్వాలా, లేక మీకు వచ్చిందా?" }[l]), lng), "direction");
         return true;
       }
       case "settle": {
@@ -801,7 +809,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
           await ask(fn, "confirm");
           return true;
         }
-        await say(localized((l) => ({ en: `Nothing is pending with ${partyLabel(h, l)} — already settled.`, hi: `${partyLabel(h, l)} के साथ कुछ बाकी नहीं — हिसाब पहले से बराबर है।`, mr: `${partyLabel(h, l)} सोबत काही बाकी नाही — हिशोब आधीच पूर्ण आहे.` }[l]), lng), "answer");
+        await say(localized((l) => ({ en: `Nothing is pending with ${partyLabel(h, l)} — already settled.`, hi: `${partyLabel(h, l)} के साथ कुछ बाकी नहीं — हिसाब पहले से बराबर है।`, mr: `${partyLabel(h, l)} सोबत काही बाकी नाही — हिशोब आधीच पूर्ण आहे.`, kn: `${partyLabel(h, l)} ಜೊತೆ ಏನೂ ಬಾಕಿ ಇಲ್ಲ — ಈಗಾಗಲೇ ತೀರಿದೆ.`, ta: `${partyLabel(h, l)} உடன் எதுவும் நிலுவையில் இல்லை — ஏற்கனவே தீர்ந்தது.`, te: `${partyLabel(h, l)} తో ఏమీ బాకీ లేదు — ఇప్పటికే తీరింది.` }[l]), lng), "answer");
         return true;
       }
       default:
@@ -854,7 +862,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (cmd) { await runCommand(cmd, g); return; }
     if (choicesRef.current.length) {
       const options=choicesRef.current;
-      const spokenOrdinal: Record<string, number> = { pehla: 0, pahla: 0, pehle: 0, first: 0, "पहला": 0, "पहिला": 0, ek: 0, doosra: 1, dusra: 1, second: 1, "दूसरा": 1, "दुसरा": 1, teesra: 2, tisra: 2, third: 2, "तीसरा": 2, "तिसरा": 2 };
+      const spokenOrdinal: Record<string, number> = { "ಮೊದಲನೆಯದು": 0, "ಮೊದಲ": 0, "ಎರಡನೆಯದು": 1, "ಮೂರನೆಯದು": 2, "முதல்": 0, "முதலாவது": 0, "இரண்டாவது": 1, "மூன்றாவது": 2, "మొదటిది": 0, "మొదటి": 0, "రెండవది": 1, "మూడవది": 2, pehla: 0, pahla: 0, pehle: 0, first: 0, "पहला": 0, "पहिला": 0, ek: 0, doosra: 1, dusra: 1, second: 1, "दूसरा": 1, "दुसरा": 1, teesra: 2, tisra: 2, third: 2, "तीसरा": 2, "तिसरा": 2 };
       const word = text.trim().toLowerCase().replace(/[.?!।]/g, "").split(/\s+/)[0] ?? "";
       const ordinal=/^\d+$/.test(text)?Number(text)-1:spokenOrdinal[word] ?? -1;
       const period=periodOf(text,today);
@@ -867,7 +875,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     offer([]);
     if (await understand(text, g, source)) return;
     const question=isQuestion(text);
-    if (question || /\b(total|hisaab|kul)\b|एकूण|कुल|हिसाब|हिशोब/i.test(text)) {
+    if (question || /\b(total|hisaab|kul)\b|एकूण|कुल|हिसाब|हिशोब|ಲೆಕ್ಕ|ಒಟ್ಟು|கணக்கு|மொத்தம்|లెక్క|మొత్తం/i.test(text)) {
       const answer=await lookup(text,ctx.households,today,heardRef.current);
       if(g!==turnGen.current) return;
       if(answer) {
@@ -875,11 +883,11 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         // Service-job answers show the jobs behind them; any other answer clears an older breakdown.
         const jobRows = (await db.services.toArray()).filter((j) => mentions(text, j.name));
         setInsight(jobRows.length ? {
-          title: { en: `Service jobs · ${jobRows[0].name}`, hi: `सेवा काम · ${jobRows[0].name}`, mr: `सेवेची कामे · ${jobRows[0].name}` },
+          title: { en: `Service jobs · ${jobRows[0].name}`, hi: `सेवा काम · ${jobRows[0].name}`, mr: `सेवेची कामे · ${jobRows[0].name}`, kn: `ಸೇವಾ ಕೆಲಸಗಳು · ${jobRows[0].name}`, ta: `சேவை வேலைகள் · ${jobRows[0].name}`, te: `సేవా పనులు · ${jobRows[0].name}` },
           amount: jobRows.some((j) => j.received !== null) ? jobRows.reduce((a, j) => a + (j.received ?? 0), 0) : null, direction: "in", partyName: jobRows[0].name,
-          period: { en: "all dates", hi: "सभी तारीखें", mr: "सर्व तारखा" },
+          period: { en: "all dates", hi: "सभी तारीखें", mr: "सर्व तारखा", kn: "ಎಲ್ಲಾ ದಿನಾಂಕಗಳು", ta: "எல்லா தேதிகளும்", te: "అన్ని తేదీలు" },
           rows: jobRows.map((j) => ({ id: j.id, date: j.date, partyName: j.name, amount: j.received ?? 0, direction: "in" as const, raw: j.raw,
-            label: { en: j.charged != null ? `Received (price ₹${j.charged})` : "Received", hi: j.charged != null ? `मिले (कीमत ₹${j.charged})` : "मिले", mr: j.charged != null ? `मिळाले (किंमत ₹${j.charged})` : "मिळाले" } })),
+            label: { en: j.charged != null ? `Received (price ₹${j.charged})` : "Received", hi: j.charged != null ? `मिले (कीमत ₹${j.charged})` : "मिले", mr: j.charged != null ? `मिळाले (किंमत ₹${j.charged})` : "मिळाले", kn: j.charged != null ? `ಸಿಕ್ಕಿದ್ದು (ಬೆಲೆ ₹${j.charged})` : "ಸಿಕ್ಕಿದ್ದು", ta: j.charged != null ? `கிடைத்தது (விலை ₹${j.charged})` : "கிடைத்தது", te: j.charged != null ? `వచ్చింది (ధర ₹${j.charged})` : "వచ్చింది" } })),
         } : null);
         voiceMode.current=false;
         await say(answer.phrase,"answer");
@@ -1107,7 +1115,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         return;
       case "mute":
         voiceAction.current = "mute";
-        addTurn({ who: "app", text: V.muted(l)("hi").display, byLang: { hi: V.muted(l)("hi").display, mr: V.muted(l)("mr").display, en: V.muted(l)("hi").en ?? "" }, kind: "info" });
+        addTurn({ who: "app", text: V.muted(l)(lang()).display, byLang: inEveryLang(V.muted(l), lang()), kind: "info" });
         setSpeechMuted(true); // immediately, not after the next render
         controlsRef.current.setMuted?.(true);
         setPhase("idle");
@@ -1293,3 +1301,10 @@ function stripNulls(d: Draft): Partial<Draft> {
 }
 
 export type { Phrase };
+
+/** A reply's screen text in every screen language (the one just built is reused). */
+function inEveryLang(fn: PhraseFn, l: Lang, ph: Phrase = fn(l)): Record<ScreenLang, string> {
+  const out = { en: ph.en ?? ph.display } as Record<ScreenLang, string>;
+  for (const x of SPOKEN_LANGS) out[x] = x === l ? ph.display : fn(x).display;
+  return out;
+}

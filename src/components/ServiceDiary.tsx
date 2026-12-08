@@ -40,7 +40,7 @@ export function BatchReview({ convo }: { convo: Convo }) {
     </tr>)}</tbody></table>
     {editing !== null && batch.rows[editing] && <fieldset disabled={busy}><legend>{copy.edit[l]} · {batch.rows[editing].name || copy.name[l]}</legend>
       <Fields row={batch.rows[editing]} change={next => convo.editBatch({ ...batch, rows: batch.rows.map((r, j) => editing === j ? next : r) })} />
-      <button className="small-btn" disabled={!completeRow(batch.rows[editing])} onClick={() => setEditing(null)}>{({ en: "Done", hi: "Ho gaya", mr: "झाले" })[l]}</button>
+      <button className="small-btn" disabled={!completeRow(batch.rows[editing])} onClick={() => setEditing(null)}>{({ en: "Done", hi: "Ho gaya", mr: "झाले", kn: "ಆಯ್ತು", ta: "முடிந்தது", te: "అయింది" })[l]}</button>
     </fieldset>}
     <button className="small-btn" disabled={busy} onClick={() => { setEditing(batch.rows.length); convo.editBatch({ ...batch, rows: [...batch.rows, emptyJob()] }); }}>+ {copy.add[l]}</button>
     <div className="job-totals">{(["charged", "received"] as const).filter(k => batch.rows.some(r => r[k] !== null)).map(k =>
@@ -72,6 +72,6 @@ export function ServiceHistory() {
         }}>{t("confirmSave")}</button>
         <button className="small-btn" onClick={() => setEdit(null)}>{t("cancel")}</button>{error && <p role="alert">{t("saveFailed")}</p>}</div>}
     </article>)}
-    {jobs.length > limit && <button className="small-btn" onClick={() => setLimit(n => n + 15)}>{({ en: "Show more", hi: "Aur dekhein", mr: "आणखी पहा" })[l]}</button>}
+    {jobs.length > limit && <button className="small-btn" onClick={() => setLimit(n => n + 15)}>{({ en: "Show more", hi: "Aur dekhein", mr: "आणखी पहा", kn: "ಇನ್ನಷ್ಟು ತೋರಿಸಿ", ta: "மேலும் காட்டு", te: "ఇంకా చూపించు" })[l]}</button>}
   </details>;
 }

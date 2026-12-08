@@ -34,7 +34,8 @@ describe("the app answers in the language she spoke", () => {
   it("Sarvam's codes", () => {
     expect(fromSarvamLang("mr-IN")).toBe("mr");
     expect(fromSarvamLang("en-IN")).toBe("en");
-    expect(fromSarvamLang("ta-IN")).toBeUndefined();
+    expect(fromSarvamLang("ta-IN")).toBe("ta");
+    expect(fromSarvamLang("bn-IN")).toBeUndefined();
     expect(fromSarvamLang(null)).toBeUndefined();
   });
 });

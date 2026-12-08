@@ -1,3 +1,4 @@
+import type { Lang, ScreenLang } from "./types";
 // Step 4 of the keyless parser: read amounts from digits or number words
 // (sau, hazaar, dedh, dhai, saadhe, sawa, paune; Marathi shambhar, -she, deed, adich).
 import { normalize, skeleton } from "./normalize";
@@ -26,6 +27,27 @@ const MR: Record<string, number> = {
   don: 2, paach: 5, pach: 5, saha: 6, nau: 9, daha: 10, akra: 11, bara: 12, pandhra: 15, vees: 20, panchvees: 25, chalis: 40, pannas: 50, ainshi: 80, navvad: 90,
 };
 
+// Kannada, Tamil, Telugu: the words people say for amounts (recognisers usually write digits, but not always).
+const SOUTH: Record<string, number> = {
+  // Kannada
+  ಒಂದು: 1, ಎರಡು: 2, ಮೂರು: 3, ನಾಲ್ಕು: 4, ಐದು: 5, ಆರು: 6, ಏಳು: 7, ಎಂಟು: 8, ಒಂಬತ್ತು: 9, ಹತ್ತು: 10, ಹನ್ನೊಂದು: 11, ಹನ್ನೆರಡು: 12,
+  ಹದಿನೈದು: 15, ಇಪ್ಪತ್ತು: 20, ಇಪ್ಪತ್ತೈದು: 25, ಮೂವತ್ತು: 30, ನಲವತ್ತು: 40, ಐವತ್ತು: 50, ಅರವತ್ತು: 60, ಎಪ್ಪತ್ತು: 70, ಎಪ್ಪತ್ತೈದು: 75, ಎಂಬತ್ತು: 80, ತೊಂಬತ್ತು: 90,
+  ಇನ್ನೂರು: 200, ಮುನ್ನೂರು: 300, ನಾನೂರು: 400, ಐನೂರು: 500, ಆರುನೂರು: 600, ಏಳುನೂರು: 700, ಎಂಟುನೂರು: 800, ಒಂಬೈನೂರು: 900,
+  // Tamil
+  ஒன்று: 1, ஒரு: 1, இரண்டு: 2, ரெண்டு: 2, மூன்று: 3, மூணு: 3, நான்கு: 4, நாலு: 4, ஐந்து: 5, அஞ்சு: 5, ஆறு: 6, ஏழு: 7, எட்டு: 8, ஒன்பது: 9, பத்து: 10,
+  இருபது: 20, இருபத்தைந்து: 25, இருபத்தஞ்சு: 25, முப்பது: 30, நாற்பது: 40, ஐம்பது: 50, அறுபது: 60, எழுபது: 70, எண்பது: 80, தொண்ணூறு: 90,
+  இருநூறு: 200, முன்னூறு: 300, முந்நூறு: 300, நானூறு: 400, ஐநூறு: 500, அறுநூறு: 600, எழுநூறு: 700, எண்ணூறு: 800, தொள்ளாயிரம்: 900,
+  இரண்டாயிரம்: 2000, ரெண்டாயிரம்: 2000, மூவாயிரம்: 3000, நாலாயிரம்: 4000, நான்காயிரம்: 4000, ஐயாயிரம்: 5000, அஞ்சாயிரம்: 5000,
+  ஆறாயிரம்: 6000, ஏழாயிரம்: 7000, எட்டாயிரம்: 8000, ஒன்பதாயிரம்: 9000, பத்தாயிரம்: 10000,
+  இரண்டாயிரத்து: 2000, ரெண்டாயிரத்து: 2000, மூவாயிரத்து: 3000, நாலாயிரத்து: 4000, நான்காயிரத்து: 4000, ஐயாயிரத்து: 5000, அஞ்சாயிரத்து: 5000,
+  ஆறாயிரத்து: 6000, ஏழாயிரத்து: 7000, எட்டாயிரத்து: 8000, ஒன்பதாயிரத்து: 9000, பத்தாயிரத்து: 10000,
+  // Telugu
+  ఒకటి: 1, ఒక: 1, రెండు: 2, మూడు: 3, నాలుగు: 4, ఐదు: 5, అయిదు: 5, ఆరు: 6, ఏడు: 7, ఎనిమిది: 8, తొమ్మిది: 9, పది: 10,
+  ఇరవై: 20, ముప్పై: 30, నలభై: 40, యాభై: 50, అరవై: 60, డెబ్బై: 70, ఎనభై: 80, తొంభై: 90,
+  రెండొందలు: 200, మూడొందలు: 300, నాలుగొందలు: 400, ఐదొందలు: 500, అయిదొందలు: 500, ఆరొందలు: 600, ఏడొందలు: 700, ఎనిమిదొందలు: 800, తొమ్మిదొందలు: 900,
+  వెయ్యి: 1000, వేయి: 1000,
+};
+
 const EXTRA_ROMAN: Record<string, number> = {
   char: 4, chaar: 4, panch: 5, paanch: 5, paach: 5, chhe: 6, che: 6, chah: 6, chhah: 6, chheh: 6, chha: 6, sat: 7, aath: 8,
   ek: 1, do: 2, dho: 2, tin: 3, teen: 3, das: 10, bis: 20, bees: 20, tis: 30, tees: 30, chalis: 40, chaalis: 40, pachas: 50, pachaas: 50,
@@ -38,6 +60,10 @@ const MULT: Record<string, number> = {
   hazaar: 1000, hazar: 1000, hajar: 1000, hajaar: 1000, hazzar: 1000, thousand: 1000,
   lakh: 100000, lac: 100000, laakh: 100000,
   "सौ": 100, "शंभर": 100, "शे": 100, "हजार": 1000, "हज़ार": 1000, "लाख": 100000,
+  // Kannada, Tamil, Telugu
+  "ನೂರು": 100, "ಸಾವಿರ": 1000, "ಸಾವಿರದ": 1000, "ಲಕ್ಷ": 100000,
+  "நூறு": 100, "ஆயிரம்": 1000, "ஆயிரத்து": 1000, "லட்சம்": 100000,
+  "వంద": 100, "వందలు": 100, "వందల": 100, "నూరు": 100, "వేలు": 1000, "వేల": 1000, "లక్ష": 100000, "లక్షలు": 100000,
 };
 
 // Fractions used as a stand-alone value: dedh sau = 150, dhai hazaar = 2500.
@@ -45,6 +71,10 @@ const FRACTION: Record<string, number> = {
   dedh: 1.5, derh: 1.5, dhed: 1.5, deedh: 1.5, ded: 1.5, deed: 1.5,
   dhai: 2.5, dhaai: 2.5, dhaee: 2.5, dhayi: 2.5, adhai: 2.5, adich: 2.5, adeech: 2.5, aadich: 2.5,
   "डेढ़": 1.5, "डेढ": 1.5, "दीड": 1.5, "ढाई": 2.5, "अढ़ाई": 2.5, "अडीच": 2.5,
+  // "one and a half", "two and a half", ... in Kannada (-ವರೆ), Tamil (-அரை) and Telugu (-న్నర)
+  "ಒಂದೂವರೆ": 1.5, "ಎರಡೂವರೆ": 2.5, "ಮೂರೂವರೆ": 3.5, "ನಾಲ್ಕೂವರೆ": 4.5,
+  "ஒன்றரை": 1.5, "இரண்டரை": 2.5, "ரெண்டரை": 2.5, "மூன்றரை": 3.5, "மூணரை": 3.5, "நாலரை": 4.5,
+  "ఒకటిన్నర": 1.5, "రెండున్నర": 2.5, "మూడున్నర": 3.5, "నాలుగున్నర": 4.5,
 };
 // Modifiers that change the NEXT number: saadhe teen = 3.5, sawa do = 2.25, paune teen = 2.75.
 const MODIFIER: Record<string, number> = {
@@ -54,7 +84,7 @@ const MODIFIER: Record<string, number> = {
   "साढ़े": 0.5, "साढे": 0.5, "साडे": 0.5, "सवा": 0.25, "सव्वा": 0.25, "पौने": -0.25, "पावणे": -0.25,
 };
 // Tokens that may sit inside a number without ending it ("teen hazaar aur paanch sau").
-const GLUE = new Set(["aur", "और", "ani", "aani", "आणि", "and"]);
+const GLUE = new Set(["aur", "और", "ani", "aani", "आणि", "and", "ಮತ್ತು", "மற்றும்", "మరియు"]);
 
 const VALUE = new Map<string, number>();
 const SKEL = new Map<string, number>();
@@ -66,6 +96,7 @@ function addValue(word: string, v: number) {
 HI_ROMAN.forEach((w, i) => addValue(w, i + 1));
 HI_DEVA.forEach((w, i) => addValue(w, i + 1));
 Object.entries(MR).forEach(([w, v]) => addValue(w, v));
+Object.entries(SOUTH).forEach(([w, v]) => addValue(w, v));
 Object.entries(EXTRA_ROMAN).forEach(([w, v]) => addValue(w, v));
 addValue("छः", 6);
 addValue("छे", 6);
@@ -98,7 +129,8 @@ type Piece =
   | { kind: "glue" }
   | { kind: "currency" };
 
-const CURRENCY = new Set(["rs", "₹", "rupaye", "rupay", "rupee", "rupees", "rupya", "rupiya", "रुपये", "रुपए", "रुपया", "रुपयां", "रूपये"]);
+const CURRENCY = new Set(["rs", "₹", "rupaye", "rupay", "rupee", "rupees", "rupya", "rupiya", "रुपये", "रुपए", "रुपया", "रुपयां", "रूपये",
+  "ರೂಪಾಯಿ", "ರೂಪಾಯಿಗಳು", "ರೂ", "ರುಪಾಯಿ", "ரூபாய்", "ரூவா", "ரூ", "రూపాయలు", "రూపాయి", "రూ"]);
 
 /** Classify one token, splitting Marathi "-she" compounds (पाचशे = 5 x 100). */
 function classify(tok: string): Piece[] | null {
@@ -199,6 +231,8 @@ const UNITS = new Set([
   "दिन", "दिनों", "हफ्ता", "हफ्ते", "हफ्तों", "हप्ता", "हप्ते", "आठवडा", "आठवडे", "आठवड्यात", "महिना", "महीना", "महीने", "महिने", "महिन्यात",
   "साल", "वर्ष", "घंटा", "घंटे", "घंटों", "तास", "मिनट", "मिनिट", "बार", "वेळा", "वेळ", "दफा", "दिवस", "दिवसांनी", "किलो", "लोग", "लोक",
   "बच्चे", "कमरे", "खोल्या", "तारीख",
+  "ದಿನ", "ದಿನಗಳು", "ವಾರ", "ತಿಂಗಳು", "ಗಂಟೆ", "ಸಲ", "நாள்", "நாட்கள்", "நாளு", "வாரம்", "மாதம்", "மணி", "தடவை", "முறை",
+  "రోజు", "రోజులు", "వారం", "నెల", "గంట", "గంటలు", "సార్లు", "సారి",
 ]);
 
 /**
@@ -246,7 +280,7 @@ function hiRomanWords(n: number): string {
   return parts.join(" ");
 }
 
-export function amountWords(n: number, lang: "hi" | "mr"): string {
+export function amountWords(n: number, lang: Lang): string {
   if (lang === "hi") return hiRomanWords(n);
   return formatINR(n);
 }
@@ -257,7 +291,10 @@ const MR_WORDS = ("एक दोन तीन चार पाच सहा स�
   "एकसष्ट बासष्ट त्रेसष्ट चौसष्ट पासष्ट सहासष्ट सदुसष्ट अडुसष्ट एकोणसत्तर सत्तर एकाहत्तर बहात्तर त्र्याहत्तर चौऱ्याहत्तर पंचाहत्तर शहात्तर सत्त्याहत्तर अठ्ठ्याहत्तर एकोणऐंशी ऐंशी " +
   "एक्याऐंशी ब्याऐंशी त्र्याऐंशी चौऱ्याऐंशी पंच्याऐंशी शहाऐंशी सत्त्याऐंशी अठ्ठ्याऐंशी एकोणनव्वद नव्वद एक्याण्णव ब्याण्णव त्र्याण्णव चौऱ्याण्णव पंच्याण्णव शहाण्णव सत्त्याण्णव अठ्ठ्याण्णव नव्याण्णव").split(" ");
 const EN_SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
-export function spokenNumber(n: number, l: "hi" | "mr" | "en"): string {
+export function spokenNumber(n: number, l: ScreenLang): string {
+  // Kannada, Tamil and Telugu: digits, which Sarvam's and the phone's voices read out correctly in each language
+  // (the words change form when joined, e.g. ಎರಡು ಸಾವಿರ / ಎರಡು ಸಾವಿರದ ಐನೂರು, so writing them out is easy to get wrong).
+  if (l === "kn" || l === "ta" || l === "te") return String(n);
   if (n < 0) return ({hi:"ऋण",mr:"उणे",en:"minus"}[l])+" "+spokenNumber(-n,l);
   // Spoken the way people say it: "ज़ीरो रुपये" in Hindi; Marathi keeps "शून्य".
   if (!n) return l === "en" ? "zero" : l === "hi" ? "ज़ीरो" : "शून्य";

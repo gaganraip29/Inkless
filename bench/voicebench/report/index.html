@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline voice test</title>
+<meta name="claude:search" content="A listening and results page comparing offline text-to-speech voices and speech recognition models for Hindi, Marathi, Kannada, Tamil and Telugu, including the phone's own Google voice, with Sarvam's paid online voice and recogniser as a reference. Play the same app sentences in every voice, see how clearly each was understood, how fast it runs on a phone, and rate the voices. Looks like a weather map: a colour-coded grid of voices by language on a navy ground, then a sample board and results tables.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;800&family=Red+Hat+Text:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap">
+<style>
+/* VOICE work: a comparison read by the person choosing the app's offline voice
+   IDEA a weather chart: every voice x language cell coloured by how much of it a listener misheard
+   PICTURE the full-width grid of coloured cells, with a phone-speed bar per voice against a "real time" line
+   COLOUR navy ground in both themes; scale blue (clear) > teal > yellow > red (misheard); white ink
+   TYPE Red Hat Display 800 for titles and figures, Red Hat Text, Noto Sans for Indian scripts
+   LAYOUT title and four figures across the top, the grid full width beneath; then sample board, tables, notes */
+:root{color-scheme:dark;--bg:#0b1433;--band:#101b42;--panel:#16234f;--line:#2a3a72;--ink:#f3f5fb;--mute:#aab4d6;--c0:#3b4fd8;--c1:#4fc1c6;--c2:#f7e463;--c3:#e8452c;--acc:#f7e463}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text","Noto Sans Devanagari","Noto Sans Kannada","Noto Sans Tamil","Noto Sans Telugu",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:var(--band)}
+h1,h2,.fig b{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em}
+h1{font-weight:800;font-size:clamp(30px,4.4vw,50px);line-height:1.05;margin:0 0 18px;text-wrap:balance;max-width:24ch}
+h2{font-weight:800;font-size:clamp(24px,3vw,34px);line-height:1.1;margin:0 0 10px;text-wrap:balance}
+p{margin:0 0 12px;max-width:70ch}
+.lead{color:var(--mute);font-size:17px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:12px;margin:22px 0 28px}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.fig b{display:block;font-size:clamp(28px,3.4vw,40px);font-weight:800;line-height:1.05}
+.fig span{display:block;color:var(--mute);font-size:14px;margin-top:6px}
+.map{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(5,minmax(0,1fr)) minmax(0,1.6fr);gap:4px;font-size:14px}
+.map .h{color:var(--mute);padding:4px 6px;align-self:end}
+.map .v{padding:10px 8px;display:flex;flex-direction:column;justify-content:center;line-height:1.25}
+.map .v small{color:var(--mute);font-size:13px}
+.map .v.ol>span{color:var(--acc)}
+.ref{background:var(--acc);color:#0b1433;border-radius:4px;padding:0 6px;font-size:13px;font-weight:700;margin-left:6px;white-space:nowrap}
+.cell{border:0;border-radius:6px;font:700 15px/1.2 "Red Hat Text",sans-serif;padding:12px 4px;cursor:pointer;min-height:52px;color:#0b1433}
+.cell.d{color:#fff}
+.cell:hover,.cell:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.cell.na{background:transparent;border:1px dashed var(--line);color:var(--mute);font-weight:500;cursor:default;font-size:13px}
+.spd{display:flex;align-items:center;gap:8px;padding:0 6px}
+.spd .tr{position:relative;flex:1;height:14px;background:var(--panel);border-radius:3px}
+.spd .bar{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.spd .rt{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff}
+.spd em{font-style:normal;white-space:nowrap;font-size:13px;min-width:4.6em;text-align:right}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:14px;color:var(--mute);font-size:14px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.seg button,.btn{font:600 15px "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:#0b1433;border-color:var(--acc)}
+.btn:focus-visible,.seg button:focus-visible,.play:focus-visible,.rate button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.say{font-size:clamp(20px,2.6vw,28px);line-height:1.4;margin:6px 0 4px}
+.sub{color:var(--mute);font-size:14px}
+.rows{margin-top:14px;display:grid;gap:6px}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.row.on{border-color:var(--acc)}
+.play{width:44px;height:44px;border-radius:50%;border:0;background:var(--c1);color:#0b1433;cursor:pointer;display:grid;place-items:center}
+.play svg{width:18px;height:18px}
+.row .nm{font-weight:700}
+.row .heard{color:var(--mute);font-size:15px;margin-top:2px}
+.row .meta{font-size:13px;color:var(--mute);margin-top:4px}
+.tag{display:inline-block;border-radius:4px;padding:0 6px;font-weight:700;font-size:13px;color:#0b1433;margin-right:6px;white-space:nowrap}
+.rate{display:flex;gap:4px}
+.rate button{width:36px;height:44px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--mute);font:700 15px "Red Hat Text",sans-serif;cursor:pointer}
+.rate button.on{background:var(--acc);color:#0b1433;border-color:var(--acc)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:8px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:500}
+th:first-child,td:first-child{text-align:left;white-space:normal;min-width:11em}
+td.l{text-align:left;white-space:normal;color:var(--mute);font-size:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,28em),1fr));gap:28px}
+ol,ul{padding-left:1.2em;margin:0 0 12px}li{margin-bottom:8px;max-width:72ch}
+a{color:var(--c1)}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:700px){.map{grid-template-columns:minmax(0,1.4fr) repeat(5,minmax(0,1fr))}.map .sp{display:none}.map .v small.ps{display:block}.cell{font-size:13px;min-height:46px}}
+@media(min-width:701px){.map .v small.ps{display:none}}
+@media(max-width:600px){.row{grid-template-columns:48px minmax(0,1fr)}.rate{grid-column:1/-1}table{font-size:13px}th,td{padding:6px 5px}}
+@media(prefers-reduced-motion:no-preference){.row.on .play{animation:pulse 1s ease-in-out infinite alternate}@keyframes pulse{to{background:var(--acc)}}}
+</style>
+</head>
+<body>
+<section class="band">
+<div class="wrap">
+<h1>The phone's own Google voice is the clearest and fastest offline voice, where its language is installed</h1>
+<p class="lead">Every voice read the same ten app replies in Hindi, Marathi, Kannada, Tamil and Telugu. A machine listener wrote down what it heard. Each offline model was timed on a Redmi Note 9 Pro Max, a mid-range phone. Sarvam, the app's paid online voice and listener, is shown as the reference to beat.</p>
+<div class="figs">
+<div class="fig"><b>0.3–2.3%</b><span>misheard from the phone's Google voice (Hindi, Kannada, Tamil), amounts and names included</span></div>
+<div class="fig"><b>0.12&nbsp;s</b><span>Google voice on the phone per second of speech; Piper 0.2&nbsp;s; Mithi Tiny 2.0&nbsp;s</span></div>
+<div class="fig"><b>7% vs 2%</b><span>Hindi words misheard on the same 10 clips: IndicConformer offline, Sarvam online</span></div>
+<div class="fig"><b>2700&nbsp;→ silence</b><span>Meta MMS skips digits; the open voices garble "Sharma ji" in English letters. Google and Sarvam read both right</span></div>
+</div>
+<div class="map" id="map" aria-label="Characters misheard per voice and language, and speed on the phone"></div>
+<div class="legend"><span><i style="background:var(--c0)"></i>under 3% misheard</span><span><i style="background:var(--c1)"></i>3–6%</span><span><i style="background:var(--c2)"></i>6–12%</span><span><i style="background:var(--c3)"></i>over 12%</span><span>White line = real time: a bar past it is slower than the speech itself.</span><span>Ten sentences per cell, so a gap of a point or two is noise. Click a cell to hear that voice.</span></div>
+</div>
+</section>
+
+<section class="band alt" id="listen">
+<div class="wrap">
+<h2>Hear every voice say the same reply</h2>
+<p class="sub">Each voice reads the exact text the app sends: digits as digits, "Sharma ji" in English letters. Below each voice: what the machine listener heard, the share it misheard, and an automatic naturalness score (1–5). Your own 1–5 rating stays in this browser; Copy sends it to the clipboard.</p>
+<div class="seg" id="langs" role="group" aria-label="Language"></div>
+<div class="seg" id="sents" role="group" aria-label="Sentence"></div>
+<div class="say" id="say"></div>
+<div class="sub" id="spoken"></div>
+<div class="tools"><button class="btn" id="all">Play all voices in turn</button><button class="btn" id="stop">Stop</button><button class="btn" id="copy">Copy my ratings</button><span class="sub" id="copied" role="status"></span></div>
+<div class="rows" id="rows"><p class="sub">Loading results…</p></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Listening: IndicConformer leads offline; Sarvam online still hears more</h2>
+<p class="sub">Words misheard on real recorded speech (Google FLEURS: 30 read sentences per language, 6–7 minutes each; Whisper and Sarvam on the first 10). Numbers written as digits in the reference count as errors for every model. Phone speed is seconds of work per second of speech on the Redmi, 4 threads.</p>
+<div class="scroll"><table id="stt"></table></div>
+<h2 style="margin-top:28px;font-size:clamp(20px,2.4vw,26px)">The same 10 clips for every listener</h2>
+<p class="sub">A fair side-by-side: each model on exactly the same first 10 clips per language. Tamil is high for all: in one of its clips the speaker says the sentence twice, and every good model writes both.</p>
+<div class="scroll"><table id="stt10"></table></div>
+<p class="sub" id="inapp"></p>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap two">
+<div>
+<h2>What this means for the app</h2>
+<ol>
+<li><b>Keep the phone's own Google voice as the offline voice.</b> The app already speaks offline replies through Android's voice. Here it was the clearest of all, Sarvam included (0.3–2.3% misheard), read amounts and "Sharma ji" correctly, and ran at 0.12 s per second of speech. It costs nothing and adds nothing to the app's size.</li>
+<li><b>Make "download the voice" part of setup, above all for Marathi and Telugu.</b> This phone had Google voice data only for Hindi, Kannada and Tamil. The app's "download voice" button opens Google's install screen; show it whenever the chosen language's voice is missing.</li>
+<li><b>Open voices are the fallback for phones without Google voice data.</b> Piper is the only one fast enough (0.2 s per second; check each voice's licence: the Hindi female voices are non-commercial, Rohan and Maya need IIT Madras's permission). Mithi clips made in advance suit the ~36 fixed replies (about 4 MB). Before either speaks, write numbers and names as words in the language's script: they all garble "Sharma ji" in English letters, and MMS drops 2700.</li>
+<li><b>Online, Sarvam stays the best.</b> Its listener misheard 2% of Hindi words where IndicConformer missed 7% on the same clips, and its voice is clear in all five languages (0–6.4%) at about 1.3 s wait per sentence.</li>
+<li><b>Offline listening:</b> IndicConformer is the most accurate open model in all five languages and runs at 0.25 s per second on the Redmi, but it takes 659 MB per language and about 740 MB of memory. Compare it with the phone's own Google recogniser by speaking to the app with internet off before adding a download this big.</li>
+</ol>
+</div>
+<div>
+<h2>How it was measured, and its limits</h2>
+<ul>
+<li>Clarity: IndicConformer transcribed every clip; misheard = character edit distance against what should be heard (numbers as words, names in the script), punctuation and spaces ignored. It shows whether words come through, not whether a voice is pleasant.</li>
+<li>Naturalness (UTMOS) was trained on English. It scored real recorded people at <span id="hum"></span>, below every synthetic voice, so treat it as a hint about clean audio only. Native speakers' ratings decide.</li>
+<li>Speed on the PC: 4 CPU threads. On the phone: Piper and the listeners through sherpa-onnx (native); Mithi through its own browser engine (onnxruntime-web, one thread), the way the app's web view would run it; Google through Android's own text-to-speech, saved to a file by a small test app.</li>
+<li>Sarvam was run once, with the app's own settings (bulbul:v4-flash voices Ishita, Chaitra, Gokul and Kavitha; saaras:v4 listener): the 50 sentences and 10 clips per language, about ₹10 of credits. Its speed is the wait for a reply over the internet, not phone work.</li>
+<li>Not run: the Google voice in Marathi and Telugu (voice data not installed on this phone); AI4Bharat Indic-TTS, Indic Parler-TTS, IndicF5, Svara and Veena (0.3–3 B parameters: far too slow for a phone); Google ML Kit speech (Pixel 8 and Galaxy S25 class phones only).</li>
+<li>The app sentences come from the app's own reply text; the Kannada, Tamil and Telugu translations still need a native speaker's check.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<script>
+{
+const LANGS=[["hi","Hindi"],["mr","Marathi"],["kn","Kannada"],["ta","Tamil"],["te","Telugu"]];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct=x=>x==null?"–":(x*100).toFixed(x<0.1?1:0)+"%";
+const col=c=>c<0.03?"var(--c0)":c<0.06?"var(--c1)":c<0.12?"var(--c2)":"var(--c3)";
+const dark=c=>c<0.03||c>=0.12;
+const PLAY='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg>';
+let D=null,lang="hi",sent="readback",queue=[],playing=null;
+const audio=new Audio();
+let store={};
+try{store=JSON.parse(localStorage.getItem("vb-ratings-v1")||"{}")}catch(e){store={}}
+const save=()=>{try{localStorage.setItem("vb-ratings-v1",JSON.stringify(store))}catch(e){}};
+const vById=id=>D.voices.find(v=>v.id===id);
+
+function mapRows(){
+  const piper=D.voices.filter(v=>v.family==="piper"&&!v.made_on_phone);
+  const bestPiper={};
+  for(const v of piper)for(const[l,x]of Object.entries(v.langs))if(!bestPiper[l]||x.cer<bestPiper[l].langs[l].cer)bestPiper[l]=v;
+  const one=id=>{const v=vById(id);return Object.fromEntries(LANGS.map(([l])=>[l,v&&v.langs[l]?v:null]))};
+  const fam=f=>Object.fromEntries(LANGS.map(([l])=>[l,D.voices.find(v=>v.family===f&&!v.made_on_phone&&v.langs[l])||null]));
+  const kok=Object.fromEntries(LANGS.map(([l])=>[l,null]));kok.hi=[vById("kokoro-hi-hf_alpha"),vById("kokoro-hi-hf_beta")].sort((a,b)=>a.langs.hi.cer-b.langs.hi.cer)[0];
+  return[
+    {n:"Google voice on the phone",s:"built in, free",c:one("phone-google"),rtf:0.116,miss:"not installed"},
+    {n:"Mithi Tiny · Charvi",s:"13 MB, Apache-2.0",c:one("mithi-tiny-charvi"),rtf:1.96},
+    {n:"Mithi Tiny · Satvik",s:"male voice",c:one("mithi-tiny-satvik"),rtf:1.96},
+    {n:"Mithi v1 Edge · Charvi",s:"39 MB, Apache-2.0",c:one("mithi-edge-charvi"),rtf:4.40},
+    {n:"Mithi v1 Edge · Vaidehi",s:"female voice",c:one("mithi-edge-vaidehi"),rtf:4.40},
+    {n:"Piper · clearest voice",s:"61 MB per voice; licence varies",c:bestPiper,rtf:0.196},
+    {n:"Kokoro",s:"Hindi only, 330 MB",c:kok,rtf:null,pc:0.75},
+    {n:"Meta MMS",s:"non-commercial; skips digits",c:fam("mms"),rtf:null,pc:0.5},
+    {n:"Sarvam Bulbul v4 flash",s:"online reference, paid",c:one("sarvam-bulbul"),rtf:null,online:vById("sarvam-bulbul")?.pc_rtf}];
+}
+function drawMap(){
+  const max=4.5,rows=mapRows();
+  let h='<div class="h">Voice</div>'+LANGS.map(([l,n])=>`<div class="h">${n}</div>`).join("")+'<div class="h sp">Phone: seconds to make 1 s of speech</div>';
+  for(const r of rows){
+    const sp=r.rtf!=null?`${r.rtf.toFixed(2)} s on the phone`:r.online!=null?`online: ${r.online.toFixed(2)} s wait`:r.pc!=null?`not run on the phone (PC ${r.pc} s)`:"";
+    h+=`<div class="v${r.online!=null?" ol":""}"><span>${esc(r.n)}</span><small>${esc(r.s)}</small><small class="ps">${esc(sp)}</small></div>`;
+    for(const[l]of LANGS){
+      const v=r.c[l];
+      if(!v){h+=`<div class="cell na">${esc(r.miss||"none")}</div>`;continue}
+      const c=v.langs[l].cer;
+      h+=`<button class="cell${dark(c)?" d":""}" style="background:${col(c)}" data-v="${esc(v.id)}" data-l="${l}" title="${esc(v.label)}">${pct(c)}</button>`;
+    }
+    if(r.rtf!=null){const w=Math.min(r.rtf/max,1)*100;h+=`<div class="spd sp"><div class="tr"><div class="bar" style="width:${w}%;background:${r.rtf>1?"var(--c3)":"var(--c1)"}"></div><div class="rt" style="left:${100/max}%"></div></div><em>${r.rtf.toFixed(2)} s</em></div>`}
+    else h+=`<div class="spd sp"><em style="text-align:left;color:var(--mute)">${r.online!=null?`online: ${r.online.toFixed(2)} s wait per second`:r.pc!=null?"PC only: "+r.pc+" s":""}</em></div>`;
+  }
+  const m=document.getElementById("map");m.innerHTML=h;
+  m.onclick=e=>{const b=e.target.closest("button.cell");if(!b)return;lang=b.dataset.l;drawBoard();document.getElementById("listen").scrollIntoView({behavior:"smooth"});const v=b.dataset.v;setTimeout(()=>playOne(v),300)};
+}
+const FORDER=["google","mithi-tiny","mithi-edge","piper","kokoro","mms","sarvam"];
+function voicesFor(l){return D.voices.filter(v=>v.langs[l]).sort((a,b)=>FORDER.indexOf(a.family)-FORDER.indexOf(b.family)||a.made_on_phone-b.made_on_phone||a.label.localeCompare(b.label))}
+function drawBoard(){
+  document.getElementById("langs").innerHTML=LANGS.map(([l,n])=>`<button aria-pressed="${l===lang}" data-l="${l}">${n}</button>`).join("");
+  const ids=Object.values(D.sentences).filter(s=>s.lang===lang);
+  if(!ids.some(s=>s.id===sent))sent=ids[0].id;
+  document.getElementById("sents").innerHTML=ids.map(s=>`<button aria-pressed="${s.id===sent}" data-s="${esc(s.id)}">${esc(s.id.replace(/([A-Z])/g," $1").toLowerCase())}</button>`).join("");
+  const key=`${lang}-${sent}`,S=D.sentences[key];
+  document.getElementById("say").textContent=S.text;
+  document.getElementById("spoken").textContent=S.spoken!==S.text?"Should be heard as: "+S.spoken:"";
+  document.getElementById("rows").innerHTML=voicesFor(lang).map(v=>{
+    const L=v.langs[lang],it=L.items[key]||{},c=it.cer??0,rk=`${v.id}|${key}`,mine=store[rk]||0;
+    const spd=v.online?`online wait ${v.pc_rtf.toFixed(2)} s/s`:v.phone_rtf!=null?`phone ${v.phone_rtf.toFixed(2)} s/s`:`PC ${v.pc_rtf.toFixed(2)} s/s`;
+    const g=L.gender||v.gender,name=v.label+(L.voice_name?` · ${L.voice_name}`:"");
+    return`<div class="row" data-v="${esc(v.id)}"><button class="play" aria-label="Play ${esc(name)}" data-v="${esc(v.id)}">${PLAY}</button>
+<div><div class="nm">${esc(name)}${g?` <span class="sub">(${g==="F"?"female":"male"})</span>`:""}${v.online?'<span class="ref">online reference</span>':""}</div>
+<div class="heard">Heard: ${esc(it.heard||"")}</div>
+<div class="meta"><span class="tag" style="background:${col(c)};color:${dark(c)?"#fff":"#0b1433"}">${pct(c)} misheard</span>naturalness ${it.utmos?it.utmos.toFixed(1):"–"} · ${spd} · ${esc(v.licence)}</div></div>
+<div class="rate" role="group" aria-label="Your rating">${[1,2,3,4,5].map(n=>`<button class="${n<=mine?"on":""}" data-r="${n}" data-k="${esc(rk)}" aria-label="${n} of 5">${n}</button>`).join("")}</div></div>`}).join("");
+}
+function mark(id){for(const r of document.querySelectorAll(".row"))r.classList.toggle("on",r.dataset.v===id)}
+// One MP3 per voice and language holds all ten sentences; play the [start, end] part of this one.
+let stopAt=0;
+function finished(){audio.pause();mark(null);playing=null;if(queue.length)setTimeout(()=>playOne(queue.shift()),350)}
+function playOne(id){
+  const c=vById(id)?.langs[lang]?.clip,seg=c?.seg[sent];
+  if(!seg){finished();return}
+  playing=id;mark(id);stopAt=seg[1]+0.05;
+  const go=()=>{audio.currentTime=seg[0];audio.play().catch(()=>{mark(null);playing=null})};
+  if(audio.dataset.src!==c.file){audio.dataset.src=c.file;audio.src=c.file;audio.addEventListener("loadedmetadata",go,{once:true});audio.load()}else go();
+}
+audio.ontimeupdate=()=>{if(playing&&audio.currentTime>=stopAt)finished()};
+audio.onended=()=>{if(playing)finished()};
+document.getElementById("langs").onclick=e=>{const b=e.target.closest("button");if(!b)return;lang=b.dataset.l;queue=[];drawBoard()};
+document.getElementById("sents").onclick=e=>{const b=e.target.closest("button");if(!b)return;sent=b.dataset.s;queue=[];drawBoard()};
+document.getElementById("rows").onclick=e=>{
+  const p=e.target.closest(".play");if(p){queue=[];playOne(p.dataset.v);return}
+  const r=e.target.closest(".rate button");if(r){const k=r.dataset.k,n=+r.dataset.r;store[k]=store[k]===n?0:n;if(!store[k])delete store[k];save();drawBoard()}
+};
+document.getElementById("all").onclick=()=>{queue=voicesFor(lang).map(v=>v.id);playOne(queue.shift())};
+document.getElementById("stop").onclick=()=>{queue=[];playing=null;audio.pause();mark(null)};
+document.getElementById("copy").onclick=()=>{
+  const lines=Object.entries(store).map(([k,n])=>{const[v,s]=k.split("|");return`${s}\t${vById(v)?.label||v}\t${n}`});
+  const t=lines.length?"sentence\tvoice\trating\n"+lines.join("\n"):"";
+  const out=document.getElementById("copied");
+  if(!t){out.textContent="No ratings yet.";return}
+  navigator.clipboard.writeText(t).then(()=>out.textContent=`Copied ${lines.length} ratings.`,()=>out.textContent="This browser blocked copying.");
+};
+function drawStt(){
+  const order=["indicconformer","omni300m","vosk","dolphin","whisper-large-v3-turbo","whisper-small","sarvam"];
+  const rows=[...D.stt].sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+  const nm=r=>`${esc(r.name)}${r.online?'<span class="ref">online reference</span>':""}`;
+  let h=`<thead><tr><th>Model</th>${LANGS.map(([l,n])=>`<th>${n}</th>`).join("")}<th>Phone speed</th><th>Size</th><th>Licence</th></tr></thead><tbody>`;
+  for(const r of rows){
+    h+=`<tr><td>${nm(r)}</td>${LANGS.map(([l])=>{const x=r.langs[l];return`<td>${x?pct(x.wer):"–"}</td>`}).join("")}<td>${r.phone_rtf!=null?r.phone_rtf.toFixed(2)+" s, "+esc(r.phone_ram):r.online?"online":"–"}</td><td class="l">${esc(r.size)}</td><td class="l">${esc(r.licence)}</td></tr>`;
+  }
+  document.getElementById("stt").innerHTML=h+"</tbody>";
+  const o10=["sarvam","indicconformer","vosk","omni300m","dolphin","whisper-large-v3-turbo","whisper-small"];
+  let t=`<thead><tr><th>Model</th>${LANGS.map(([l,n])=>`<th>${n}</th>`).join("")}</tr></thead><tbody>`;
+  for(const r of [...D.stt].sort((a,b)=>o10.indexOf(a.id)-o10.indexOf(b.id)))t+=`<tr><td>${nm(r)}</td>${LANGS.map(([l])=>{const x=r.langs[l];return`<td>${x?pct(x.wer10):"–"}</td>`}).join("")}</tr>`;
+  document.getElementById("stt10").innerHTML=t+"</tbody>";
+  const ia=D.stt_inapp_cer,f=o=>LANGS.filter(([l])=>o&&o[l]!=null).map(([l,n])=>`${n} ${pct(o[l])}`).join(", ");
+  document.getElementById("inapp").textContent=`On the app's own replies (spoken by the Mithi and Piper voices), characters misheard: IndicConformer ${f(ia.indicconformer)}; Omnilingual ${f(ia.omni300m)}.`+(ia.vosk?` Vosk ${f(ia.vosk)}.`:"");
+  const hu=D.human_utmos;document.getElementById("hum").textContent=Object.values(hu).length?`about ${(Object.values(hu).reduce((a,b)=>a+b,0)/Object.values(hu).length).toFixed(1)}`:"low";
+}
+fetch("data.json").then(r=>r.json()).then(d=>{D=d;drawMap();drawBoard();drawStt()}).catch(()=>{document.getElementById("rows").innerHTML='<p class="sub">The results file did not load.</p>'});
+}
+</script>
+</body>
+</html>

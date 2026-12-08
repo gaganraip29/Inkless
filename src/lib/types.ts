@@ -1,10 +1,11 @@
 // Core records (PRD: "Data model and payday rules").
 // Records on the phone: Worker, Household (with dated pay terms), Entry, SalaryPayment.
 
-export type Lang = "hi" | "mr";
+/** Spoken languages (speech in and voice replies). */
+export type Lang = "hi" | "mr" | "kn" | "ta" | "te";
 /** Screen (interface) language. Independent of the spoken language and the employer-summary language. */
-export type ScreenLang = "en" | "hi" | "mr";
-export type EmployerLang = "en" | "hi" | "mr";
+export type ScreenLang = "en" | Lang;
+export type EmployerLang = ScreenLang;
 export type EntryType = "work" | "leave" | "advance" | "extra";
 
 export interface Worker {

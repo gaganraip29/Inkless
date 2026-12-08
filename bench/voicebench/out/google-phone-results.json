@@ -1,0 +1,503 @@
+{
+ "init_ms": 649,
+ "engine": "com.google.android.tts",
+ "voices": [
+  {
+   "name": "hi-in-x-hia-local",
+   "locale": "hi-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "hi-in-x-hie-network",
+   "locale": "hi-IN",
+   "network": true,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "hi-in-x-hic-network",
+   "locale": "hi-IN",
+   "network": true,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "hi-IN-language",
+   "locale": "hi-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "hi-in-x-hid-local",
+   "locale": "hi-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "hi-in-x-hia-network",
+   "locale": "hi-IN",
+   "network": true,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "mr-in-x-mra-network",
+   "locale": "mr-IN",
+   "network": true,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "mr-in-x-mrd-local",
+   "locale": "mr-IN",
+   "network": false,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "kn-in-x-knd-local",
+   "locale": "kn-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "ta-in-x-tac-network",
+   "locale": "ta-IN",
+   "network": true,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "mr-in-x-mrc-local",
+   "locale": "mr-IN",
+   "network": false,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "te-in-x-teg-local",
+   "locale": "te-IN",
+   "network": false,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "mr-IN-language",
+   "locale": "mr-IN",
+   "network": false,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "kn-in-x-knc-local",
+   "locale": "kn-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "te-IN-language",
+   "locale": "te-IN",
+   "network": false,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "hi-in-x-hid-network",
+   "locale": "hi-IN",
+   "network": true,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "mr-in-x-mrd-network",
+   "locale": "mr-IN",
+   "network": true,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "hi-in-x-hic-local",
+   "locale": "hi-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "ta-in-x-tad-network",
+   "locale": "ta-IN",
+   "network": true,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "kn-IN-language",
+   "locale": "kn-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "ta-in-x-tac-local",
+   "locale": "ta-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "te-in-x-teg-network",
+   "locale": "te-IN",
+   "network": true,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "te-in-x-tee-local",
+   "locale": "te-IN",
+   "network": false,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "hi-in-x-hie-local",
+   "locale": "hi-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "mr-in-x-mra-local",
+   "locale": "mr-IN",
+   "network": false,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "ta-IN-language",
+   "locale": "ta-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "te-in-x-tee-network",
+   "locale": "te-IN",
+   "network": true,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "kn-in-x-knd-network",
+   "locale": "kn-IN",
+   "network": true,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "ta-in-x-tad-local",
+   "locale": "ta-IN",
+   "network": false,
+   "installed": true,
+   "quality": 400
+  },
+  {
+   "name": "mr-in-x-mrc-network",
+   "locale": "mr-IN",
+   "network": true,
+   "installed": false,
+   "quality": 400
+  },
+  {
+   "name": "kn-in-x-knc-network",
+   "locale": "kn-IN",
+   "network": true,
+   "installed": true,
+   "quality": 400
+  }
+ ],
+ "rows": [
+  {
+   "lang": "hi",
+   "id": "saved",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 2506,
+   "audio_s": 0.8184166666666667,
+   "error": null
+  },
+  {
+   "lang": "hi",
+   "id": "askAmount",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 104,
+   "audio_s": 0.9736666666666667,
+   "error": null
+  },
+  {
+   "lang": "hi",
+   "id": "cancelled",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 183,
+   "audio_s": 1.93825,
+   "error": null
+  },
+  {
+   "lang": "hi",
+   "id": "help",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 377,
+   "audio_s": 6.611625,
+   "error": null
+  },
+  {
+   "lang": "hi",
+   "id": "readback",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 293,
+   "audio_s": 4.569458333333333,
+   "error": null
+  },
+  {
+   "lang": "hi",
+   "id": "balance",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 318,
+   "audio_s": 4.390041666666667,
+   "error": null
+  },
+  {
+   "lang": "hi",
+   "id": "balanceLast",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 354,
+   "audio_s": 4.870375,
+   "error": null
+  },
+  {
+   "lang": "hi",
+   "id": "advance",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 250,
+   "audio_s": 3.295125,
+   "error": null
+  },
+  {
+   "lang": "hi",
+   "id": "savedAdvance",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 313,
+   "audio_s": 3.3934583333333332,
+   "error": null
+  },
+  {
+   "lang": "hi",
+   "id": "notUnderstood",
+   "voice": "hi-IN-language",
+   "network": false,
+   "ms": 334,
+   "audio_s": 4.721333333333333,
+   "error": null
+  },
+  {
+   "lang": "mr",
+   "skipped": "no offline voice installed"
+  },
+  {
+   "lang": "kn",
+   "id": "saved",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 995,
+   "audio_s": 1.0915833333333333,
+   "error": null
+  },
+  {
+   "lang": "kn",
+   "id": "askAmount",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 84,
+   "audio_s": 1.218375,
+   "error": null
+  },
+  {
+   "lang": "kn",
+   "id": "cancelled",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 164,
+   "audio_s": 2.3620833333333335,
+   "error": null
+  },
+  {
+   "lang": "kn",
+   "id": "help",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 374,
+   "audio_s": 7.379958333333334,
+   "error": null
+  },
+  {
+   "lang": "kn",
+   "id": "readback",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 283,
+   "audio_s": 5.088916666666667,
+   "error": null
+  },
+  {
+   "lang": "kn",
+   "id": "balance",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 250,
+   "audio_s": 4.672166666666667,
+   "error": null
+  },
+  {
+   "lang": "kn",
+   "id": "balanceLast",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 263,
+   "audio_s": 5.188458333333333,
+   "error": null
+  },
+  {
+   "lang": "kn",
+   "id": "advance",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 200,
+   "audio_s": 3.7777083333333334,
+   "error": null
+  },
+  {
+   "lang": "kn",
+   "id": "savedAdvance",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 290,
+   "audio_s": 4.4405833333333335,
+   "error": null
+  },
+  {
+   "lang": "kn",
+   "id": "notUnderstood",
+   "voice": "kn-IN-language",
+   "network": false,
+   "ms": 463,
+   "audio_s": 4.683791666666667,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "saved",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 1045,
+   "audio_s": 1.2722083333333334,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "askAmount",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 1191,
+   "audio_s": 1.3847916666666666,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "cancelled",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 401,
+   "audio_s": 2.830416666666667,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "help",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 835,
+   "audio_s": 8.841208333333332,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "readback",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 389,
+   "audio_s": 6.4932083333333335,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "balance",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 336,
+   "audio_s": 5.63525,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "balanceLast",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 398,
+   "audio_s": 5.973,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "advance",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 480,
+   "audio_s": 4.907166666666667,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "savedAdvance",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 331,
+   "audio_s": 4.4682916666666666,
+   "error": null
+  },
+  {
+   "lang": "ta",
+   "id": "notUnderstood",
+   "voice": "ta-IN-language",
+   "network": false,
+   "ms": 399,
+   "audio_s": 5.43325,
+   "error": null
+  },
+  {
+   "lang": "te",
+   "skipped": "no offline voice installed"
+  }
+ ]
+}

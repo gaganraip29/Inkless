@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LANG_NAME_NATIVE, SCREEN_LANGS, SPOKEN_LANGS } from "../lib/langs";
 import type { EmployerLang, Household, Lang, ScreenLang, Worker } from "../lib/types";
 import {
   db, exportAll, getMeta, parseBackup, planRestore, removeDemo, resetAll, restoreBackup, saveWorker, setMeta,
@@ -83,14 +84,14 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
         <h2>{t("language")}{getUi() !== "en" ? " · Language" : ""}</h2>
         <div className="field">{screenLangLabel()}
           <div className="seg">
-            {(["en", "hi", "mr"] as ScreenLang[]).map((l) => (
+            {SCREEN_LANGS.map((l) => (
               <button key={l} className={`seg-btn ${screen === l ? "on" : ""}`} aria-pressed={screen === l} onClick={() => onScreen(l)} data-testid={`set-screen-${l}`}>{SCREEN_LANG_LONG[l]}</button>
             ))}
           </div>
         </div>
         <div className="field">{t("spokenLang")}
           <div className="seg">
-            {(["hi", "mr"] as Lang[]).map((l) => (
+            {SPOKEN_LANGS.map((l) => (
               <button key={l} className={`seg-btn ${worker.language === l ? "on" : ""}`} aria-pressed={worker.language === l} onClick={() => void setLang(l)} data-testid={`set-spoken-${l}`}>
                 {SPOKEN_LANG_LABEL[l]}
               </button>
@@ -129,7 +130,7 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
             <ul>
               <li>{restore.plan.households.add} {t("housesN")} ({restore.plan.households.keep} {t("alreadyHere")})</li>
               <li>{restore.plan.entries.add} {t("entriesN")} ({restore.plan.entries.keep} {t("alreadyHere")})</li>
-              <li>{restore.plan.services.add} {({en:"service jobs",hi:"service kaam",mr:"सेवा कामे"})[screen]} ({restore.plan.services.keep} {t("alreadyHere")})</li>
+              <li>{restore.plan.services.add} {({en:"service jobs",hi:"service kaam",mr:"सेवा कामे", kn: "ಸೇವಾ ಕೆಲಸಗಳು", ta: "சேவை வேலைகள்", te: "సేవా పనులు"})[screen]} ({restore.plan.services.keep} {t("alreadyHere")})</li>
               <li>{restore.plan.payments.add} {t("paymentsN")} ({restore.plan.payments.keep} {t("alreadyHere")})</li>
             </ul>
             <p className="muted small">{t("restoreKeep")}</p>
@@ -148,20 +149,20 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
       </section>
 
       <section className="card" data-testid="interface-choice">
-        <h2>{tr({ en: "Layout", hi: "Layout", mr: "मांडणी" })}</h2>
-        <p className="muted small">{tr({ en: "Single mic: one button, answers in large type, pages by voice or from Menu. Classic: the earlier layout with a navigation bar.", hi: "Single mic: ek button, bade akshar mein jawab, pages awaaz se ya Menu se. Classic: pehle wala layout, navigation bar ke saath.", mr: "एक माइक: एकच बटण, मोठ्या अक्षरात उत्तर, पाने आवाजाने किंवा मेनूमधून. जुनी: आधीची मांडणी, नेव्हिगेशन पट्टीसह." })}</p>
-        <div className="seg" role="group" aria-label={tr({ en: "Layout", hi: "Layout", mr: "मांडणी" })}>
-          <button className={`seg-btn ${getShell() === "v4" ? "on" : ""}`} aria-pressed={getShell() === "v4"} onClick={() => getShell() !== "v4" && setShell("v4")} data-testid="ui-v4">{tr({ en: "Single mic", hi: "Single mic", mr: "एक माइक" })}</button>
-          <button className={`seg-btn ${getShell() === "v3" ? "on" : ""}`} aria-pressed={getShell() === "v3"} onClick={() => getShell() !== "v3" && setShell("v3")} data-testid="ui-v3">{tr({ en: "Classic", hi: "Classic", mr: "जुनी" })}</button>
+        <h2>{tr({ en: "Layout", hi: "Layout", mr: "मांडणी", kn: "ವಿನ್ಯಾಸ", ta: "வடிவமைப்பு", te: "లేఅవుట్" })}</h2>
+        <p className="muted small">{tr({ en: "Single mic: one button, answers in large type, pages by voice or from Menu. Classic: the earlier layout with a navigation bar.", hi: "Single mic: ek button, bade akshar mein jawab, pages awaaz se ya Menu se. Classic: pehle wala layout, navigation bar ke saath.", mr: "एक माइक: एकच बटण, मोठ्या अक्षरात उत्तर, पाने आवाजाने किंवा मेनूमधून. जुनी: आधीची मांडणी, नेव्हिगेशन पट्टीसह.", kn: "ಒಂದೇ ಮೈಕ್: ಒಂದು ಬಟನ್, ದೊಡ್ಡ ಅಕ್ಷರದಲ್ಲಿ ಉತ್ತರ, ಧ್ವನಿಯಿಂದ ಅಥವಾ ಮೆನುವಿನಿಂದ ಪುಟಗಳು. ಹಳೆಯದು: ನ್ಯಾವಿಗೇಷನ್ ಬಾರ್ ಇರುವ ಹಿಂದಿನ ವಿನ್ಯಾಸ.", ta: "ஒரே மைக்: ஒரு பட்டன், பெரிய எழுத்தில் பதில், குரல் அல்லது மெனு மூலம் பக்கங்கள். பழையது: வழிசெலுத்தல் பட்டையுடன் முந்தைய வடிவமைப்பு.", te: "ఒకే మైక్: ఒక బటన్, పెద్ద అక్షరాల్లో జవాబు, మాటతో లేదా మెనూ నుండి పేజీలు. పాతది: నావిగేషన్ బార్ ఉన్న పాత లేఅవుట్." })}</p>
+        <div className="seg" role="group" aria-label={tr({ en: "Layout", hi: "Layout", mr: "मांडणी", kn: "ವಿನ್ಯಾಸ", ta: "வடிவமைப்பு", te: "లేఅవుట్" })}>
+          <button className={`seg-btn ${getShell() === "v4" ? "on" : ""}`} aria-pressed={getShell() === "v4"} onClick={() => getShell() !== "v4" && setShell("v4")} data-testid="ui-v4">{tr({ en: "Single mic", hi: "Single mic", mr: "एक माइक", kn: "ಒಂದೇ ಮೈಕ್", ta: "ஒரே மைக்", te: "ఒకే మైక్" })}</button>
+          <button className={`seg-btn ${getShell() === "v3" ? "on" : ""}`} aria-pressed={getShell() === "v3"} onClick={() => getShell() !== "v3" && setShell("v3")} data-testid="ui-v3">{tr({ en: "Classic", hi: "Classic", mr: "जुनी", kn: "ಹಳೆಯದು", ta: "பழையது", te: "పాతది" })}</button>
         </div>
       </section>
 
       <section className="card" data-testid="quality-choice">
-        <h2>{tr({ en: "Cloud mode", hi: "Cloud mode", mr: "क्लाउड मोड" })}</h2>
+        <h2>{tr({ en: "Cloud mode", hi: "Cloud mode", mr: "क्लाउड मोड", kn: "ಕ್ಲೌಡ್ ಮೋಡ್", ta: "கிளவுட் முறை", te: "క్లౌడ్ మోడ్" })}</h2>
         <p className="muted small">{tr({
           en: "Used only with a Sarvam key. Best: words appear while you speak, the answer comes faster, Sarvam's natural voice, and unclear sentences (other people talking) are double-checked — about ₹0.10 per entry. Low cost: for testing — the phone's own voice, the recording is sent once after you stop — about ₹0.05 per entry.",
           hi: "Sirf Sarvam key ke saath. Best: bolte samay shabd dikhte hain, jawab jaldi, Sarvam ki asli awaaz, aur saaf na ho to (beech mein koi aur bole) dobara jaanch — lagbhag ₹0.10 ek entry. Low cost: testing ke liye — phone ki apni awaaz, rukne ke baad ek baar bhejta hai — lagbhag ₹0.05 ek entry.",
-          mr: "फक्त Sarvam key सोबत. Best: बोलताना शब्द दिसतात, उत्तर लवकर, Sarvam चा नैसर्गिक आवाज, आणि अस्पष्ट वाक्य (मध्ये दुसरं कोणी बोललं) पुन्हा तपासलं जातं — सुमारे ₹0.10 एक नोंद. Low cost: चाचणीसाठी — फोनचा स्वतःचा आवाज, थांबल्यावर एकदाच पाठवतं — सुमारे ₹0.05 एक नोंद.",
+          mr: "फक्त Sarvam key सोबत. Best: बोलताना शब्द दिसतात, उत्तर लवकर, Sarvam चा नैसर्गिक आवाज, आणि अस्पष्ट वाक्य (मध्ये दुसरं कोणी बोललं) पुन्हा तपासलं जातं — सुमारे ₹0.10 एक नोंद. Low cost: चाचणीसाठी — फोनचा स्वतःचा आवाज, थांबल्यावर एकदाच पाठवतं — सुमारे ₹0.05 एक नोंद.", kn: "Sarvam key ಇದ್ದಾಗ ಮಾತ್ರ. ಉತ್ತಮ: ಮಾತಾಡುವಾಗಲೇ ಪದಗಳು ಕಾಣುತ್ತವೆ, ಉತ್ತರ ಬೇಗ ಬರುತ್ತದೆ, Sarvam ನ ಸಹಜ ಧ್ವನಿ, ಮತ್ತು ಅಸ್ಪಷ್ಟ ವಾಕ್ಯಗಳನ್ನು (ಬೇರೆಯವರ ಮಾತು) ಮತ್ತೆ ಪರಿಶೀಲಿಸಲಾಗುತ್ತದೆ — ಪ್ರತಿ ನಮೂದಿಗೆ ಸುಮಾರು ₹0.10. ಕಡಿಮೆ ಖರ್ಚು: ಪರೀಕ್ಷೆಗೆ — ಫೋನಿನದೇ ಧ್ವನಿ, ನೀವು ನಿಲ್ಲಿಸಿದ ಮೇಲೆ ರೆಕಾರ್ಡಿಂಗ್ ಒಮ್ಮೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ — ಪ್ರತಿ ನಮೂದಿಗೆ ಸುಮಾರು ₹0.05.", ta: "Sarvam key இருந்தால் மட்டும். சிறந்தது: பேசும்போதே வார்த்தைகள் தெரியும், பதில் வேகமாக வரும், Sarvam-இன் இயல்பான குரல், தெளிவில்லாத வாக்கியங்கள் (மற்றவர்கள் பேசுவது) மீண்டும் சரிபார்க்கப்படும் — ஒரு பதிவுக்குச் சுமார் ₹0.10. குறைந்த செலவு: சோதனைக்கு — போனின் சொந்தக் குரல், நீங்கள் நிறுத்தியதும் பதிவு ஒருமுறை அனுப்பப்படும் — ஒரு பதிவுக்குச் சுமார் ₹0.05.", te: "Sarvam key ఉన్నప్పుడు మాత్రమే. ఉత్తమం: మాట్లాడుతుండగానే మాటలు కనిపిస్తాయి, జవాబు త్వరగా వస్తుంది, Sarvam సహజ గొంతు, అస్పష్టమైన వాక్యాలు (ఇతరులు మాట్లాడేవి) మళ్ళీ సరిచూస్తారు — ఒక నమోదుకు సుమారు ₹0.10. తక్కువ ఖర్చు: పరీక్షకు — ఫోన్ సొంత గొంతు, మీరు ఆపిన తర్వాత రికార్డింగ్ ఒకసారి పంపబడుతుంది — ఒక నమోదుకు సుమారు ₹0.05.",
         })}</p>
         <div className="seg" role="group" aria-label="Cloud mode">
           <button className={`seg-btn ${quality === "best" ? "on" : ""}`} aria-pressed={quality === "best"} onClick={() => { setQuality("best"); setQualityState("best"); }} data-testid="quality-best">⚡ Best</button>
@@ -226,7 +227,7 @@ export function HouseholdEditor({ h }: { h: Household }) {
           </label>
           <label className="field">{t("employerLang")}
             <select value={h.employer_language} onChange={(e) => up({ employer_language: e.target.value as EmployerLang })}>
-              <option value="en">English</option><option value="hi">हिंदी</option><option value="mr">मराठी</option>
+              {SCREEN_LANGS.map((l) => <option key={l} value={l}>{LANG_NAME_NATIVE[l]}</option>)}
             </select>
           </label>
           <div className="task-picks">

@@ -49,23 +49,23 @@ function draftView(p: Pending, households: Household[], l: ScreenLang): DraftVie
     const h = households.find((x) => x.id === id);
     return h ? householdLabel(h, l) : fallback ?? null;
   };
-  if (p.kind === "household" && p.hd) return { kind: "work", what: tr({ en: "New house", hi: "Naya ghar", mr: "नवीन घर" }), who: p.hd.display_name || "?", when: tr({ en: "from this month", hi: "is mahine se", mr: "या महिन्यापासून" }), amount: p.hd.monthly_pay || null, tasks: [] };
+  if (p.kind === "household" && p.hd) return { kind: "work", what: tr({ en: "New house", hi: "Naya ghar", mr: "नवीन घर", kn: "ಹೊಸ ಮನೆ", ta: "புது வீடு", te: "కొత్త ఇల్లు" }), who: p.hd.display_name || "?", when: tr({ en: "from this month", hi: "is mahine se", mr: "या महिन्यापासून", kn: "ಈ ತಿಂಗಳಿನಿಂದ", ta: "இந்த மாதம் முதல்", te: "ఈ నెల నుండి" }), amount: p.hd.monthly_pay || null, tasks: [] };
   if (p.kind === "ledger" && p.ledger) {
     const d = p.ledger;
-    return { kind: d.kind === "obligation" ? "to_pay" : "paid", what: d.kind === "obligation" ? tr({ en: "Money I must pay", hi: "Mujhe dena hai", mr: "मला द्यायचे आहेत" }) : tr({ en: "Money I paid", hi: "Maine diye", mr: "मी दिले" }), who: name(d.party_id, d.party_name), when: periodLabel(d.date, l), amount: d.amount ?? null, tasks: [] };
+    return { kind: d.kind === "obligation" ? "to_pay" : "paid", what: d.kind === "obligation" ? tr({ en: "Money I must pay", hi: "Mujhe dena hai", mr: "मला द्यायचे आहेत", kn: "ನಾನು ಕೊಡಬೇಕಾದ ಹಣ", ta: "நான் கொடுக்க வேண்டிய பணம்", te: "నేను ఇవ్వాల్సిన డబ్బు" }) : tr({ en: "Money I paid", hi: "Maine diye", mr: "मी दिले", kn: "ನಾನು ಕೊಟ್ಟ ಹಣ", ta: "நான் கொடுத்த பணம்", te: "నేను ఇచ్చిన డబ్బు" }), who: name(d.party_id, d.party_name), when: periodLabel(d.date, l), amount: d.amount ?? null, tasks: [] };
   }
-  if (p.kind === "salary" && p.salary) return { kind: "salary", what: tr({ en: "Salary received", hi: "Tankhwah mili", mr: "पगार मिळाला" }), who: name(p.salary.household_id), when: periodLabel(p.salary.date, l), amount: p.salary.amount, tasks: [] };
+  if (p.kind === "salary" && p.salary) return { kind: "salary", what: tr({ en: "Salary received", hi: "Tankhwah mili", mr: "पगार मिळाला", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" }), who: name(p.salary.household_id), when: periodLabel(p.salary.date, l), amount: p.salary.amount, tasks: [] };
   if (p.batch) {
     const rec = p.batch.rows.reduce((a, r) => a + (r.received ?? 0), 0);
-    return { kind: "job", what: tr({ en: "Jobs", hi: "Kaam", mr: "कामे" }), who: null, when: periodLabel(p.batch.date, l), amount: rec || null, tasks: [] };
+    return { kind: "job", what: tr({ en: "Jobs", hi: "Kaam", mr: "कामे", kn: "ಕೆಲಸಗಳು", ta: "வேலைகள்", te: "పనులు" }), who: null, when: periodLabel(p.batch.date, l), amount: rec || null, tasks: [] };
   }
   if (p.draft) {
     const d = p.draft;
-    const what = d.type === "work" ? tr({ en: "Work done", hi: "Kaam hua", mr: "काम झाले" })
-      : d.type === "leave" ? tr({ en: "Leave (day off)", hi: "Chhutti", mr: "सुट्टी" })
-        : d.type === "advance" ? tr({ en: "Advance taken", hi: "Advance liya", mr: "उचल घेतली" })
-          : d.type === "extra" ? tr({ en: "Extra money", hi: "Extra paise", mr: "जास्तीचे पैसे" })
-            : tr({ en: "New entry", hi: "Nayi entry", mr: "नवीन नोंद" });
+    const what = d.type === "work" ? tr({ en: "Work done", hi: "Kaam hua", mr: "काम झाले", kn: "ಕೆಲಸ ಆಯ್ತು", ta: "வேலை முடிந்தது", te: "పని అయింది" })
+      : d.type === "leave" ? tr({ en: "Leave (day off)", hi: "Chhutti", mr: "सुट्टी", kn: "ರಜೆ (ಬಿಡುವಿನ ದಿನ)", ta: "லீவு (விடுமுறை நாள்)", te: "సెలవు (రాని రోజు)" })
+        : d.type === "advance" ? tr({ en: "Advance taken", hi: "Advance liya", mr: "उचल घेतली", kn: "ಅಡ್ವಾನ್ಸ್ ತೆಗೆದುಕೊಂಡೆ", ta: "அட்வான்ஸ் வாங்கினேன்", te: "అడ్వాన్స్ తీసుకున్నాను" })
+          : d.type === "extra" ? tr({ en: "Extra money", hi: "Extra paise", mr: "जास्तीचे पैसे", kn: "ಹೆಚ್ಚುವರಿ ಹಣ", ta: "கூடுதல் பணம்", te: "అదనపు డబ్బు" })
+            : tr({ en: "New entry", hi: "Nayi entry", mr: "नवीन नोंद", kn: "ಹೊಸ ನಮೂದು", ta: "புதிய பதிவு", te: "కొత్త నమోదు" });
     return { kind: d.type ?? "none", what, who: name(d.household_id, d.household_guess), when: periodLabel(d.date, l), amount: d.type === "advance" || d.type === "extra" ? d.amount ?? null : null, tasks: d.type === "work" || d.type === "extra" ? d.tasks ?? [] : [] };
   }
   return null;
@@ -98,9 +98,9 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
     body = (
       <div className="v4-card v4-listening" data-testid="listening">
         <div className="v4-bars" aria-hidden="true"><span /><span /><span /><span /><span /></div>
-        <strong>{tr({ en: "Listening… speak now", hi: "Sun rahi hoon… boliye", mr: "ऐकते आहे… बोला" })}</strong>
+        <strong>{tr({ en: "Listening… speak now", hi: "Sun rahi hoon… boliye", mr: "ऐकते आहे… बोला", kn: "ಕೇಳುತ್ತಿದೆ… ಈಗ ಮಾತಾಡಿ", ta: "கேட்கிறது… இப்போது பேசுங்கள்", te: "వింటోంది… ఇప్పుడు మాట్లాడండి" })}</strong>
         {convo.interim ? <p className="v4-interim" data-testid="interim">“{convo.interim}”</p>
-          : <p className="v4-fine">{tr({ en: "Tap the red button when you finish.", hi: "Bol kar laal button dabaiye.", mr: "बोलून झाल्यावर लाल बटण दाबा." })}</p>}
+          : <p className="v4-fine">{tr({ en: "Tap the red button when you finish.", hi: "Bol kar laal button dabaiye.", mr: "बोलून झाल्यावर लाल बटण दाबा.", kn: "ಮುಗಿದ ಮೇಲೆ ಕೆಂಪು ಬಟನ್ ಒತ್ತಿ.", ta: "முடிந்ததும் சிவப்புப் பட்டனைத் தொடுங்கள்.", te: "అయిపోయాక ఎరుపు బటన్ నొక్కండి." })}</p>}
       </div>
     );
   }
@@ -111,14 +111,14 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
         <form className="v4-type" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <label className="sr-only" htmlFor="v4-type-input">{stripIcons(t("typeInstead"))}</label>
           <Icon name="keyboard" />
-          <input id="v4-type-input" ref={typeRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={tr({ en: "Type here, e.g. Sharma ji work done", hi: "Yahan likhiye, jaise Sharma ji kaam hua", mr: "इथे लिहा, उदा. शर्मा काकू काम झाले" })} data-testid="type-input" autoComplete="off" enterKeyHint="send" />
-          <button className="v4-text-btn primary" type="submit" disabled={!text.trim()}>{tr({ en: "Send", hi: "Bhejo", mr: "पाठवा" })}</button>
-          <button className="v4-link" type="button" aria-label={tr({ en: "Close", hi: "Band karo", mr: "बंद करा" })} onClick={() => setTyping(false)}><Icon name="x" /></button>
+          <input id="v4-type-input" ref={typeRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={tr({ en: "Type here, e.g. Sharma ji work done", hi: "Yahan likhiye, jaise Sharma ji kaam hua", mr: "इथे लिहा, उदा. शर्मा काकू काम झाले", kn: "ಇಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ, ಉದಾ. ಶರ್ಮಾ ಮನೆ ಕೆಲಸ ಆಯ್ತು", ta: "இங்கே டைப் செய்யுங்கள், எ.கா. சர்மா வீட்டில் வேலை முடிந்தது", te: "ఇక్కడ టైప్ చేయండి, ఉదా. శర్మ ఇంట్లో పని అయింది" })} data-testid="type-input" autoComplete="off" enterKeyHint="send" />
+          <button className="v4-text-btn primary" type="submit" disabled={!text.trim()}>{tr({ en: "Send", hi: "Bhejo", mr: "पाठवा", kn: "ಕಳುಹಿಸಿ", ta: "அனுப்பு", te: "పంపు" })}</button>
+          <button className="v4-link" type="button" aria-label={tr({ en: "Close", hi: "Band karo", mr: "बंद करा", kn: "ಮುಚ್ಚಿ", ta: "மூடு", te: "మూసివేయి" })} onClick={() => setTyping(false)}><Icon name="x" /></button>
         </form>
       )}
       {lastMe && !listening && <p className="v4-bubble me">{lastMe.text}</p>}
       {body}
-      {thinking && !p && <div className="v4-bubble app" data-testid="thinking"><Icon name="waveform" /><span>{tr({ en: "Understanding…", hi: "Samajh rahi hoon…", mr: "समजून घेते…" })}</span></div>}
+      {thinking && !p && <div className="v4-bubble app" data-testid="thinking"><Icon name="waveform" /><span>{tr({ en: "Understanding…", hi: "Samajh rahi hoon…", mr: "समजून घेते…", kn: "ಅರ್ಥ ಮಾಡಿಕೊಳ್ಳುತ್ತಿದೆ…", ta: "புரிந்துகொள்கிறது…", te: "అర్థం చేసుకుంటోంది…" })}</span></div>}
 
       {!listening && p && dv ? (
         <div className="v4-entry-card" data-testid="draft" aria-label={stripIcons(t("checkEntry"))}>
@@ -131,14 +131,14 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
           </div>
           {dv.amount != null && <p className="v4-entry-amt" data-testid="figure" data-value={dv.amount}>{rupees(dv.amount)}</p>}
           {dv.tasks.length > 0 && <div className="v4-entry-tasks">{dv.tasks.map((tk) => <span key={tk} className="v4-pill brand">{taskLabelUi(tk, l)}</span>)}</div>}
-          {p.batch && <MoneyTable testid="draft-jobs" model={jobsTable(p.batch.rows.map((r, i) => ({ ...r, id: `${p.batch!.id}-${i}`, date: p.batch!.date, raw: "" })), l, tr({ en: "Jobs to save", hi: "Save hone wale kaam", mr: "जतन होणारी कामे" }))} />}
+          {p.batch && <MoneyTable testid="draft-jobs" model={jobsTable(p.batch.rows.map((r, i) => ({ ...r, id: `${p.batch!.id}-${i}`, date: p.batch!.date, raw: "" })), l, tr({ en: "Jobs to save", hi: "Save hone wale kaam", mr: "जतन होणारी कामे", kn: "ಉಳಿಸಬೇಕಾದ ಕೆಲಸಗಳು", ta: "சேமிக்க வேண்டிய வேலைகள்", te: "సేవ్ చేయాల్సిన పనులు" }))} />}
           {lastApp && <p className="v4-entry-ask">{turnText(lastApp)}</p>}
           <div className="v4-entry-actions">
             {p.readBack && !p.batch
-              ? <button className="v4-btn yes big yes-btn" disabled={saving} onClick={() => void convo.confirmPending()} data-testid="save-draft"><Icon name="check" />{tr({ en: "Yes, save", hi: "Haan, save karo", mr: "हो, जतन करा" })}</button>
+              ? <button className="v4-btn yes big yes-btn" disabled={saving} onClick={() => void convo.confirmPending()} data-testid="save-draft"><Icon name="check" />{tr({ en: "Yes, save", hi: "Haan, save karo", mr: "हो, जतन करा", kn: "ಹೌದು, ಉಳಿಸಿ", ta: "ஆமா, சேமி", te: "అవును, సేవ్ చేయి" })}</button>
               : null}
-            <a className="v4-btn" href="#/draft" data-testid="change-draft"><Icon name="edit" size={20} />{tr({ en: "Change", hi: "Badlo", mr: "बदला" })}</a>
-            <button className="v4-btn danger" onClick={() => void convo.cancelPending()} data-testid="cancel-draft"><Icon name="x" size={20} />{tr({ en: "Cancel", hi: "Chhodo", mr: "रद्द करा" })}</button>
+            <a className="v4-btn" href="#/draft" data-testid="change-draft"><Icon name="edit" size={20} />{tr({ en: "Change", hi: "Badlo", mr: "बदला", kn: "ಬದಲಿಸಿ", ta: "மாற்று", te: "మార్చు" })}</a>
+            <button className="v4-btn danger" onClick={() => void convo.cancelPending()} data-testid="cancel-draft"><Icon name="x" size={20} />{tr({ en: "Cancel", hi: "Chhodo", mr: "रद्द करा", kn: "ರದ್ದು ಮಾಡಿ", ta: "ரத்து செய்", te: "రద్దు చేయి" })}</button>
           </div>
         </div>
       ) : !listening && answer && ah ? (
@@ -151,9 +151,9 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
           <MoneyTable model={tableFor(answer, l)} hideCaption />
           {answer.excluded && <p className="v4-fine">{answer.excluded[l]}</p>}
           <div className="v4-bubble-actions">
-            <button className="v4-link" onClick={() => void convo.replay()} data-testid="replay"><Icon name="replay" size={20} />{tr({ en: "Hear again", hi: "Phir suniye", mr: "पुन्हा ऐका" })}</button>
-            {answer.amount != null && <button className="v4-link" onClick={() => void shareText(whatsappText(ah, tableFor(answer, l)))} data-testid="share-answer"><Icon name="share" size={20} />{tr({ en: "Share", hi: "Bhejo", mr: "पाठवा" })}</button>}
-            <button className="v4-link" onClick={onClose}><Icon name="x" size={20} />{tr({ en: "Close", hi: "Band karo", mr: "बंद करा" })}</button>
+            <button className="v4-link" onClick={() => void convo.replay()} data-testid="replay"><Icon name="replay" size={20} />{tr({ en: "Hear again", hi: "Phir suniye", mr: "पुन्हा ऐका", kn: "ಮತ್ತೆ ಕೇಳಿ", ta: "மீண்டும் கேள்", te: "మళ్ళీ విను" })}</button>
+            {answer.amount != null && <button className="v4-link" onClick={() => void shareText(whatsappText(ah, tableFor(answer, l)))} data-testid="share-answer"><Icon name="share" size={20} />{tr({ en: "Share", hi: "Bhejo", mr: "पाठवा", kn: "ಕಳುಹಿಸಿ", ta: "பகிர்", te: "పంపు" })}</button>}
+            <button className="v4-link" onClick={onClose}><Icon name="x" size={20} />{tr({ en: "Close", hi: "Band karo", mr: "बंद करा", kn: "ಮುಚ್ಚಿ", ta: "மூடு", te: "మూసివేయి" })}</button>
           </div>
         </div>
       ) : !listening && lastApp ? (
@@ -163,15 +163,15 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
             <span>{turnText(lastApp)}</span>
           </div>
           <div className="v4-bubble-actions">
-            <button className="v4-link" onClick={() => void convo.replay()} data-testid="replay"><Icon name="replay" size={20} />{tr({ en: "Hear again", hi: "Phir suniye", mr: "पुन्हा ऐका" })}</button>
-            {!convo.choices.length && <button className="v4-link" onClick={onClose}><Icon name="x" size={20} />{tr({ en: "Close", hi: "Band karo", mr: "बंद करा" })}</button>}
+            <button className="v4-link" onClick={() => void convo.replay()} data-testid="replay"><Icon name="replay" size={20} />{tr({ en: "Hear again", hi: "Phir suniye", mr: "पुन्हा ऐका", kn: "ಮತ್ತೆ ಕೇಳಿ", ta: "மீண்டும் கேள்", te: "మళ్ళీ విను" })}</button>
+            {!convo.choices.length && <button className="v4-link" onClick={onClose}><Icon name="x" size={20} />{tr({ en: "Close", hi: "Band karo", mr: "बंद करा", kn: "ಮುಚ್ಚಿ", ta: "மூடு", te: "మూసివేయి" })}</button>}
           </div>
         </>
       ) : null}
 
       {convo.choices.length > 0 && (
-        <div className="v4-choices" aria-label={tr({ en: "Choose one", hi: "Ek chuniye", mr: "एक निवडा" })}>
-          <p className="v4-label">{tr({ en: "Tap one, or say its number", hi: "Ek dabaiye, ya number boliye", mr: "एक दाबा, किंवा नंबर सांगा" })}</p>
+        <div className="v4-choices" aria-label={tr({ en: "Choose one", hi: "Ek chuniye", mr: "एक निवडा", kn: "ಒಂದನ್ನು ಆರಿಸಿ", ta: "ஒன்றைத் தேர்ந்தெடுங்கள்", te: "ఒకటి ఎంచుకోండి" })}>
+          <p className="v4-label">{tr({ en: "Tap one, or say its number", hi: "Ek dabaiye, ya number boliye", mr: "एक दाबा, किंवा नंबर सांगा", kn: "ಒಂದನ್ನು ಒತ್ತಿ, ಅಥವಾ ಅದರ ಸಂಖ್ಯೆ ಹೇಳಿ", ta: "ஒன்றைத் தொடுங்கள், அல்லது அதன் எண்ணைச் சொல்லுங்கள்", te: "ఒకటి నొక్కండి, లేదా దాని సంఖ్య చెప్పండి" })}</p>
           <ol data-testid="choices">
             {convo.choices.map((c, i) => (
               <li key={c.label}><button className="v4-choice" onClick={() => convo.submitText(c.label)}><span className="v4-n">{i + 1}</span>{c.label}</button></li>
@@ -181,8 +181,8 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
       )}
       {convo.session && (
         <p className="v4-session" role="status" data-testid="session-pill">
-          <span>{tr({ en: "Hands-free on. Say “bas” to stop.", hi: "Hands-free chalu. Rokne ke liye “bas” boliye.", mr: "हँड्स-फ्री चालू. थांबवायला “बस” म्हणा." })}</span>
-          <button className="v4-text-btn" onClick={convo.endSession} data-testid="end-session">{tr({ en: "Stop", hi: "Roko", mr: "थांबवा" })}</button>
+          <span>{tr({ en: "Hands-free on. Say “bas” to stop.", hi: "Hands-free chalu. Rokne ke liye “bas” boliye.", mr: "हँड्स-फ्री चालू. थांबवायला “बस” म्हणा.", kn: "ಕೈ ಬಳಸದೆ ಮಾತು ಆನ್. ನಿಲ್ಲಿಸಲು “ಸಾಕು” ಎನ್ನಿ.", ta: "கை இல்லாமல் பேசும் முறை ஆன். நிறுத்த “போதும்” என்று சொல்லுங்கள்.", te: "చేతులు లేకుండా మాట్లాడడం ఆన్. ఆపడానికి “చాలు” అనండి." })}</span>
+          <button className="v4-text-btn" onClick={convo.endSession} data-testid="end-session">{tr({ en: "Stop", hi: "Roko", mr: "थांबवा", kn: "ನಿಲ್ಲಿಸಿ", ta: "நிறுத்து", te: "ఆపు" })}</button>
         </p>
       )}
     </section>

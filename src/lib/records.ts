@@ -29,14 +29,14 @@ export interface RecordRow {
 }
 
 export const KIND_LABEL: Record<RecordKind, Record<ScreenLang, string>> = {
-  work: { en: "Worked", hi: "Kaam kiya", mr: "काम केलं" },
-  leave: { en: "Leave", hi: "Chutti", mr: "सुट्टी" },
-  advance_in: { en: "Advance", hi: "Advance", mr: "उचल" },
-  extra: { en: "Extra work (added to salary)", hi: "Extra kaam (tankhwah mein)", mr: "जादा काम (पगारात)" },
-  salary_in: { en: "Salary", hi: "Tankhwah", mr: "पगार" },
-  to_pay: { en: "Amount owed (planned)", hi: "Bakaya (abhi diya nahi)", mr: "बाकी (अजून दिले नाही)" },
-  paid: { en: "Payment", hi: "Bhugtaan", mr: "भरणा" },
-  job: { en: "Service job", hi: "Service kaam", mr: "सेवेचे काम" },
+  work: { en: "Worked", hi: "Kaam kiya", mr: "काम केलं", kn: "ಕೆಲಸ ಮಾಡಿದ್ದು", ta: "வேலை செய்தது", te: "పని చేసింది" },
+  leave: { en: "Leave", hi: "Chutti", mr: "सुट्टी", kn: "ರಜೆ", ta: "லீவு", te: "సెలవు" },
+  advance_in: { en: "Advance", hi: "Advance", mr: "उचल", kn: "ಅಡ್ವಾನ್ಸ್", ta: "அட்வான்ஸ்", te: "అడ్వాన్స్" },
+  extra: { en: "Extra work (added to salary)", hi: "Extra kaam (tankhwah mein)", mr: "जादा काम (पगारात)", kn: "ಹೆಚ್ಚುವರಿ ಕೆಲಸ (ಸಂಬಳಕ್ಕೆ ಸೇರಿಸಲಾಗಿದೆ)", ta: "கூடுதல் வேலை (சம்பளத்தில் சேர்க்கப்பட்டது)", te: "అదనపు పని (జీతంలో కలిపారు)" },
+  salary_in: { en: "Salary", hi: "Tankhwah", mr: "पगार", kn: "ಸಂಬಳ", ta: "சம்பளம்", te: "జీతం" },
+  to_pay: { en: "Amount owed (planned)", hi: "Bakaya (abhi diya nahi)", mr: "बाकी (अजून दिले नाही)", kn: "ಕೊಡಬೇಕಾದ ಮೊತ್ತ (ಯೋಜಿತ)", ta: "கொடுக்க வேண்டிய தொகை (திட்டம்)", te: "ఇవ్వాల్సిన మొత్తం (అనుకున్నది)" },
+  paid: { en: "Payment", hi: "Bhugtaan", mr: "भरणा", kn: "ಪಾವತಿ", ta: "கொடுத்த பணம்", te: "చెల్లింపు" },
+  job: { en: "Service job", hi: "Service kaam", mr: "सेवेचे काम", kn: "ಸೇವಾ ಕೆಲಸ", ta: "சேவை வேலை", te: "సేవా పని" },
 };
 
 export interface AllData {

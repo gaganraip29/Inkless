@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LANG_NAME_NATIVE, SCREEN_LANGS } from "../lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { EmployerLang, Entry, EntryType, Household, SalaryPayment, Worker } from "../lib/types";
 import { FROM_START } from "../lib/types";
@@ -131,9 +132,7 @@ export function HouseholdPage({ id, worker, households, say }: {
         <h2>📤 {t("employerSummary")}</h2>
         <label className="field">{t("employerLang")}
           <select value={el} onChange={(e) => setEmpLang(e.target.value as EmployerLang)}>
-            <option value="en">English</option>
-            <option value="hi">हिंदी</option>
-            <option value="mr">मराठी</option>
+            {SCREEN_LANGS.map((l) => <option key={l} value={l}>{LANG_NAME_NATIVE[l]}</option>)}
           </select>
         </label>
         <pre className="summary" data-testid="summary">{summary}</pre>

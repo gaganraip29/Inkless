@@ -36,45 +36,45 @@ export interface Headline {
 export const cellText = (c: Cell | undefined): string => (c == null ? "" : typeof c === "string" ? c : c.text);
 
 const WHAT: Record<Measure, L3> = {
-  balance_due: { en: "Still to receive", hi: "Milna baaki", mr: "मिळायचे बाकी" },
-  advance_in: { en: "Advance received", hi: "Advance mila", mr: "उचल मिळाली" },
-  salary_received: { en: "Salary received", hi: "Tankhwah mili", mr: "पगार मिळाला" },
-  to_pay: { en: "Still to pay", hi: "Dena baaki", mr: "द्यायचे बाकी" },
-  paid_out: { en: "Paid", hi: "Diya", mr: "दिले" },
+  balance_due: { en: "Still to receive", hi: "Milna baaki", mr: "मिळायचे बाकी", kn: "ಇನ್ನೂ ಸಿಗಬೇಕು", ta: "இன்னும் கிடைக்க வேண்டும்", te: "ఇంకా రావాలి" },
+  advance_in: { en: "Advance received", hi: "Advance mila", mr: "उचल मिळाली", kn: "ಅಡ್ವಾನ್ಸ್ ಸಿಕ್ಕಿತು", ta: "அட்வான்ஸ் கிடைத்தது", te: "అడ్వాన్స్ వచ్చింది" },
+  salary_received: { en: "Salary received", hi: "Tankhwah mili", mr: "पगार मिळाला", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" },
+  to_pay: { en: "Still to pay", hi: "Dena baaki", mr: "द्यायचे बाकी", kn: "ಇನ್ನೂ ಕೊಡಬೇಕು", ta: "இன்னும் கொடுக்க வேண்டும்", te: "ఇంకా ఇవ్వాలి" },
+  paid_out: { en: "Paid", hi: "Diya", mr: "दिले", kn: "ಕೊಟ್ಟಿದ್ದು", ta: "கொடுத்தது", te: "ఇచ్చింది" },
 };
-const EXCESS: L3 = { en: "Received more than due", hi: "Banta se zyada mila", mr: "देयपेक्षा जास्त मिळाले" };
-const EVERYONE: L3 = { en: "Everyone", hi: "Sab", mr: "सगळे" };
-const NOTHING: L3 = { en: "Nothing recorded", hi: "Kuch darj nahi", mr: "काही नोंद नाही" };
-const NO_ROWS: L3 = { en: "No saved records match.", hi: "Koi saved record nahi mila.", mr: "जुळणारी नोंद नाही." };
-const TOTAL: L3 = { en: "Total", hi: "Kul", mr: "एकूण" };
+const EXCESS: L3 = { en: "Received more than due", hi: "Banta se zyada mila", mr: "देयपेक्षा जास्त मिळाले", kn: "ಬರಬೇಕಾದ್ದಕ್ಕಿಂತ ಹೆಚ್ಚು ಸಿಕ್ಕಿದೆ", ta: "வர வேண்டியதைவிட அதிகம் கிடைத்தது", te: "రావాల్సిన దానికంటే ఎక్కువ వచ్చింది" };
+const EVERYONE: L3 = { en: "Everyone", hi: "Sab", mr: "सगळे", kn: "ಎಲ್ಲರೂ", ta: "எல்லோரும்", te: "అందరూ" };
+const NOTHING: L3 = { en: "Nothing recorded", hi: "Kuch darj nahi", mr: "काही नोंद नाही", kn: "ಏನೂ ಬರೆದಿಲ್ಲ", ta: "எதுவும் பதியவில்லை", te: "ఏమీ రాయలేదు" };
+const NO_ROWS: L3 = { en: "No saved records match.", hi: "Koi saved record nahi mila.", mr: "जुळणारी नोंद नाही.", kn: "ಉಳಿಸಿದ ಯಾವ ದಾಖಲೆಯೂ ಹೊಂದುವುದಿಲ್ಲ.", ta: "சேமித்த எந்தப் பதிவும் பொருந்தவில்லை.", te: "సేవ్ చేసిన ఏ రికార్డూ సరిపోలేదు." };
+const TOTAL: L3 = { en: "Total", hi: "Kul", mr: "एकूण", kn: "ಒಟ್ಟು", ta: "மொத்தம்", te: "మొత్తం" };
 const COL = {
-  date: { en: "Date", hi: "Tareekh", mr: "तारीख" },
-  item: { en: "Item", hi: "Vivaran", mr: "तपशील" },
-  amount: { en: "Amount", hi: "Rakam", mr: "रक्कम" },
-  from: { en: "Received from", hi: "Kisse mila", mr: "कोणाकडून" },
-  to: { en: "Paid to", hi: "Kisko diya", mr: "कोणाला" },
-  words: { en: "Words she used", hi: "Aapke shabd", mr: "तुमचे शब्द" },
-  received: { en: "Received", hi: "Mila", mr: "मिळाले" },
-  paid: { en: "Paid", hi: "Diya", mr: "दिले" },
-  entry: { en: "Entry", hi: "Entry", mr: "नोंद" },
-  status: { en: "Status", hi: "Sthiti", mr: "स्थिती" },
-  job: { en: "Job", hi: "Kaam", mr: "काम" },
-  price: { en: "Price", hi: "Daam", mr: "किंमत" },
-  balance: { en: "Balance", hi: "Baaki", mr: "बाकी" },
-  figure: { en: "Figure", hi: "Aankda", mr: "आकडा" },
-  opens: { en: "Opens", hi: "Kholta hai", mr: "उघडते" },
+  date: { en: "Date", hi: "Tareekh", mr: "तारीख", kn: "ದಿನಾಂಕ", ta: "தேதி", te: "తేదీ" },
+  item: { en: "Item", hi: "Vivaran", mr: "तपशील", kn: "ವಿಷಯ", ta: "விவரம்", te: "అంశం" },
+  amount: { en: "Amount", hi: "Rakam", mr: "रक्कम", kn: "ಮೊತ್ತ", ta: "தொகை", te: "మొత్తం" },
+  from: { en: "Received from", hi: "Kisse mila", mr: "कोणाकडून", kn: "ಯಾರಿಂದ ಸಿಕ್ಕಿತು", ta: "யாரிடமிருந்து கிடைத்தது", te: "ఎవరి నుండి వచ్చింది" },
+  to: { en: "Paid to", hi: "Kisko diya", mr: "कोणाला", kn: "ಯಾರಿಗೆ ಕೊಟ್ಟಿದ್ದು", ta: "யாருக்குக் கொடுத்தது", te: "ఎవరికి ఇచ్చింది" },
+  words: { en: "Words she used", hi: "Aapke shabd", mr: "तुमचे शब्द", kn: "ಅವರು ಹೇಳಿದ ಮಾತು", ta: "அவர் சொன்ன வார்த்தைகள்", te: "ఆమె చెప్పిన మాటలు" },
+  received: { en: "Received", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದ್ದು", ta: "கிடைத்தது", te: "వచ్చింది" },
+  paid: { en: "Paid", hi: "Diya", mr: "दिले", kn: "ಕೊಟ್ಟಿದ್ದು", ta: "கொடுத்தது", te: "ఇచ్చింది" },
+  entry: { en: "Entry", hi: "Entry", mr: "नोंद", kn: "ನಮೂದು", ta: "பதிவு", te: "నమోదు" },
+  status: { en: "Status", hi: "Sthiti", mr: "स्थिती", kn: "ಸ್ಥಿತಿ", ta: "நிலை", te: "స్థితి" },
+  job: { en: "Job", hi: "Kaam", mr: "काम", kn: "ಕೆಲಸ", ta: "வேலை", te: "పని" },
+  price: { en: "Price", hi: "Daam", mr: "किंमत", kn: "ಬೆಲೆ", ta: "விலை", te: "ధర" },
+  balance: { en: "Balance", hi: "Baaki", mr: "बाकी", kn: "ಬಾಕಿ", ta: "நிலுவை", te: "బాకీ" },
+  figure: { en: "Figure", hi: "Aankda", mr: "आकडा", kn: "ಸಂಖ್ಯೆ", ta: "தொகை", te: "సంఖ్య" },
+  opens: { en: "Opens", hi: "Kholta hai", mr: "उघडते", kn: "ತೆರೆಯುತ್ತದೆ", ta: "திறக்கும்", te: "తెరుస్తుంది" },
 } satisfies Record<string, L3>;
 
 function shortMonth(m: number, l: ScreenLang): string {
-  return l === "mr" ? MONTH_NAMES.mr[m - 1] : MONTH_NAMES.en[m - 1].slice(0, 3);
+  return l === "mr" || l === "kn" || l === "ta" || l === "te" ? MONTH_NAMES[l][m - 1] : MONTH_NAMES.en[m - 1].slice(0, 3);
 }
 /** "Nov 2026", "26 Nov", "Today", or "as of today" — Latin on the English and Hinglish screens. */
 export function periodLabel(key: string, l: ScreenLang, today = new Date()): string {
-  if (!key) return { en: "as of today", hi: "aaj tak", mr: "आजपर्यंत" }[l];
+  if (!key) return { en: "as of today", hi: "aaj tak", mr: "आजपर्यंत", kn: "ಇವತ್ತಿನವರೆಗೆ", ta: "இன்று வரை", te: "ఈరోజు వరకు" }[l];
   const [y, m, d] = key.split("-").map(Number);
   if (!y || !m) return key;
   if (!d) return `${shortMonth(m, l)} ${y}`;
-  if (key === iso(today)) return { en: "Today", hi: "Aaj", mr: "आज" }[l];
+  if (key === iso(today)) return { en: "Today", hi: "Aaj", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" }[l];
   return `${d} ${shortMonth(m, l)}`;
 }
 function dateCell(key: string, l: ScreenLang): string {
@@ -121,8 +121,8 @@ export function tableFor(ins: Insight, l: ScreenLang, today = new Date()): Money
   if (ins.measure === "to_pay") {
     const everyone = !ins.who;
     const status = (r: BreakdownRow) => r.direction === "owed"
-      ? (r.left === 0 ? { en: "Settled", hi: "Chuk gaya", mr: "चुकते" }[l] : `${rupees(r.left ?? r.amount)} ${{ en: "left", hi: "baaki", mr: "बाकी" }[l]}`)
-      : { en: "Done", hi: "Ho gaya", mr: "झाले" }[l];
+      ? (r.left === 0 ? { en: "Settled", hi: "Chuk gaya", mr: "चुकते", kn: "ತೀರಿದೆ", ta: "தீர்ந்தது", te: "తీరింది" }[l] : `${rupees(r.left ?? r.amount)} ${{ en: "left", hi: "baaki", mr: "बाकी", kn: "ಉಳಿದಿದೆ", ta: "மீதம்", te: "మిగిలింది" }[l]}`)
+      : { en: "Done", hi: "Ho gaya", mr: "झाले", kn: "ಆಯ್ತು", ta: "முடிந்தது", te: "అయింది" }[l];
     return {
       template: "T3", caption, empty,
       columns: [{ key: "date", label: COL.date[l] }, { key: "entry", label: COL.entry[l] }, { key: "status", label: COL.status[l] }, { key: "amount", label: COL.amount[l], num: true }],

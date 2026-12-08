@@ -61,9 +61,9 @@ export const SAMPLES: Sample[] = [
   { id: "saved-household", kind: "saved", amounts: [], phrase: (l) => S.household("Mehta House", l) },
   {
     id: "detail", kind: "detail", amounts: [3000, 300, 2700], phrase: (l) => detail([
-      { label: { en: "Monthly salary", hi: "महीने की तनख्वाह", mr: "मासिक पगार" }, hl: "Mahine ki tankhwah", amount: 3000 },
-      { label: { en: "− Advances received", hi: "− मिला एडवांस", mr: "− मिळालेली उचल" }, hl: "− Mila advance", amount: 300 },
-      { label: { en: "= Due for the month", hi: "= महीने का बनता", mr: "= महिन्याचे देय" }, hl: "= Mahine ka banta", amount: 2700 },
+      { label: { en: "Monthly salary", hi: "महीने की तनख्वाह", mr: "मासिक पगार", kn: "ತಿಂಗಳ ಸಂಬಳ", ta: "மாதச் சம்பளம்", te: "నెల జీతం" }, hl: "Mahine ki tankhwah", amount: 3000 },
+      { label: { en: "− Advances received", hi: "− मिला एडवांस", mr: "− मिळालेली उचल", kn: "− ಸಿಕ್ಕ ಅಡ್ವಾನ್ಸ್", ta: "− கிடைத்த அட்வான்ஸ்", te: "− వచ్చిన అడ్వాన్స్" }, hl: "− Mila advance", amount: 300 },
+      { label: { en: "= Due for the month", hi: "= महीने का बनता", mr: "= महिन्याचे देय", kn: "= ಈ ತಿಂಗಳು ಬರಬೇಕಾದ್ದು", ta: "= இந்த மாதம் வர வேண்டியது", te: "= ఈ నెల రావాల్సింది" }, hl: "= Mahine ka banta", amount: 2700 },
     ], l),
   },
   // Phase 3: voice control

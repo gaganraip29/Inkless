@@ -208,7 +208,7 @@ describe("drafts are never counted", () => {
   it("the answer names the unsaved draft and leaves it out of the figure", async () => {
     const r = resolve("Ramesh bhai ko kitna dena baaki hai?", parties, {}, { today });
     if (r.kind !== "lookup") throw new Error("lookup expected");
-    const note = { en: "Your ₹200 draft is not saved yet and is not counted.", hi: "₹200 वाली एंट्री अभी सेव नहीं है।", mr: "₹200 ची नोंद अजून जतन नाही." };
+    const note = { en: "Your ₹200 draft is not saved yet and is not counted.", hi: "₹200 वाली एंट्री अभी सेव नहीं है।", mr: "₹200 ची नोंद अजून जतन नाही.", kn: "₹200 ನಮೂದು ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ.", ta: "₹200 பதிவு இன்னும் சேமிக்கப்படவில்லை.", te: "₹200 నమోదు ఇంకా సేవ్ కాలేదు." };
     const a = await answerMoney(r, parties, today, "en", note);
     expect(a.insight?.amount).toBe(300);
     expect(a.insight?.excluded?.en).toContain("₹200");

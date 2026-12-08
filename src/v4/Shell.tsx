@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { useConversation } from "../useConversation";
 import type { Household, ScreenLang, Worker } from "../lib/types";
 import { getUi, SCREEN_LANG_LONG, screenLangLabel, t, tr } from "../lib/i18n";
+import { dateLocale, LANG_NAME_NATIVE, SCREEN_LANGS, SPOKEN_LANGS } from "../lib/langs";
 import { DraftCard } from "../components/DraftCard";
 import { LedgerCard, SalaryCard } from "../components/LedgerCard";
 import { BatchReview, emptyJob } from "../components/ServiceDiary";
@@ -19,18 +20,18 @@ import { useIconFilter } from "./iconFilter";
 import { Icon, KindBadge, type IconName } from "./icons";
 import { Conversation } from "./Conversation";
 import { Today } from "./Today";
-import type { PodState } from "../native/echo";
+import { Echo, isNative, type PodState } from "../native/echo";
 
 type Convo = ReturnType<typeof useConversation>;
 type Tab = "today" | "houses" | "money" | "more";
 
-const TABS: { id: Tab; href: string; icon: IconName; label: { en: string; hi: string; mr: string } }[] = [
-  { id: "today", href: "#/", icon: "home", label: { en: "Today", hi: "Aaj", mr: "आज" } },
-  { id: "houses", href: "#/people", icon: "house", label: { en: "Houses", hi: "Ghar", mr: "घरं" } },
-  { id: "money", href: "#/overview", icon: "wallet", label: { en: "Money", hi: "Hisaab", mr: "हिशोब" } },
-  { id: "more", href: "#/menu", icon: "grid", label: { en: "More", hi: "Aur", mr: "अधिक" } },
+const TABS: { id: Tab; href: string; icon: IconName; label: Record<ScreenLang, string> }[] = [
+  { id: "today", href: "#/", icon: "home", label: { en: "Today", hi: "Aaj", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" } },
+  { id: "houses", href: "#/people", icon: "house", label: { en: "Houses", hi: "Ghar", mr: "घरं", kn: "ಮನೆಗಳು", ta: "வீடுகள்", te: "ఇళ్ళు" } },
+  { id: "money", href: "#/overview", icon: "wallet", label: { en: "Money", hi: "Hisaab", mr: "हिशोब", kn: "ಹಣ", ta: "பணம்", te: "డబ్బు" } },
+  { id: "more", href: "#/menu", icon: "grid", label: { en: "More", hi: "Aur", mr: "अधिक", kn: "ಇನ್ನಷ್ಟು", ta: "மேலும்", te: "మరిన్ని" } },
 ];
-const SHORT: Record<ScreenLang, string> = { en: "English", hi: "Hinglish", mr: "मराठी" };
+const SHORT: Record<ScreenLang, string> = { en: "English", hi: "Hinglish", mr: "मराठी", kn: "ಕನ್ನಡ", ta: "தமிழ்", te: "తెలుగు" };
 
 export interface ShellProps {
   convo: Convo;
@@ -98,15 +99,17 @@ export function V4Shell(props: ShellProps) {
   };
 
   let note: ReactNode = null;
-  if (convo.notice) note = <><span className="v4-note-text">{stripIcons(t(convo.notice))}</span><button className="v4-text-btn" onClick={() => convo.setNotice(null)}>OK</button></>;
+  if (convo.notice) note = <><span className="v4-note-text">{stripIcons(t(convo.notice))}</span>
+    {convo.notice === "micOfflinePack" && isNative() && <button className="v4-text-btn" onClick={() => void Echo.openVoiceSetup({ what: "voice-input" })} data-testid="get-speech-pack">{t("getSpeechPack")}</button>}
+    <button className="v4-text-btn" onClick={() => convo.setNotice(null)}>OK</button></>;
   else if (!online) note = stripIcons(t("offline"));
-  else if (p && failedVoice) note = convo.voice.status === "muted" ? stripIcons(t("voiceMuted")) : tr({ en: "Couldn't play the voice. Check the entry and tap Yes, save.", hi: "Awaaz nahi chali. Entry dekhkar Haan, save dabaiye.", mr: "आवाज वाजला नाही. नोंद पाहून हो, जतन करा दाबा." });
+  else if (p && failedVoice) note = convo.voice.status === "muted" ? stripIcons(t("voiceMuted")) : tr({ en: "Couldn't play the voice. Check the entry and tap Yes, save.", hi: "Awaaz nahi chali. Entry dekhkar Haan, save dabaiye.", mr: "आवाज वाजला नाही. नोंद पाहून हो, जतन करा दाबा.", kn: "ಧ್ವನಿ ಕೇಳಿಸಲಾಗಲಿಲ್ಲ. ನಮೂದು ನೋಡಿ ಹೌದು, ಉಳಿಸಿ ಒತ್ತಿ.", ta: "குரல் ஒலிக்கவில்லை. பதிவைப் பார்த்து ஆமா, சேமி தொடுங்கள்.", te: "గొంతు వినిపించలేదు. నమోదు చూసి అవును, సేవ్ చేయి నొక్కండి." });
 
-  const dateLine = new Date().toLocaleDateString(l === "mr" ? "mr-IN" : "en-IN", { weekday: "short", day: "numeric", month: "short" });
+  const dateLine = new Date().toLocaleDateString(dateLocale(l), { weekday: "short", day: "numeric", month: "short" });
 
   return (
     <div ref={root} className={`v4 mode-${mode}`}>
-      <a className="skip-link" href="#main">{tr({ en: "Skip to content", hi: "Content par jaayein", mr: "मजकुराकडे जा" })}</a>
+      <a className="skip-link" href="#main">{tr({ en: "Skip to content", hi: "Content par jaayein", mr: "मजकुराकडे जा", kn: "ವಿಷಯಕ್ಕೆ ಹೋಗಿ", ta: "உள்ளடக்கத்திற்குச் செல்லவும்", te: "విషయానికి వెళ్ళండి" })}</a>
       <div className="v4-app">
         <header className="v4-top">
           <a className="v4-brand" href="#/" aria-label={stripIcons(t("appName"))}>
@@ -123,7 +126,7 @@ export function V4Shell(props: ShellProps) {
             <span className="sr-only">{screenLangLabel()}</span>
             <Icon name="globe" size={18} />
             <select value={props.screen} onChange={(e) => props.setScreen(e.target.value as ScreenLang)} data-testid="top-lang" aria-label={screenLangLabel()}>
-              {(["en", "hi", "mr"] as ScreenLang[]).map((x) => <option key={x} value={x}>{SHORT[x]}</option>)}
+              {SCREEN_LANGS.map((x) => <option key={x} value={x}>{SHORT[x]}</option>)}
             </select>
             <Icon name="down" size={16} className="caret" />
           </label>
@@ -132,11 +135,11 @@ export function V4Shell(props: ShellProps) {
         {(mode === "demo" || muted || note || (p && tab !== "today")) && (
           <div className="v4-status" role="status">
             {mode === "demo" && (
-              <div className="v4-banner" data-testid="demo-bar"><Icon name="sparkle" /><p>{tr({ en: "Demo diary: sample records.", hi: "Demo diary: sample records.", mr: "डेमो वही: नमुना नोंदी." })}</p>
-                <button className="v4-text-btn" onClick={() => void props.switchMode("real")} data-testid="leave-demo">{tr({ en: "My diary", hi: "Meri diary", mr: "माझी वही" })}</button></div>
+              <div className="v4-banner" data-testid="demo-bar"><Icon name="sparkle" /><p>{tr({ en: "Demo diary: sample records.", hi: "Demo diary: sample records.", mr: "डेमो वही: नमुना नोंदी.", kn: "ಡೆಮೊ ಡೈರಿ: ಮಾದರಿ ದಾಖಲೆಗಳು.", ta: "டெமோ டைரி: மாதிரிப் பதிவுகள்.", te: "డెమో డైరీ: నమూనా రికార్డులు." })}</p>
+                <button className="v4-text-btn" onClick={() => void props.switchMode("real")} data-testid="leave-demo">{tr({ en: "My diary", hi: "Meri diary", mr: "माझी वही", kn: "ನನ್ನ ಡೈರಿ", ta: "என் டைரி", te: "నా డైరీ" })}</button></div>
             )}
-            {muted && <div className="v4-banner"><Icon name="mute" /><p>{stripIcons(t("muted"))}</p><button className="v4-text-btn" onClick={() => setMute(false)} data-testid="unmute">{tr({ en: "Turn on", hi: "Chalu karo", mr: "चालू करा" })}</button></div>}
-            {p && tab !== "today" && <div className="v4-banner"><Icon name="clock" /><p>{tr({ en: "An entry is waiting for your OK.", hi: "Ek entry aapki haan ka intezaar kar rahi hai.", mr: "एक नोंद तुमच्या होकाराची वाट पाहत आहे." })}</p><a className="v4-text-btn" href="#/">{tr({ en: "Open", hi: "Kholo", mr: "उघडा" })}</a></div>}
+            {muted && <div className="v4-banner"><Icon name="mute" /><p>{stripIcons(t("muted"))}</p><button className="v4-text-btn" onClick={() => setMute(false)} data-testid="unmute">{tr({ en: "Turn on", hi: "Chalu karo", mr: "चालू करा", kn: "ಆನ್ ಮಾಡಿ", ta: "இயக்கு", te: "ఆన్ చేయి" })}</button></div>}
+            {p && tab !== "today" && <div className="v4-banner"><Icon name="clock" /><p>{tr({ en: "An entry is waiting for your OK.", hi: "Ek entry aapki haan ka intezaar kar rahi hai.", mr: "एक नोंद तुमच्या होकाराची वाट पाहत आहे.", kn: "ಒಂದು ನಮೂದು ನಿಮ್ಮ ಒಪ್ಪಿಗೆಗೆ ಕಾಯುತ್ತಿದೆ.", ta: "ஒரு பதிவு உங்கள் சம்மதத்திற்குக் காத்திருக்கிறது.", te: "ఒక నమోదు మీ సరే కోసం వేచి ఉంది." })}</p><a className="v4-text-btn" href="#/">{tr({ en: "Open", hi: "Kholo", mr: "उघडा", kn: "ತೆರೆಯಿರಿ", ta: "திற", te: "తెరువు" })}</a></div>}
             {note && <p className="v4-note" data-testid="notice"><Icon name="info" />{note}</p>}
           </div>
         )}
@@ -151,7 +154,7 @@ export function V4Shell(props: ShellProps) {
         </main>
       </div>
 
-      <nav className="v4-nav" aria-label={tr({ en: "Main", hi: "Mukhya", mr: "मुख्य" })}>
+      <nav className="v4-nav" aria-label={tr({ en: "Main", hi: "Mukhya", mr: "मुख्य", kn: "ಮುಖ್ಯ", ta: "முதன்மை", te: "ముఖ్యం" })}>
         <div className="v4-nav-inner">
           {TABS.slice(0, 2).map((x) => <TabLink key={x.id} x={x} on={tab === x.id} />)}
           <div className="v4-nav-mic">
@@ -178,8 +181,8 @@ function DraftEditor({ convo, households }: { convo: Convo; households: Househol
   const p = convo.pending!;
   return (
     <div className="v4-page v4-editor">
-      <a className="v4-back" href="#/"><Icon name="left" />{tr({ en: "Back", hi: "Peeche", mr: "मागे" })}</a>
-      <h1>{tr({ en: "Change the entry", hi: "Entry badliye", mr: "नोंद बदला" })}</h1>
+      <a className="v4-back" href="#/"><Icon name="left" />{tr({ en: "Back", hi: "Peeche", mr: "मागे", kn: "ಹಿಂದೆ", ta: "பின்", te: "వెనుకకు" })}</a>
+      <h1>{tr({ en: "Change the entry", hi: "Entry badliye", mr: "नोंद बदला", kn: "ನಮೂದು ಬದಲಿಸಿ", ta: "பதிவை மாற்று", te: "నమోదు మార్చు" })}</h1>
       <div className="v4-card">
         {p.batch ? <BatchReview key={p.batch.id} convo={convo} />
           : p.kind === "ledger" ? <LedgerCard convo={convo} households={households} />
@@ -198,62 +201,62 @@ function More(props: ShellProps & { onType: () => void }) {
   const natural = voice.sarvam && voice.best;
   return (
     <div className="v4-page" data-testid="menu">
-      <h1>{tr({ en: "More", hi: "Aur", mr: "अधिक" })}</h1>
+      <h1>{tr({ en: "More", hi: "Aur", mr: "अधिक", kn: "ಇನ್ನಷ್ಟು", ta: "மேலும்", te: "మరిన్ని" })}</h1>
 
-      <p className="v4-group-title">{tr({ en: "Language", hi: "Bhasha", mr: "भाषा" })}</p>
+      <p className="v4-group-title">{tr({ en: "Language", hi: "Bhasha", mr: "भाषा", kn: "ಭಾಷೆ", ta: "மொழி", te: "భాష" })}</p>
       <div className="v4-group">
         <label className="v4-item">
           <KindBadge kind="none" />
-          <span className="v4-item-main">{tr({ en: "Screen text", hi: "Screen ke akshar", mr: "पडद्यावरची अक्षरे" })}<small>{tr({ en: "What you read", hi: "Jo aap padhti hain", mr: "तुम्ही जे वाचता" })}</small></span>
+          <span className="v4-item-main">{tr({ en: "Screen text", hi: "Screen ke akshar", mr: "पडद्यावरची अक्षरे", kn: "ಪರದೆಯ ಅಕ್ಷರ", ta: "திரை எழுத்து", te: "స్క్రీన్ అక్షరాలు" })}<small>{tr({ en: "What you read", hi: "Jo aap padhti hain", mr: "तुम्ही जे वाचता", kn: "ನೀವು ಓದುವುದು", ta: "நீங்கள் படிப்பது", te: "మీరు చదివేది" })}</small></span>
           <select value={screen} onChange={(e) => setScreen(e.target.value as ScreenLang)} data-testid="screen-lang">
-            {(["en", "hi", "mr"] as ScreenLang[]).map((x) => <option key={x} value={x}>{SCREEN_LANG_LONG[x]}</option>)}
+            {SCREEN_LANGS.map((x) => <option key={x} value={x}>{SCREEN_LANG_LONG[x]}</option>)}
           </select>
         </label>
         <label className="v4-item">
           <KindBadge kind="work" />
-          <span className="v4-item-main">{tr({ en: "I speak", hi: "Main bolti hoon", mr: "मी बोलते" })}<small>{tr({ en: "The app answers in the language you speak", hi: "App usi bhasha mein jawab dega jo aap bolengi", mr: "तुम्ही ज्या भाषेत बोलाल त्याच भाषेत ॲप उत्तर देईल" })}</small></span>
+          <span className="v4-item-main">{tr({ en: "I speak", hi: "Main bolti hoon", mr: "मी बोलते", kn: "ನಾನು ಮಾತಾಡುವುದು", ta: "நான் பேசுவது", te: "నేను మాట్లాడేది" })}<small>{tr({ en: "The app answers in the language you speak", hi: "App usi bhasha mein jawab dega jo aap bolengi", mr: "तुम्ही ज्या भाषेत बोलाल त्याच भाषेत ॲप उत्तर देईल", kn: "ನೀವು ಮಾತಾಡುವ ಭಾಷೆಯಲ್ಲೇ ಆ್ಯಪ್ ಉತ್ತರಿಸುತ್ತದೆ", ta: "நீங்கள் பேசும் மொழியிலேயே ஆப் பதில் சொல்லும்", te: "మీరు మాట్లాడే భాషలోనే యాప్ జవాబు ఇస్తుంది" })}</small></span>
           <select value={convo.micAuto ? "auto" : convo.micLang} onChange={(e) => convo.chooseMicLang(e.target.value as ScreenLang | "auto")} data-testid="mic-lang">
-            <option value="auto">{tr({ en: "Any (detect)", hi: "Koi bhi (pehchane)", mr: "कोणतीही (ओळखा)" })}</option>
-            <option value="hi">हिंदी</option><option value="mr">मराठी</option><option value="en">English</option>
+            <option value="auto">{tr({ en: "Any (detect)", hi: "Koi bhi (pehchane)", mr: "कोणतीही (ओळखा)", kn: "ಯಾವುದಾದರೂ (ಗುರುತಿಸಿ)", ta: "எதுவும் (கண்டறி)", te: "ఏదైనా (గుర్తించు)" })}</option>
+            {[...SPOKEN_LANGS, "en" as const].map((l) => <option key={l} value={l}>{LANG_NAME_NATIVE[l]}</option>)}
           </select>
         </label>
       </div>
 
-      <p className="v4-group-title">{tr({ en: "Voice", hi: "Awaaz", mr: "आवाज" })}</p>
+      <p className="v4-group-title">{tr({ en: "Voice", hi: "Awaaz", mr: "आवाज", kn: "ಧ್ವನಿ", ta: "குரல்", te: "గొంతు" })}</p>
       <div className="v4-group">
         <a className="v4-item" href="#/settings" data-testid="voice-status">
           <span className={`kind-badge ${natural ? "tone-in" : "tone-owed"}`} style={{ width: 40, height: 40 }}><Icon name="speaker" size={20} /></span>
           <span className="v4-item-main">
-            {natural ? tr({ en: "Natural voice (Sarvam) is on", hi: "Asli awaaz (Sarvam) chalu hai", mr: "नैसर्गिक आवाज (Sarvam) चालू आहे" }) : tr({ en: "Using the phone's own voice", hi: "Phone ki apni awaaz chal rahi hai", mr: "फोनचा स्वतःचा आवाज वापरत आहे" })}
-            <small className={natural ? "v4-status-ok" : "v4-status-warn"}>{natural ? tr({ en: "Best mode", hi: "Best mode", mr: "Best mode" })
-              : !voice.sarvam ? tr({ en: "No Sarvam key on this phone. Tap to add it.", hi: "Is phone par Sarvam key nahi hai. Jodne ke liye dabaiye.", mr: "या फोनवर Sarvam key नाही. जोडण्यासाठी दाबा." })
-                : tr({ en: "Low cost mode. Tap to switch to Best.", hi: "Low cost mode. Best ke liye dabaiye.", mr: "Low cost mode. Best साठी दाबा." })}</small>
+            {natural ? tr({ en: "Natural voice (Sarvam) is on", hi: "Asli awaaz (Sarvam) chalu hai", mr: "नैसर्गिक आवाज (Sarvam) चालू आहे", kn: "ಸಹಜ ಧ್ವನಿ (Sarvam) ಆನ್ ಆಗಿದೆ", ta: "இயல்பான குரல் (Sarvam) இயங்குகிறது", te: "సహజ గొంతు (Sarvam) ఆన్‌లో ఉంది" }) : tr({ en: "Using the phone's own voice", hi: "Phone ki apni awaaz chal rahi hai", mr: "फोनचा स्वतःचा आवाज वापरत आहे", kn: "ಫೋನಿನದೇ ಧ್ವನಿ ಬಳಸುತ್ತಿದೆ", ta: "போனின் சொந்தக் குரல் பயன்படுகிறது", te: "ఫోన్ సొంత గొంతు వాడుతోంది" })}
+            <small className={natural ? "v4-status-ok" : "v4-status-warn"}>{natural ? tr({ en: "Best mode", hi: "Best mode", mr: "Best mode", kn: "ಉತ್ತಮ ಮೋಡ್", ta: "சிறந்த முறை", te: "ఉత్తమ మోడ్" })
+              : !voice.sarvam ? tr({ en: "No Sarvam key on this phone. Tap to add it.", hi: "Is phone par Sarvam key nahi hai. Jodne ke liye dabaiye.", mr: "या फोनवर Sarvam key नाही. जोडण्यासाठी दाबा.", kn: "ಈ ಫೋನಿನಲ್ಲಿ Sarvam key ಇಲ್ಲ. ಸೇರಿಸಲು ಒತ್ತಿ.", ta: "இந்த போனில் Sarvam key இல்லை. சேர்க்கத் தொடுங்கள்.", te: "ఈ ఫోన్‌లో Sarvam key లేదు. చేర్చడానికి నొక్కండి." })
+                : tr({ en: "Low cost mode. Tap to switch to Best.", hi: "Low cost mode. Best ke liye dabaiye.", mr: "Low cost mode. Best साठी दाबा.", kn: "ಕಡಿಮೆ ಖರ್ಚಿನ ಮೋಡ್. ಉತ್ತಮಕ್ಕೆ ಬದಲಿಸಲು ಒತ್ತಿ.", ta: "குறைந்த செலவு முறை. சிறந்ததற்கு மாற்றத் தொடுங்கள்.", te: "తక్కువ ఖర్చు మోడ్. ఉత్తమానికి మార్చడానికి నొక్కండి." })}</small>
           </span>
           <Icon name="right" className="chev" />
         </a>
         <button className="v4-item" onClick={() => setMute(!muted)} data-testid="menu-mute" aria-pressed={muted}>
           <KindBadge kind={muted ? "none" : "work"} />
-          <span className="v4-item-main">{muted ? tr({ en: "Voice is off", hi: "Awaaz band hai", mr: "आवाज बंद आहे" }) : tr({ en: "Voice is on", hi: "Awaaz chalu hai", mr: "आवाज चालू आहे" })}<small>{muted ? tr({ en: "Tap to turn on", hi: "Chalu karne ke liye dabaiye", mr: "चालू करायला दाबा" }) : tr({ en: "Tap to turn off", hi: "Band karne ke liye dabaiye", mr: "बंद करायला दाबा" })}</small></span>
+          <span className="v4-item-main">{muted ? tr({ en: "Voice is off", hi: "Awaaz band hai", mr: "आवाज बंद आहे", kn: "ಧ್ವನಿ ಆಫ್ ಆಗಿದೆ", ta: "குரல் அணைக்கப்பட்டுள்ளது", te: "గొంతు ఆఫ్‌లో ఉంది" }) : tr({ en: "Voice is on", hi: "Awaaz chalu hai", mr: "आवाज चालू आहे", kn: "ಧ್ವನಿ ಆನ್ ಆಗಿದೆ", ta: "குரல் இயங்குகிறது", te: "గొంతు ఆన్‌లో ఉంది" })}<small>{muted ? tr({ en: "Tap to turn on", hi: "Chalu karne ke liye dabaiye", mr: "चालू करायला दाबा", kn: "ಆನ್ ಮಾಡಲು ಒತ್ತಿ", ta: "இயக்கத் தொடுங்கள்", te: "ఆన్ చేయడానికి నొక్కండి" }) : tr({ en: "Tap to turn off", hi: "Band karne ke liye dabaiye", mr: "बंद करायला दाबा", kn: "ಆಫ್ ಮಾಡಲು ಒತ್ತಿ", ta: "அணைக்கத் தொடுங்கள்", te: "ఆఫ్ చేయడానికి నొక్కండి" })}</small></span>
           <Icon name={muted ? "mute" : "speaker"} className="chev" />
         </button>
       </div>
 
-      <p className="v4-group-title">{tr({ en: "Other ways", hi: "Aur tareeke", mr: "इतर मार्ग" })}</p>
+      <p className="v4-group-title">{tr({ en: "Other ways", hi: "Aur tareeke", mr: "इतर मार्ग", kn: "ಇತರ ದಾರಿಗಳು", ta: "வேறு வழிகள்", te: "ఇతర మార్గాలు" })}</p>
       <div className="v4-group">
-        <button className="v4-item" onClick={props.onType} data-testid="menu-type"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="keyboard" size={20} /></span><span className="v4-item-main">{tr({ en: "Type instead of speaking", hi: "Bolne ki jagah likhiye", mr: "बोलण्याऐवजी लिहा" })}</span><Icon name="right" className="chev" /></button>
-        <a className="v4-item" href="#/records" data-testid="menu-records"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="list" size={20} /></span><span className="v4-item-main">{tr({ en: "All entries", hi: "Saari entries", mr: "सर्व नोंदी" })}</span><Icon name="right" className="chev" /></a>
+        <button className="v4-item" onClick={props.onType} data-testid="menu-type"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="keyboard" size={20} /></span><span className="v4-item-main">{tr({ en: "Type instead of speaking", hi: "Bolne ki jagah likhiye", mr: "बोलण्याऐवजी लिहा", kn: "ಮಾತಿನ ಬದಲು ಟೈಪ್ ಮಾಡಿ", ta: "பேசுவதற்குப் பதில் டைப் செய்யுங்கள்", te: "మాట్లాడే బదులు టైప్ చేయండి" })}</span><Icon name="right" className="chev" /></button>
+        <a className="v4-item" href="#/records" data-testid="menu-records"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="list" size={20} /></span><span className="v4-item-main">{tr({ en: "All entries", hi: "Saari entries", mr: "सर्व नोंदी", kn: "ಎಲ್ಲಾ ನಮೂದುಗಳು", ta: "எல்லாப் பதிவுகளும்", te: "అన్ని నమోదులు" })}</span><Icon name="right" className="chev" /></a>
         <button className="v4-item" data-testid="menu-add-jobs" onClick={() => { convo.editBatch({ id: uid("job"), date: iso(new Date()), raw: "", language: convo.micLang, rows: [emptyJob()] }); window.location.hash = "#/draft"; }}>
-          <span className="kind-badge tone-in" style={{ width: 40, height: 40 }}><Icon name="wrench" size={20} /></span><span className="v4-item-main">{tr({ en: "Add jobs by hand", hi: "Kaam haath se jodiye", mr: "कामे हाताने जोडा" })}</span><Icon name="right" className="chev" /></button>
-        <a className="v4-item" href="#/pod" data-testid="menu-pod"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="bluetooth" size={20} /></span><span className="v4-item-main">{tr({ en: "Echo Pod (Bluetooth mic)", hi: "Echo Pod (Bluetooth mic)", mr: "Echo Pod (ब्लूटूथ माइक)" })}</span><Icon name="right" className="chev" /></a>
+          <span className="kind-badge tone-in" style={{ width: 40, height: 40 }}><Icon name="wrench" size={20} /></span><span className="v4-item-main">{tr({ en: "Add jobs by hand", hi: "Kaam haath se jodiye", mr: "कामे हाताने जोडा", kn: "ಕೈಯಿಂದ ಕೆಲಸಗಳನ್ನು ಸೇರಿಸಿ", ta: "கையால் வேலைகளைச் சேருங்கள்", te: "చేతితో పనులు చేర్చండి" })}</span><Icon name="right" className="chev" /></button>
+        <a className="v4-item" href="#/pod" data-testid="menu-pod"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="bluetooth" size={20} /></span><span className="v4-item-main">{tr({ en: "Echo Pod (Bluetooth mic)", hi: "Echo Pod (Bluetooth mic)", mr: "Echo Pod (ब्लूटूथ माइक)", kn: "Echo Pod (Bluetooth ಮೈಕ್)", ta: "Echo Pod (Bluetooth மைக்)", te: "Echo Pod (Bluetooth మైక్)" })}</span><Icon name="right" className="chev" /></a>
         <button className="v4-item" onClick={() => void props.switchMode(mode === "demo" ? "real" : "demo")} data-testid={mode === "demo" ? "menu-leave-demo" : "try-demo"}>
           <span className="kind-badge tone-owed" style={{ width: 40, height: 40 }}><Icon name="sparkle" size={20} /></span>
-          <span className="v4-item-main">{mode === "demo" ? tr({ en: "Back to my diary", hi: "Apni diary par wapas", mr: "माझ्या वहीत परत" }) : tr({ en: "Try the demo diary", hi: "Demo diary dekho", mr: "डेमो वही पाहा" })}<small>{mode === "demo" ? "" : tr({ en: "Sample records, your diary is not touched", hi: "Sample records, aapki diary nahi badlegi", mr: "नमुना नोंदी, तुमची वही बदलत नाही" })}</small></span>
+          <span className="v4-item-main">{mode === "demo" ? tr({ en: "Back to my diary", hi: "Apni diary par wapas", mr: "माझ्या वहीत परत", kn: "ನನ್ನ ಡೈರಿಗೆ ಹಿಂತಿರುಗಿ", ta: "என் டைரிக்குத் திரும்பு", te: "నా డైరీకి తిరిగి వెళ్ళు" }) : tr({ en: "Try the demo diary", hi: "Demo diary dekho", mr: "डेमो वही पाहा", kn: "ಡೆಮೊ ಡೈರಿ ನೋಡಿ", ta: "டெமோ டைரியைப் பாருங்கள்", te: "డెమో డైరీ చూడండి" })}<small>{mode === "demo" ? "" : tr({ en: "Sample records, your diary is not touched", hi: "Sample records, aapki diary nahi badlegi", mr: "नमुना नोंदी, तुमची वही बदलत नाही", kn: "ಮಾದರಿ ದಾಖಲೆಗಳು, ನಿಮ್ಮ ಡೈರಿ ಮುಟ್ಟುವುದಿಲ್ಲ", ta: "மாதிரிப் பதிவுகள், உங்கள் டைரி மாறாது", te: "నమూనా రికార్డులు, మీ డైరీ మారదు" })}</small></span>
           <Icon name="right" className="chev" /></button>
       </div>
 
-      <p className="v4-group-title">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज" })}</p>
+      <p className="v4-group-title">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज", kn: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "அமைப்புகள்", te: "సెట్టింగ్‌లు" })}</p>
       <div className="v4-group">
-        <a className="v4-item" href="#/settings" data-testid="menu-settings"><span className="kind-badge tone-muted" style={{ width: 40, height: 40 }}><Icon name="settings" size={20} /></span><span className="v4-item-main">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज" })}<small>{tr({ en: `Name, houses (${real}), backup, keys`, hi: `Naam, ghar (${real}), backup, keys`, mr: `नाव, घरं (${real}), बॅकअप, keys` })}</small></span><Icon name="right" className="chev" /></a>
+        <a className="v4-item" href="#/settings" data-testid="menu-settings"><span className="kind-badge tone-muted" style={{ width: 40, height: 40 }}><Icon name="settings" size={20} /></span><span className="v4-item-main">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज", kn: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "அமைப்புகள்", te: "సెట్టింగ్‌లు" })}<small>{tr({ en: `Name, houses (${real}), backup, keys`, hi: `Naam, ghar (${real}), backup, keys`, mr: `नाव, घरं (${real}), बॅकअप, keys`, kn: `ಹೆಸರು, ಮನೆಗಳು (${real}), ಬ್ಯಾಕಪ್, keys`, ta: `பெயர், வீடுகள் (${real}), பேக்கப், keys`, te: `పేరు, ఇళ్ళు (${real}), బ్యాకప్, keys` })}</small></span><Icon name="right" className="chev" /></a>
       </div>
       <p className="ob-fine" style={{ display: "flex", justifyContent: "center", gap: 6 }}><Icon name="lock" size={16} />{stripIcons(t("privacy"))}</p>
     </div>

@@ -8,7 +8,8 @@
 // Everything here is deterministic and keyless. Amounts, balances and writes come from local logic.
 // Requests this module does not claim return { kind: "pass" } and continue down the existing parser
 // (work / leave / extra / incoming-advance logging, salary payday, service jobs).
-import { normalize, tokenize } from "./normalize";
+import { isSouthernScript, normalize, tokenize } from "./normalize";
+import { hasAny } from "./lexicon";
 import { findNumbers } from "./numbers";
 import { resolveDate } from "./dates";
 import { periodOf } from "./lookup";
@@ -42,33 +43,34 @@ export type Resolved =
 // ---------------------------------------------------------------- word lists (matched as whole tokens)
 
 const P = (s: string) => s.split("|").map((w) => normalize(w)).filter(Boolean);
-const OBLIGATION = P("dena hai|dena he|dena h|dene hai|dene hain|dene he|deni hai|dena baaki|dena baki|dene baaki|dene baki|dena hoga|dene honge|dena padega|chukana hai|chukane hai|lautana hai|wapas dena|owe|owes|owed|have to pay|has to pay|need to pay|needs to pay|left to pay|still to pay|to pay|to be paid|due to|देना है|देना हैं|देने है|देने हैं|देनी है|देना बाकी|देने बाकी|देना होगा|चुकाना है|लौटाना है|वापस देना|द्यायचे|द्यायचे आहेत|द्यायचा|द्यायची|द्यायचं|देणे आहे|देणं आहे|देणे बाकी");
-const PAID = P("diya|diye|diyе|di thi|de diya|de diye|de di|de chuka|de chuki|chukaya|chuka diya|chuka di|lauta diya|pay kiya|pay kar diya|paid|gave|have paid|already paid|sent|transferred|दिया|दिए|दिये|दे दिया|दे दिए|दे दी|चुकाया|चुका दिया|लौटा दिया|दिले|दिला|दिली|दिलेत");
-const RECEIVED = P("mila|mile|mili|milaa|mil gaya|mil gaye|liya|liye|le liya|aaya|aaye|aya|received|receive|got|get|gave me|paid me|मिला|मिले|मिली|मिल गया|लिया|लिए|आया|आए|मिळाले|मिळाला|मिळाली|घेतले|घेतली|घेतला");
-const SELF = P("maine|mene|main ne|maine bhi|i|i've|i have|mi|मैंने|मैने|मी");
-const FROM = P("se|from|kadun|kadoon|से|कडून|कडे");
-const TO = P("ko|to|को");
+const OBLIGATION = P("dena hai|dena he|dena h|dene hai|dene hain|dene he|deni hai|dena baaki|dena baki|dene baaki|dene baki|dena hoga|dene honge|dena padega|chukana hai|chukane hai|lautana hai|wapas dena|owe|owes|owed|have to pay|has to pay|need to pay|needs to pay|left to pay|still to pay|to pay|to be paid|due to|देना है|देना हैं|देने है|देने हैं|देनी है|देना बाकी|देने बाकी|देना होगा|चुकाना है|लौटाना है|वापस देना|द्यायचे|द्यायचे आहेत|द्यायचा|द्यायची|द्यायचं|देणे आहे|देणं आहे|देणे बाकी|ಕೊಡಬೇಕು|ಕೊಡಬೇಕಿದೆ|ಕೊಡುವುದು ಬಾಕಿ|ಕೊಡಬೇಕಾಗಿದೆ|கொடுக்கணும்|குடுக்கணும்|கொடுக்க வேண்டும்|கொடுக்க வேண்டியது|ఇవ్వాలి|ఇవ్వాల్సి ఉంది|ఇవ్వాల్సింది|ఇవ్వాల్సిన");
+const PAID = P("diya|diye|diyе|di thi|de diya|de diye|de di|de chuka|de chuki|chukaya|chuka diya|chuka di|lauta diya|pay kiya|pay kar diya|paid|gave|have paid|already paid|sent|transferred|दिया|दिए|दिये|दे दिया|दे दिए|दे दी|चुकाया|चुका दिया|लौटा दिया|दिले|दिला|दिली|दिलेत|ಕೊಟ್ಟೆ|ಕೊಟ್ಟಿದ್ದೇನೆ|ಕೊಟ್ಟಿದ್ದೀನಿ|ಕೊಟ್ಟೆನು|ಕೊಟ್ಬಿಟ್ಟೆ|கொடுத்தேன்|குடுத்தேன்|கொடுத்துட்டேன்|குடுத்துட்டேன்|ఇచ్చాను|ఇచ్చా|ఇచ్చేశాను|ఇచ్చేసాను");
+const RECEIVED = P("mila|mile|mili|milaa|mil gaya|mil gaye|liya|liye|le liya|aaya|aaye|aya|received|receive|got|get|gave me|paid me|मिला|मिले|मिली|मिल गया|लिया|लिए|आया|आए|मिळाले|मिळाला|मिळाली|घेतले|घेतली|घेतला|ಸಿಕ್ಕಿತು|ಸಿಕ್ತು|ಸಿಕ್ಕಿದೆ|ಕೊಟ್ಟರು|ಕೊಟ್ರು|ಕೊಟ್ಟಿದ್ದಾರೆ|ಬಂತು|ತೆಗೆದುಕೊಂಡೆ|ತಗೊಂಡೆ|கிடைத்தது|கிடைச்சது|கொடுத்தாங்க|குடுத்தாங்க|கொடுத்தார்|வாங்கினேன்|வாங்குனேன்|வந்தது|వచ్చింది|ఇచ్చారు|ఇచ్చింది|ఇచ్చాడు|తీసుకున్నాను|తీసుకున్నా|దొరికింది");
+const SELF = P("maine|mene|main ne|maine bhi|i|i've|i have|mi|मैंने|मैने|मी|ನಾನು|நான்|நான்தான்|నేను");
+const FROM = P("se|from|kadun|kadoon|से|कडून|कडे|ಅವರಿಂದ|ಇಂದ|இடமிருந்து|கிட்டயிருந்து|கிட்ட|நுండி|నుండి|నుంచి|దగ్గర");
+const TO = P("ko|to|को|ಅವರಿಗೆ|அவங்களுக்கு|அவர்களுக்கு|గారికి|కి");
 const NE = P("ne|ने");
-const ASK = P("kitna|kitne|kitni|kitana|kitnaa|kiti|how much|how many|what|total|kul|sum|kya diya|kya mila|कितना|कितने|कितनी|किती|कुल|एकूण|क्या");
-const REMAIN = P("baaki|baki|bacha|bache|left|remaining|still|outstanding|pending|बाकी|बचा|बचे|शिल्लक|उरले");
-const ADVANCE = P("advance|advans|edvance|udhaar|udhar|uchal|peshgi|एडवांस|एडवान्स|उधार|उचल|पेशगी|अॅडव्हान्स|ॲडव्हान्स");
-const SALARY = P("salary|tankhwah|tankha|pagaar|pagar|vetan|payday|hisaab|hisab|पगार|तनख्वाह|वेतन|हिसाब|हिशोब|पेमेंट");
-const ADD = P("add|create|save|register|jod|jodo|jod do|joddo|jodna|jodiye|jodenge|banao|bana do|naya ghar|nayi party|new house|new household|new customer|new person|जोड़|जोड़ो|जोड|जोडो|जोड़ दो|जोडा|जोडून|बनाओ|नया घर|नवीन घर|नवा घर|ऍड|ॲड|एड");
-const CHECK = P("did you add|have you added|has it been added|was it added|is it added|is it saved|did you save|already added|already there|add hua|add hui|add ho gaya|add ho gya|add kiya|add kar diya|add kiya kya|jud gaya|jud gya|jud chuka|jod diya kya|jod liya kya|save hua|save ho gaya|जुड़ गया|जुड गया|जोड़ दिया क्या|जोड दिया क्या|ऍड हुआ|एड हुआ|जोडलं का|जोडले का|जोडलं आहे का");
-const SETTLE = P("hisaab barabar|hisab barabar|barabar ho gaya|barabar kar|barabar kar do|barabar kar diya|hisaab clear|hisaab saaf|settle|settled|settle kar|poora de diya|pura de diya|poora chuka|pura chuka|poora mil gaya|pura mil gaya|sab de diya|sab chuka diya|हिसाब बराबर|बराबर हो गया|बराबर कर|पूरा दे दिया|पूरा मिल गया|हिशोब पूर्ण|चुकता");
-const FOLLOW = P("aur|and|what about|how about|phir|aur phir|or|और|आणि|अन|फिर");
+const ASK = P("kitna|kitne|kitni|kitana|kitnaa|kiti|how much|how many|what|total|kul|sum|kya diya|kya mila|कितना|कितने|कितनी|किती|कुल|एकूण|क्या|ಎಷ್ಟು|ಏನು|ಒಟ್ಟು|எவ்வளவு|எவ்ளோ|என்ன|மொத்தம்|ఎంత|ఏమి|ఏం|మొత్తం");
+const REMAIN = P("baaki|baki|bacha|bache|left|remaining|still|outstanding|pending|बाकी|बचा|बचे|शिल्लक|उरले|ಬಾಕಿ|ಉಳಿದಿದೆ|ಉಳಿದ|பாக்கி|மீதி|மீதம்|బాకీ|మిగిలింది|మిగతా");
+const ADVANCE = P("advance|advans|edvance|udhaar|udhar|uchal|peshgi|एडवांस|एडवान्स|उधार|उचल|पेशगी|अॅडव्हान्स|ॲडव्हान्स|ಅಡ್ವಾನ್ಸ್|ಅಡ್ವಾನ್ಸು|ಮುಂಗಡ|அட்வான்ஸ்|அட்வான்சு|முன்பணம்|అడ్వాన్స్|అడ్వాన్సు|ముందస్తు");
+const SALARY = P("salary|tankhwah|tankha|pagaar|pagar|vetan|payday|hisaab|hisab|पगार|तनख्वाह|वेतन|हिसाब|हिशोब|पेमेंट|ಸಂಬಳ|ಲೆಕ್ಕ|சம்பளம்|கணக்கு|జీతం|లెక్క");
+const ADD = P("add|create|save|register|jod|jodo|jod do|joddo|jodna|jodiye|jodenge|banao|bana do|naya ghar|nayi party|new house|new household|new customer|new person|जोड़|जोड़ो|जोड|जोडो|जोड़ दो|जोडा|जोडून|बनाओ|नया घर|नवीन घर|नवा घर|ऍड|ॲड|एड|ಸೇರಿಸು|ಸೇರಿಸಿ|ಹೊಸ ಮನೆ|சேர்|சேருங்க|சேர்த்துடு|புது வீடு|புதிய வீடு|చేర్చు|చేర్చండి|కొత్త ఇల్లు");
+const CHECK = P("did you add|have you added|has it been added|was it added|is it added|is it saved|did you save|already added|already there|add hua|add hui|add ho gaya|add ho gya|add kiya|add kar diya|add kiya kya|jud gaya|jud gya|jud chuka|jod diya kya|jod liya kya|save hua|save ho gaya|जुड़ गया|जुड गया|जोड़ दिया क्या|जोड दिया क्या|ऍड हुआ|एड हुआ|जोडलं का|जोडले का|जोडलं आहे का|ಸೇರಿಸಿದ್ದೀರಾ|ಸೇರಿಸಿದ್ಯಾ|ಸೇರಿಸಿದೆಯಾ|சேர்த்தீங்களா|சேர்த்தாச்சா|చేర్చారా|చేర్చావా");
+const SETTLE = P("hisaab barabar|hisab barabar|barabar ho gaya|barabar kar|barabar kar do|barabar kar diya|hisaab clear|hisaab saaf|settle|settled|settle kar|poora de diya|pura de diya|poora chuka|pura chuka|poora mil gaya|pura mil gaya|sab de diya|sab chuka diya|हिसाब बराबर|बराबर हो गया|बराबर कर|पूरा दे दिया|पूरा मिल गया|हिशोब पूर्ण|चुकता|ಲೆಕ್ಕ ಚುಕ್ತಾ|ಚುಕ್ತಾ|ಎಲ್ಲಾ ತೀರಿಸಿದೆ|ಪೂರ್ತಿ ಕೊಟ್ಟೆ|ಪೂರ್ತಿ ಸಿಕ್ಕಿತು|கணக்கு முடிஞ்சது|எல்லாம் கொடுத்துட்டேன்|முழுசா கொடுத்தேன்|முழுசா கிடைச்சது|செட்டில்|లెక్క సరి|అంతా ఇచ్చేశాను|పూర్తిగా ఇచ్చాను|పూర్తిగా వచ్చింది|సెటిల్");
+const FOLLOW = P("aur|and|what about|how about|phir|aur phir|or|और|आणि|अन|फिर|ಮತ್ತೆ|ಮತ್ತು|அப்புறம்|மற்றும்|మరి|మరియు");
 // "X का कितना हुआ" / "X ka hisaab" / "How much does X owe me?" -> the balance (docs/retrieval-contract.md)
-const BALANCE = P("kitna hua|kitne hue|kitna bana|kitne bane|kitna banta|hisaab|hisab|balance|kitna baaki|kitna baki|कितना हुआ|कितने हुए|कितना बना|कितना बनता|हिसाब|किती झाले|किती झाला|हिशोब|बॅलन्स");
+const BALANCE = P("kitna hua|kitne hue|kitna bana|kitne bane|kitna banta|hisaab|hisab|balance|kitna baaki|kitna baki|कितना हुआ|कितने हुए|कितना बना|कितना बनता|हिसाब|किती झाले|किती झाला|हिशोब|बॅलन्स|ಲೆಕ್ಕ ಎಷ್ಟು|ಎಷ್ಟಾಯ್ತು|ಎಷ್ಟು ಬಾಕಿ|ಬಾಕಿ ಎಷ್ಟು|ಲೆಕ್ಕ|கணக்கு எவ்வளவு|எவ்வளவு ஆச்சு|எவ்வளவு பாக்கி|பாக்கி எவ்வளவு|கணக்கு|లెక్క ఎంత|ఎంతైంది|ఎంత బాకీ|బాకీ ఎంత|లెక్క");
 // Totals across people only when she asks for everyone.
-const ALL = P("sab|sabka|sabhi|sab ka|sabhi ka|everyone|everybody|all of them|total sab|सब|सबका|सभी|सभी का|सगळ्यांचा|सगळ्यांचे|सगळे|सगळ्या");
-const HOUSE_WORDS = P("ghar|house|household|customer|party|person|naam|name|घर|ग्राहक|व्यक्ति|नाव|नाम");
+const ALL = P("sab|sabka|sabhi|sab ka|sabhi ka|everyone|everybody|all of them|total sab|सब|सबका|सभी|सभी का|सगळ्यांचा|सगळ्यांचे|सगळे|सगळ्या|ಎಲ್ಲರ|ಎಲ್ಲರೂ|ಎಲ್ಲಾ|எல்லாருக்கும்|எல்லோரும்|எல்லாரும்|எல்லா|అందరి|అందరూ|అన్ని");
+const HOUSE_WORDS = P("ghar|house|household|customer|party|person|naam|name|घर|ग्राहक|व्यक्ति|नाव|नाम|ಮನೆ|ಹೆಸರು|வீடு|பெயர்|ఇల్లు|పేరు");
 
 function pad(n: string) {
   return ` ${n} `;
 }
 function has(n: string, words: string[]) {
   const s = pad(n);
-  return words.some((w) => s.includes(pad(w)));
+  if (words.some((w) => s.includes(pad(w)))) return true;
+  return hasAny(n, words.filter((w) => isSouthernScript(w)));
 }
 function index(tokens: string[], words: string[]): number {
   for (let i = 0; i < tokens.length; i++) for (const w of words) {
@@ -148,6 +150,8 @@ export function guessName(text: string): string | null {
   // Marathi joins the postposition to the honorific: "गुप्ता जींचा", "जींना", "जींकडून", "भाऊला".
   const mr = t.match(/(?:^|\s)([\p{L}\p{M}]+)\s+(जी|भाऊ|ताई|काका|काकू)ं?(?:चा|ची|चे|च्या|कडून|कडे|ला|ना|ने)(?=\s|$)/u);
   if (mr && !STOP_NAME.has(normalize(mr[1]))) return `${mr[1]} ${mr[2]}`;
+  const south = t.match(/(?:^|\s)([\p{L}\p{M}]+)\s+(?:ಅವರ\S*|ಅವರು|ಮನೆ\S*|அவர்\S*|அவங்க\S*|வீட்\S*|கிட்ட\S*|గారు|గారి\S*|ఇంట\S*|దగ్గర)(?=\s|$)/u);
+  if (south && !STOP_NAME.has(normalize(south[1])) && /[\u0b80-\u0cff]/.test(south[1])) return south[1];
   const en = t.match(/\b(?:owe|pay|paid|to|from|gave)\s+((?:[A-Z][\p{L}]+)(?:\s+[A-Z][\p{L}]+)*)/u);
   if (en) return en[1];
   return null;
@@ -305,12 +309,12 @@ function resolveOne(text: string, parties: Household[], ctx: ConvContext, opts: 
   }
 
   // "kitna baaki hai dena" / "how much is left to pay" without the exact phrase
-  if (asks && remain && (has(n, P("dena|dene|pay|देना|देने|द्याय")) || /\bowe\b/i.test(raw))) {
+  if (asks && remain && (has(n, P("dena|dene|pay|देना|देने|द्याय|ಕೊಡ|கொடுக்க|ఇవ్వ")) || /\bowe\b/i.test(raw))) {
     return { kind: "lookup", measure: "to_pay", partyId: party?.id ?? null, partyName: party?.name ?? null, period: "", periodGiven: false, followup: false };
   }
 
   // ---- direction of a "diya / paid" verb: "X ne diye" = X gave me (in); "maine X ko diye" = I paid (out)
-  const paidMe = /\b(paid|gave)\s+me\b/i.test(raw) || has(n, P("mujhe|mujhko|मुझे|मला"));
+  const paidMe = /\b(paid|gave)\s+me\b/i.test(raw) || has(n, P("mujhe|mujhko|मुझे|मला|ನನಗೆ|எனக்கு|నాకు"));
   const outgoingVerb = paidVerb && !neByOther && !from && !paidMe && !recvVerb;
   // A question needs no subject ("kitna diya tha?" = what I gave). A record needs one ("maine", "X ko", "paid X").
   const outgoing = outgoingVerb && (self || to || /\bpaid\s+(?!me\b)/i.test(raw) || /\bgave\s+(?!me\b)/i.test(raw) || (asks && amount == null));

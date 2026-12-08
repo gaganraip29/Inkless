@@ -66,5 +66,17 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- "Download offline voice" / "Offline listening" buttons open these Android screens -->
+        <intent>
+            <action android:name="android.speech.tts.engine.INSTALL_TTS_DATA" />
+        </intent>
+        <intent>
+            <action android:name="com.android.settings.TTS_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.VOICE_INPUT_SETTINGS" />
+        </intent>
+        <!-- its "add offline languages" screen, for listening without internet -->
+        <package android:name="com.google.android.tts" />
     </queries>
 </manifest>

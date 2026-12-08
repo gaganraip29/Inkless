@@ -1,5 +1,5 @@
 /* plan.md Phase 5 typography, self-hosted for offline use: Inter (Latin; the rupee sign is in latin-ext) and
-   Noto Sans Devanagari (Devanagari only; Inter covers Latin). Other subsets are left out to keep the
+   Noto Sans Devanagari, Kannada, Tamil and Telugu (each script only; Inter covers Latin). Other subsets are left out to keep the
    install small on a basic phone. Variable weights 100-900. */
 /* inter-latin-ext-wght-normal */
 @font-face {
@@ -29,4 +29,36 @@
   font-weight: 100 900;
   src: url(../../node_modules/@fontsource-variable/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-wght-normal.woff2) format('woff2-variations');
   unicode-range: U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;
+}
+
+/* Kannada, Tamil and Telugu (each script only; ~90 KB, ~50 KB, ~125 KB). The browser downloads a file only
+   when that script is on screen, and the app bundles them so they work offline. */
+/* noto-sans-kannada-kannada-wght-normal */
+@font-face {
+  font-family: 'Noto Sans Kannada Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../../node_modules/@fontsource-variable/noto-sans-kannada/files/noto-sans-kannada-kannada-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0C80-0CF3,U+1CD0,U+1CD2-1CD3,U+1CDA,U+1CF2,U+1CF4,U+200C-200D,U+25CC;
+}
+
+/* noto-sans-tamil-tamil-wght-normal */
+@font-face {
+  font-family: 'Noto Sans Tamil Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../../node_modules/@fontsource-variable/noto-sans-tamil/files/noto-sans-tamil-tamil-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0B82-0BFA,U+200C-200D,U+25CC;
+}
+
+/* noto-sans-telugu-telugu-wght-normal */
+@font-face {
+  font-family: 'Noto Sans Telugu Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../../node_modules/@fontsource-variable/noto-sans-telugu/files/noto-sans-telugu-telugu-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0C00-0C7F,U+1CDA,U+1CF2,U+200C-200D,U+25CC;
 }

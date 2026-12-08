@@ -41,7 +41,7 @@ describe("native speech in the Android app", async () => {
     const l = speech.listen("hi", { onInterim: (t) => heard.push(t), onFinal: (t) => { final = t; } }, { silenceMs: 50 });
     expect(l).not.toBeNull();
     await tick();
-    expect(calls[0]).toEqual({ method: "startRecognition", arg: { lang: "hi-IN" } });
+    expect(calls[0]).toEqual({ method: "startRecognition", arg: { lang: "hi-IN", preferOffline: false } });
     fire("recognition", { type: "partial", text: "शर्मा जी" });
     fire("recognition", { type: "final", text: "शर्मा जी झाड़ू बर्तन हो गया" });
     fire("recognition", { type: "end" });

@@ -3,6 +3,7 @@
 // mark it right or wrong, type what was really said, re-run other engines on the same recording, and
 // export everything as a ZIP. Opened from Settings -> Advanced -> Test lab, or at #/lab.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LANG_NAME_EN, SPOKEN_LANGS } from "../lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   addRerun, getLab, getScript, labDb, labHouseholds, onLabChange, setLab, setScript, stats, understanding, updateTrial, wer,
@@ -37,8 +38,16 @@ const EN_SCRIPT = [
   "Mehta ji, extra cooking, two hundred rupees",
 ];
 
+/** Five sentences to read aloud in Kannada, Tamil and Telugu (same jobs as the English script). */
+const SOUTH_SCRIPT: Record<"kn" | "ta" | "te", string[]> = {
+  kn: ["ಶರ್ಮಾ ಮನೆಯಲ್ಲಿ ಕಸ ಪಾತ್ರೆ ಆಯ್ತು", "ವರ್ಮಾ ಅವರು ಐನೂರು ರೂಪಾಯಿ ಅಡ್ವಾನ್ಸ್ ಕೊಟ್ಟರು", "ಗುಪ್ತಾ ಮನೆ, ಇವತ್ತು ರಜೆ", "ಶರ್ಮಾ ಅವರ ಲೆಕ್ಕ ಎಷ್ಟು?", "ಮೆಹ್ತಾ ಮನೆಯಲ್ಲಿ ಹೆಚ್ಚುವರಿ ಅಡುಗೆ, ಇನ್ನೂರು ರೂಪಾಯಿ"],
+  ta: ["சர்மா வீட்டில் பெருக்கல் பாத்திரம் முடிந்தது", "வர்மா ஐநூறு ரூபாய் அட்வான்ஸ் கொடுத்தாங்க", "குப்தா வீடு, இன்று லீவு", "சர்மா கணக்கு எவ்வளவு?", "மேத்தா வீட்டில் கூடுதல் சமையல், இருநூறு ரூபாய்"],
+  te: ["శర్మ ఇంట్లో ఊడ్చడం, గిన్నెలు అయ్యాయి", "వర్మ గారు ఐదు వందలు అడ్వాన్స్ ఇచ్చారు", "గుప్తా ఇల్లు, ఈరోజు సెలవు", "శర్మ గారి లెక్క ఎంత?", "మెహతా ఇంట్లో అదనపు వంట, రెండు వందలు"],
+};
+
 function defaultScript(lang: ScreenLang): string[] {
   if (lang === "en") return EN_SCRIPT;
+  if (lang === "kn" || lang === "ta" || lang === "te") return SOUTH_SCRIPT[lang];
   return TEST_SET.filter((t) => (lang === "mr" ? t.lang === "mr" : t.lang !== "mr")).map((t) => t.say);
 }
 
@@ -235,7 +244,7 @@ export function TestLab() {
         <textarea rows={5} value={scriptText} onChange={(e) => setScriptText(e.target.value)} aria-label="Script lines" />
         <div className="lab-row wrap">
           <span className="lab-muted">Load sample:</span>
-          {(["hi", "mr", "en"] as ScreenLang[]).map((l) => <button key={l} className="lab-btn" onClick={() => setScriptText(defaultScript(l).join("\n"))}>{{ hi: "Hindi / Hinglish", mr: "Marathi", en: "English" }[l]}</button>)}
+          {([...SPOKEN_LANGS, "en"] as ScreenLang[]).map((l) => <button key={l} className="lab-btn" onClick={() => setScriptText(defaultScript(l).join("\n"))}>{l === "hi" ? "Hindi / Hinglish" : LANG_NAME_EN[l]}</button>)}
         </div>
       </section>
 
@@ -270,7 +279,7 @@ export function TestLab() {
           </label>
           <label className="lab-inline">language of imports
             <select value={importLang} onChange={(e) => setImportLang(e.target.value as ScreenLang)}>
-              <option value="hi">Hindi</option><option value="mr">Marathi</option><option value="en">English</option>
+              {[...SPOKEN_LANGS, "en" as const].map((l) => <option key={l} value={l}>{LANG_NAME_EN[l]}</option>)}
             </select>
           </label>
         </div>

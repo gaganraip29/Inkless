@@ -9,6 +9,7 @@ export interface Clip {
   key: string;
   url: string; // data: URL
   at: number; // last played
+  keep?: boolean; // fetched on purpose for offline use ("Save voice for offline"): never dropped for space
 }
 
 class VoiceDB extends Dexie {
@@ -41,13 +42,28 @@ export async function cachedClip(key: string): Promise<string | null> {
   }
 }
 
-/** Saves a clip and drops the least recently used beyond MAX_CLIPS. Never throws. */
-export async function saveClip(key: string, url: string): Promise<void> {
+/** Saves a clip and drops the least recently used beyond MAX_CLIPS (kept clips are never dropped). Never throws. */
+export async function saveClip(key: string, url: string, keep = false): Promise<void> {
+  const db = voiceDb; // the store this clip was made for, even if another is opened meanwhile
   try {
-    await voiceDb.clips.put({ key, url, at: Date.now() });
-    const extra = (await voiceDb.clips.count()) - MAX_CLIPS;
-    if (extra > 0) await voiceDb.clips.orderBy("at").limit(extra).delete();
+    const old = await db.clips.get(key);
+    await db.clips.put({ key, url, at: Date.now(), keep: keep || old?.keep || undefined });
+    const extra = (await db.clips.filter((c) => !c.keep).count()) - MAX_CLIPS;
+    if (extra > 0) {
+      const drop = await db.clips.orderBy("at").filter((c) => !c.keep).limit(extra).primaryKeys();
+      await db.clips.bulkDelete(drop);
+    }
   } catch { /* storage full or blocked: the voice still plays, it just is not kept */ }
+}
+
+/** Is this clip on the phone? Never throws. */
+export async function hasClip(key: string): Promise<boolean> {
+  try { return (await voiceDb.clips.get(key)) != null; } catch { return false; }
+}
+
+/** How many clips are kept for offline use. */
+export async function keptClipCount(): Promise<number> {
+  try { return await voiceDb.clips.filter((c) => !!c.keep).count(); } catch { return 0; }
 }
 
 export async function clearVoiceCache(): Promise<void> {

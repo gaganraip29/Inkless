@@ -43,26 +43,26 @@ export function HouseSetup({ houses, onAdded, compact = false }: { houses: House
             <li key={h.id}>
               <span className="house-info">
                 <span className="house-name">{h.display_name}</span>
-                {h.monthly_pay > 0 && <span className="house-pay">₹{h.monthly_pay.toLocaleString("en-IN")}{tr({ en: " a month", hi: " mahina", mr: " महिना" })}</span>}
+                {h.monthly_pay > 0 && <span className="house-pay">₹{h.monthly_pay.toLocaleString("en-IN")}{tr({ en: " a month", hi: " mahina", mr: " महिना", kn: " ತಿಂಗಳಿಗೆ", ta: " மாதத்திற்கு", te: " నెలకు" })}</span>}
               </span>
-              <button className="house-remove" aria-label={tr({ en: `Remove ${h.display_name}`, hi: `${h.display_name} hatao`, mr: `${h.display_name} काढा` })}
-                onClick={() => void db.households.delete(h.id)} data-testid="house-remove">{tr({ en: "Remove", hi: "Hatao", mr: "काढा" })}</button>
+              <button className="house-remove" aria-label={tr({ en: `Remove ${h.display_name}`, hi: `${h.display_name} hatao`, mr: `${h.display_name} काढा`, kn: `${h.display_name} ತೆಗೆದುಹಾಕಿ`, ta: `${h.display_name} நீக்கு`, te: `${h.display_name} తీసివేయి` })}
+                onClick={() => void db.households.delete(h.id)} data-testid="house-remove">{tr({ en: "Remove", hi: "Hatao", mr: "काढा", kn: "ತೆಗೆದುಹಾಕಿ", ta: "நீக்கு", te: "తీసివేయి" })}</button>
             </li>
           ))}
         </ul>
       )}
       <form className="house-form" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <label className="house-field">
-          <span>{houses.length ? tr({ en: "Another house", hi: "Aur ek ghar", mr: "आणखी एक घर" }) : tr({ en: "House name", hi: "Ghar ka naam", mr: "घराचे नाव" })}</span>
-          <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr({ en: "e.g. Sharma", hi: "jaise Sharma", mr: "उदा. शर्मा" })}
+          <span>{houses.length ? tr({ en: "Another house", hi: "Aur ek ghar", mr: "आणखी एक घर", kn: "ಇನ್ನೊಂದು ಮನೆ", ta: "இன்னொரு வீடு", te: "ఇంకో ఇల్లు" }) : tr({ en: "House name", hi: "Ghar ka naam", mr: "घराचे नाव", kn: "ಮನೆಯ ಹೆಸರು", ta: "வீட்டின் பெயர்", te: "ఇంటి పేరు" })}</span>
+          <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr({ en: "e.g. Sharma", hi: "jaise Sharma", mr: "उदा. शर्मा", kn: "ಉದಾ. ಶರ್ಮಾ", ta: "எ.கா. சர்மா", te: "ఉదా. శర్మ" })}
             autoComplete="off" autoCapitalize="words" enterKeyHint="next" data-testid="house-name" />
         </label>
         <label className="house-field">
-          <span>{tr({ en: "Monthly pay ₹ (optional)", hi: "Mahine ki tankhwah ₹ (zaroori nahi)", mr: "महिन्याचा पगार ₹ (ऐच्छिक)" })}</span>
+          <span>{tr({ en: "Monthly pay ₹ (optional)", hi: "Mahine ki tankhwah ₹ (zaroori nahi)", mr: "महिन्याचा पगार ₹ (ऐच्छिक)", kn: "ತಿಂಗಳ ಸಂಬಳ ₹ (ಬೇಕಾದರೆ)", ta: "மாதச் சம்பளம் ₹ (விருப்பம்)", te: "నెల జీతం ₹ (ఐచ్ఛికం)" })}</span>
           <input value={pay} onChange={(e) => setPay(e.target.value)} inputMode="numeric" placeholder="4000" autoComplete="off" enterKeyHint="done" data-testid="house-pay" />
         </label>
         <button className="house-add" type="submit" disabled={!display || busy} data-testid="house-add">
-          {display ? tr({ en: `Add ${display}`, hi: `${display} jodo`, mr: `${display} जोडा` }) : tr({ en: "Add house", hi: "Ghar jodo", mr: "घर जोडा" })}
+          {display ? tr({ en: `Add ${display}`, hi: `${display} jodo`, mr: `${display} जोडा`, kn: `${display} ಸೇರಿಸಿ`, ta: `${display} சேர்`, te: `${display} చేర్చు` }) : tr({ en: "Add house", hi: "Ghar jodo", mr: "घर जोडा", kn: "ಮನೆ ಸೇರಿಸಿ", ta: "வீட்டைச் சேர்", te: "ఇల్లు చేర్చు" })}
         </button>
       </form>
     </div>

@@ -16,7 +16,7 @@
 //  - Claude:     the same, only when there is an Anthropic key and no Sarvam key  -> api.anthropic.com
 import { fromSarvamLang } from "./spokenLang";
 import { audioExt, trimSilence } from "./audio";
-import { cachedClip, clipKey, saveClip } from "./voicecache";
+import { cachedClip, clipKey, hasClip, saveClip } from "./voicecache";
 import type { Household, ParseResult, ScreenLang } from "./types";
 import { getMeta } from "./db";
 import { iso } from "./dates";
@@ -43,13 +43,27 @@ export const SARVAM_STT_MODEL = "saaras:v4";
 export const SARVAM_TTS_MODEL = "bulbul:v4-flash";
 const TTS_PACE = 0.95;
 export const ANTHROPIC_MODEL = "claude-opus-5-5";
-/** Female bulbul:v4-flash voices, one per language (Ishita: a warm, clear voice that exists in all three). */
+/**
+ * bulbul:v4-flash voices, one per language (docs.sarvam.ai "voices", Dec 2026). Ishita, a warm female voice, for
+ * Hindi, Marathi and English; Ishita does not exist for the southern languages, so Chaitra (Kannada) and Kavitha
+ * (Telugu), both conversational. Tamil has no female v4-flash voice listed: Gokul (narration) until one exists.
+ */
 export const SARVAM_VOICE: Record<ScreenLang, string> = {
   hi: "ishita_hi_social",
   mr: "ishita_mr_conversational",
   en: "ishita_en_customer",
+  kn: "chaitra_kn_conversation",
+  ta: "gokul_ta_narration",
+  te: "kavitha_te_conversation",
 };
-export const SARVAM_LANG: Record<ScreenLang, string> = { hi: "hi-IN", mr: "mr-IN", en: "en-IN" };
+export const SARVAM_LANG: Record<ScreenLang, string> = { hi: "hi-IN", mr: "mr-IN", en: "en-IN", kn: "kn-IN", ta: "ta-IN", te: "te-IN" };
+
+/** The saved voice override only when it is a voice of this language (ids are name_lang_style). */
+export function sarvamSpeakerFor(lang: ScreenLang, override?: string): string {
+  const tag = override?.split("_")[1];
+  const fits = !!override && (tag === lang || (tag === "enhi" && (lang === "en" || lang === "hi")));
+  return fits ? override! : SARVAM_VOICE[lang];
+}
 
 /** Words Sarvam should expect: household names and their aliases first (the words most often misheard). */
 export function sarvamKeyterms(households: Pick<Household, "display_name" | "aliases">[]): string[] {
@@ -111,6 +125,9 @@ export async function sarvamTranscribe(audio: Blob, lang: SttLang, keys: Keys, k
 /** The words and, with "auto", the language Sarvam heard. */
 export async function sarvamTranscribeFull(audio: Blob, lang: SttLang, keys: Keys, keyterms: string[] = [], signal?: AbortSignal): Promise<{ text: string; lang?: ScreenLang }> {
   audio = await trimSilence(audio);
+  // No sound recorded (the mic was tapped off at once, or the phone gave no audio): nothing was said.
+  // Sarvam answers such a clip with 400 "Audio duration is 0", which used to show "voice service is slow".
+  if (audio.size < 1_000) return { text: "" };
   const ctl = new AbortController();
   const onAbort = () => ctl.abort();
   signal?.addEventListener("abort", onAbort);
@@ -118,7 +135,7 @@ export async function sarvamTranscribeFull(audio: Blob, lang: SttLang, keys: Key
   fd.append("file", audio, `speech.${audioExt(audio.type)}`);
   fd.append("model", keys.sarvamModel);
   fd.append("language_code", lang === "auto" ? "unknown" : SARVAM_LANG[lang]);
-  fd.append("mode", "transcribe"); // Hindi/Marathi in Devanagari, as the parser expects
+  fd.append("mode", "transcribe"); // each language in its own script (Devanagari, Kannada, Tamil, Telugu), as the parser expects
   if (keyterms.length && keys.sarvamModel.startsWith("saaras:v4")) fd.append("keyterms", JSON.stringify(keyterms.slice(0, 50)));
   const timer = setTimeout(() => ctl.abort(), STT_TIMEOUT_MS);
   try {
@@ -219,10 +236,10 @@ export interface LlmEntry {
 export function parseInstructions(households: Household[], today: Date): string {
   const taskIds = DOMESTIC.tasks.map((t) => `${t.id} (${t.label.en}; e.g. ${t.words.slice(0, 3).join(", ")})`).join("; ");
   return (
-    "You convert one spoken sentence from an Indian domestic worker (Hindi, Hinglish or Marathi, possibly mis-transcribed) " +
+    "You convert one spoken sentence from an Indian domestic worker (Hindi, Hinglish, Marathi, Kannada, Tamil, Telugu or English, possibly mis-transcribed) " +
     "into a work-diary entry. Households she works for: " +
     households.map((h) => `${h.display_name} (${h.aliases.join("/")})`).join(", ") +
-    `. Task ids: ${taskIds}. Today is ${iso(today)}; "kal"/"काल" means yesterday when logging. ` +
+    `. Task ids: ${taskIds}. Today is ${iso(today)}; "kal"/"काल"/"ನಿನ್ನೆ"/"நேற்று"/"నిన్న" means yesterday when logging. ` +
     "intent: log (work done, leave/chutti, advance/udhaar/uchal taken, or extra paid work), total (asking how much is owed), today (asking what was logged today), unknown. " +
     "household: one of the household display names above, or null. amount: whole rupees or null. date: YYYY-MM-DD or null. " +
     "confidence: 0..1, your certainty. Never invent an amount that was not said. " +
@@ -375,12 +392,25 @@ async function claudeParse(text: string, households: Household[], today: Date, k
  * A sentence already said once is played from the phone (voicecache.ts), so it is paid for only once.
  * MP3 keeps each clip about a third the size of WAV, for the download and for that store.
  */
-export async function sarvamAudio(text: string, lang: ScreenLang, keys: Keys, signal: AbortSignal): Promise<string | null> {
+function sarvamClipKey(text: string, lang: ScreenLang, keys: Keys): string {
+  return clipKey([keys.sarvamTtsModel, sarvamSpeakerFor(lang, keys.sarvamSpeaker), SARVAM_LANG[lang], TTS_PACE, "mp3"], text);
+}
+
+/** A Sarvam clip already on the phone for this sentence, or null. No network: this is the offline voice. */
+export async function sarvamSavedAudio(text: string, lang: ScreenLang, keys: Keys): Promise<string | null> {
   if (!keys.sarvam) return null;
-  const speaker = keys.sarvamSpeaker || SARVAM_VOICE[lang];
-  const key = clipKey([keys.sarvamTtsModel, speaker, SARVAM_LANG[lang], TTS_PACE, "mp3"], text);
+  return cachedClip(sarvamClipKey(text, lang, keys));
+}
+
+export async function sarvamAudio(text: string, lang: ScreenLang, keys: Keys, signal: AbortSignal, opts: { keep?: boolean } = {}): Promise<string | null> {
+  if (!keys.sarvam) return null;
+  const speaker = sarvamSpeakerFor(lang, keys.sarvamSpeaker);
+  const key = sarvamClipKey(text, lang, keys);
   const saved = await cachedClip(key);
-  if (saved) return saved;
+  if (saved) {
+    if (opts.keep) void saveClip(key, saved, true);
+    return saved;
+  }
   const res = await fetch("https://api.sarvam.ai/text-to-speech", {
     method: "POST",
     headers: { "api-subscription-key": keys.sarvam, "Content-Type": "application/json" },
@@ -399,6 +429,34 @@ export async function sarvamAudio(text: string, lang: ScreenLang, keys: Keys, si
   const b64: string | undefined = json.audios?.[0];
   if (!b64) return null;
   const url = `data:audio/mpeg;base64,${b64}`;
-  void saveClip(key, url);
+  if (opts.keep) await saveClip(key, url, true);
+  else void saveClip(key, url);
   return url;
+}
+
+/** bulbul:v4-flash price (sarvam.ai/api-pricing, Dec 2026): ₹2 per 1,000 characters. */
+export const SARVAM_TTS_RUPEES_PER_1000_CHARS = 2;
+
+/** The sentences not yet on the phone, and what fetching them would cost. */
+export async function offlineVoiceNeeds(sentences: string[], lang: ScreenLang, keys: Keys): Promise<{ missing: string[]; chars: number; rupees: number }> {
+  const missing: string[] = [];
+  for (const s of sentences) if (!(await hasClip(sarvamClipKey(s, lang, keys)))) missing.push(s);
+  const chars = missing.reduce((a, s) => a + s.length, 0);
+  return { missing, chars, rupees: Math.ceil((chars / 1000) * SARVAM_TTS_RUPEES_PER_1000_CHARS) };
+}
+
+/**
+ * "Save voice for offline": fetch each missing sentence once and keep it on the phone. Stops at the first
+ * failure (no key, no credit, no network) and reports how far it got.
+ */
+export async function saveOfflineVoice(sentences: string[], lang: ScreenLang, keys: Keys, onProgress: (done: number, total: number) => void, signal: AbortSignal): Promise<{ saved: number; failed: boolean }> {
+  let saved = 0;
+  for (const s of sentences) {
+    if (signal.aborted) break;
+    const url = await sarvamAudio(s, lang, keys, signal, { keep: true }).catch(() => null);
+    if (!url) return { saved, failed: true };
+    saved++;
+    onProgress(saved, sentences.length);
+  }
+  return { saved, failed: false };
 }
