@@ -124,7 +124,7 @@ try {
   const card = await run("document.querySelector('[data-testid=\"draft\"]')?.innerText ?? document.body.innerText.slice(0, 600)");
   check(/Udhaar diya|Credit given \(they owe you\)/.test(card), "the card says 'Credit given (they owe you)' / 'Udhaar diya'", card);
   check(await run("!!" + sel(test("save-draft"))), "the card has a 'Haan, save karo' button");
-  check((await run("window.agentCalls.length")) === 1 && (await run("window.agentCalls[0].tools")) === 12, "one agent call with the 12 tools");
+  check((await run("window.agentCalls.length")) === 1 && (await run("window.agentCalls[0].tools")) === 14, "one agent call with the 14 tools");
   check((await run("window.agentCalls[0].system")).includes("credit book"), "the agent was told she keeps a credit book");
   r = await say("haan");
   check(/लिख लिया/.test(r) && /(पाँच|पांच) सौ/.test(r) && /लेने बाकी/.test(r), "saved; says Ramesh still owes ₹500", r);
@@ -166,6 +166,38 @@ try {
   r = await say("haan");
   rows = (await services()).filter((x) => x.name === "Suresh");
   check(rows.length === 1 && rows[0].charged === 450, "saved once, with ₹450", JSON.stringify(rows));
+
+  console.log("Saying yes in other words: 'save it', 'likh do', a longer yes, the same entry again");
+  await run(`Object.assign(window.MODEL, ${JSON.stringify({
+    "Mohan ne 300 liye": [tc("credit_given", { party: "Mohan", amount: 300 })],
+    "Mohan ne 200 aur liye": [tc("credit_given", { party: "Mohan", amount: 200 })],
+    "Mohan ne 100 aur liye": [tc("credit_given", { party: "Mohan", amount: 100 })],
+    "haan bhai theek hai daal de": [tc("yes_save", {})],
+    "Mohan ne 50 aur liye": [tc("credit_given", { party: "Mohan", amount: 50 })],
+    "haan Mohan ke 50 likh do": [tc("credit_given", { party: "Mohan", amount: 50 })],
+  })})`);
+  const mohan = async () => (await services()).filter((x) => x.name === "Mohan").reduce((a, x) => a + (x.charged ?? 0), 0);
+  await say("Mohan ne 300 liye");
+  let n0 = await run("window.agentCalls.length");
+  r = await say("save it");
+  let lang = (await run("window.spokenLog.slice(-1)[0]")).lang;
+  check(/लिख लिया/.test(r) && (await mohan()) === 300, "'save it' saves", r + " | " + (await spoken()).slice(-4).join(" | ") + " | calls: " + JSON.stringify(await run("window.agentCalls.slice(-2).map(x=>x.text)")));
+  check(lang.startsWith("hi"), "and the answer stays in Hindi, in the same voice (not English)", lang);
+  check((await run("window.agentCalls.length")) === n0, "'save it' needed no model call");
+  await say("Mohan ne 200 aur liye");
+  r = await say("likh do");
+  check(/लिख लिया/.test(r) && (await mohan()) === 500, "'likh do' saves", r);
+  await say("Mohan ne 100 aur liye");
+  r = await say("haan bhai theek hai daal de");
+  check(/लिख लिया/.test(r) && (await mohan()) === 600, "a longer yes, read by the agent (yes_save), saves", r);
+  await say("Mohan ne 50 aur liye");
+  const lines = await run("window.spokenLog.length");
+  r = await say("haan Mohan ke 50 likh do");
+  check(/लिख लिया/.test(r) && (await mohan()) === 650, "the same entry said again with 'likh do' saves it", r);
+  check((await run("window.spokenLog.length")) === lines + 1, "and is not read back a second time");
+  r = await say("Mohan ne 20 aur liye");
+  r = await say("mat likho");
+  check((await mohan()) === 650 && !(await run("!!" + sel(test("save-draft")))), "'mat likho' cancels", r);
 
   console.log("A new house and WhatsApp");
   r = await say("naya ghar Sharma ji, 3000 mahina");

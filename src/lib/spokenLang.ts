@@ -10,6 +10,8 @@
 // a name or a number) never switch it to English; only a clearly English (or Hinglish) sentence does.
 import type { ScreenLang } from "./types";
 import { southernScript } from "./langs";
+import { LEX, hasAny } from "./lexicon";
+import { normalize } from "./normalize";
 
 const HI_DEV = new Set("है हैं हुआ हुई हुए गया गई गए गयी किया कि का की के को से ने में नहीं मिला मिले मिली कितना कितने कितनी दिया दिए दी यहाँ यहां था थी बताओ बताइए दिखाओ क्या और पर लिए मुझे मेरा मेरी मेरे उनका उनके आया आई वाले वाली रुपये रुपए".split(" "));
 const MR_DEV = new Set("आहे आहेत झाला झाली झाले झालं केला केली केले केलं मिळाले मिळाला मिळाली नाही नको काय किती माझे माझा माझी मला तुम्ही आम्ही आणि पण होते होता होती दिले दिला दिली घेतले घेतला घेतली सांगा दाखवा पाहिजे उचल रुपये".split(" ").filter((w) => w !== "रुपये"));
@@ -39,6 +41,12 @@ export function spokenLanguage(text: string, detected: ScreenLang | undefined, p
   if (!/[ऀ-ॿ]/.test(text)) {
     const indic = southernScript(text.replace(/[A-Za-z]/g, ""));
     if (indic) return indic;
+  }
+  // "save it", "likh do", "ok done", "सेव इट": a short answer to the app's question is not a change of language
+  // (it used to flip the reply, and the voice, to English or Hindi for one sentence).
+  if (tokens.length <= 4 && !/\d/.test(text)) {
+    const n = normalize(text);
+    if (hasAny(n, LEX.confirm) || hasAny(n, LEX.deny) || hasAny(n, LEX.cancel)) return prev;
   }
   const southernPrev = prev === "kn" || prev === "ta" || prev === "te";
   // Southern speech that came back in Latin letters ("tumba", "romba"): trust Sarvam's ear for it.

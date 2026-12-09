@@ -64,6 +64,12 @@ export const AGENT_TOOLS = [
   fn("send_whatsapp", "Send someone their account (hisaab) on WhatsApp. E.g. 'Sharma ji ko hisaab WhatsApp karo', 'Ramesh ko bhej do'.", { party }, ["party"]),
   fn("open_page", "Open a part of the app. E.g. 'Ramesh ka page kholo', 'settings kholo', 'records dikhao'.",
     { page: { type: "string", enum: ["home", "records", "people", "overview", "settings", "person"] }, party }, ["page"]),
+  fn("yes_save",
+    "ONLY when an entry is waiting for her yes: she agrees, in any words. E.g. 'haan', 'likh do', 'save it', 'save karo', 'theek hai daal do', 'haan sahi hai', 'लिहून घ्या', 'ಹೌದು ಬರೆ', 'சரி எழுது', 'సరే రాసుకో'.",
+    {}, []),
+  fn("no_cancel",
+    "ONLY when an entry is waiting for her yes: she does not want it saved at all. E.g. 'nahi rehne do', 'mat likho', 'cancel', 'chhodo', 'ಬೇಡ', 'வேண்டாம்', 'వద్దు'. (A correction like 'nahi, 600' is NOT this: call the entry's tool again.)",
+    {}, []),
   fn("nothing_to_do",
     "Not a request for her diary: talk with someone else, the TV, half a sentence, or too unclear to act on.",
     { why: { type: "string", enum: ["other_talk", "unclear", "greeting"] } }, ["why"]),
@@ -84,6 +90,8 @@ export type AgentAction =
   | { tool: "ask_day"; when: string | null }
   | { tool: "send_whatsapp"; party: string | null }
   | { tool: "open_page"; page: "home" | "records" | "people" | "overview" | "settings" | "person"; party: string | null }
+  | { tool: "yes_save" }
+  | { tool: "no_cancel" }
   | { tool: "nothing_to_do"; why: "other_talk" | "unclear" | "greeting" };
 
 const MAX_RUPEES = 10_000_000;
@@ -127,6 +135,8 @@ export function readAction(name: string, args: unknown): AgentAction | null {
       const page = oneOf(a.page, ["home", "records", "people", "overview", "settings", "person"] as const);
       return page ? { tool: name, page, party: p } : null;
     }
+    case "yes_save": return { tool: name };
+    case "no_cancel": return { tool: name };
     case "nothing_to_do": return { tool: name, why: oneOf(a.why, ["other_talk", "unclear", "greeting"] as const) ?? "unclear" };
     default: return null;
   }
@@ -208,7 +218,7 @@ export function agentPrompt(s: AgentState): string {
     people.length ? `People in her diary:\n${people.join("\n")}` : "Her diary has nobody yet.",
     `Today is ${iso(d)} (${d.toLocaleDateString("en-IN", { weekday: "long" })}); yesterday was ${iso(y)}.`,
     s.lastParty ? `The conversation is about: ${s.lastParty}. "Uska", "unka", "him", "her", "ಅವರ" mean ${s.lastParty}.` : "",
-    s.pending ? `On screen, waiting for her yes (not saved): ${s.pending}. If she corrects it ("nahi, 600", "Ramesh nahi Suresh"), call the same tool again with the corrected fields.` : "",
+    s.pending ? `On screen, waiting for her yes (not saved): ${s.pending}. If she agrees ("haan", "likh do", "save it"), call yes_save. If she does not want it, call no_cancel. If she corrects it ("nahi, 600", "Ramesh nahi Suresh"), call the same tool again with the corrected fields.` : "",
     s.history.length ? `Conversation so far:\n${s.history.map((t) => `${t.who === "her" ? "Her" : "App"}: ${t.text}`).join("\n")}` : "",
     "Turn what she just said into tool calls. Rules:",
     "1. Decide the DIRECTION of money carefully. Someone took/borrowed/will pay later/owes her = credit_given. Money came to her = money_received. She must pay later = i_owe. She paid or spent = i_paid.",
@@ -268,6 +278,8 @@ export type Step =
   | { kind: "day"; date: string }
   | { kind: "whatsapp"; partyId: string | null; partyName: string | null }
   | { kind: "open"; page: Extract<AgentAction, { tool: "open_page" }>["page"]; partyId: string | null }
+  | { kind: "confirm" }
+  | { kind: "cancel" }
   | { kind: "none"; why: "other_talk" | "unclear" | "greeting" };
 
 const dateIso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
@@ -371,6 +383,8 @@ export function planSteps(actions: AgentAction[], text: string, s: Pick<AgentSta
         break;
       }
       case "open_page": steps.push({ kind: "open", page: a.page, partyId: house(a.party ?? inText)?.id ?? null }); break;
+      case "yes_save": steps.push({ kind: "confirm" }); break;
+      case "no_cancel": steps.push({ kind: "cancel" }); break;
       case "nothing_to_do": steps.push({ kind: "none", why: a.why }); break;
     }
   }

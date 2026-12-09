@@ -122,7 +122,9 @@ export default function App() {
     });
     void apply();
     return onQualityChange(() => void apply());
-  }, [route, mode]);
+    // signedIn: logging in during setup switches to Sarvam's voice at once (it stayed on the phone voice until
+    // she changed page, so the voice changed in the middle of the first conversation).
+  }, [route, mode, signedIn]);
 
   if (worker === undefined || mode === null) return <div className="boot">…</div>;
   if (route.startsWith("/bench")) return <TestBench households={[]} />;

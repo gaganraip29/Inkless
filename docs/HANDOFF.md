@@ -80,6 +80,16 @@ Teammates reported: "someone took money and will pay later" was not saved (the a
   - `src/lib/agent.live.test.ts` (38 sentences in 7 languages against real Sarvam, ≥ 90 % right; needs `LIVE_CLOUD=1`, about ₹1–2). Run on 9 Dec: 36/38 right, median 0.38 s, slowest 1.8 s. The two misses (a question without the name) were then fixed in the app, but not re-run live.
 - **Not verified:** the agent on the phone (the build is installed on the vivo, not yet tried).
 
+## 10 Dec, after the teammates' first test with login
+
+Server log (read-only) showed their first 9 minutes had no Sarvam voice requests: the phone's voice, then Sarvam's after a page change. Fixed:
+
+- **Voice right after login:** the reply voice is chosen again when she logs in or out (`App.tsx`, `signedIn`). Checked by `scripts/test-login-voice.mjs` (fake server, no account made). It fails without the fix.
+- **"save it" / "likh do" save:** new yes-words in every language (`lexicon.ts`), and "mat likho" / "don't save" cancel. Before, the rules read "save it" as "add a house called It", and the agent read the entry back again.
+- **The agent** has `yes_save` and `no_cancel` (14 tools). The same entry proposed again is saved on a yes-word, never read back twice.
+- **A short yes / no keeps the language** (and so the voice): "save it" no longer switches a Hindi or Kannada conversation to English.
+- **Tests:** 817 unit; `scripts/test-agent.mjs` and `scripts/test-v4.mjs` (297) pass.
+
 ## Earlier (8 Dec)
 
 Six full languages and the redesign (`src/v4/*`), offline improvements (Android offline listening, saved Sarvam clips, "Save for offline"), the offline voice benchmark (`docs/offline-voice-benchmark.md`), and the hackathon research (`docs/hackathon/`). The customer top 10 is in `customer-segments.md`. The user has not chosen a target segment yet.

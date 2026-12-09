@@ -21,6 +21,7 @@ import { answers as R, detail, DETAIL_WORDS, entryReadBack, householdReadBack, s
 import { parseCommand, type Command } from "./lib/commands";
 import { localized, money as moneyText } from "./lib/services";
 import { normalize } from "./lib/normalize";
+import { LEX, hasAny } from "./lib/lexicon";
 import { isEmployer } from "./lib/types";
 import { iso, resolveDate } from "./lib/dates";
 import type { ScreenLang, Draft, Household, HouseholdDraft, Lang } from "./lib/types";
@@ -719,6 +720,14 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     agentTried.current = true;
     const steps = planSteps(r.actions, text, state);
     if (!steps.length || steps[0].kind === "none") return false; // side talk or unclear: the rules (and "not understood") as before
+    // The entry on screen proposed again unchanged ("haan Ramesh ka 500 likh do"): that is her yes, or a plain
+    // repeat. Never read the same sentence back again (it sounded like the app repeating itself).
+    if (state.pending && steps.length === 1 && describeStep(steps[0]) === state.pending) {
+      sourceRef.current = source;
+      if (hasAny(normalize(text), LEX.confirm)) await confirmPending();
+      else await ask((x) => P.repeatConfirm[x], "confirm");
+      return true;
+    }
     sourceRef.current = source;
     agentQueue.current = steps.slice(1);
     if (!(await runStep(steps[0], text, true))) { agentQueue.current = []; return false; }
@@ -819,6 +828,16 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         controlsRef.current.navigate?.(st.partyId && st.page === "person" ? `#/people/${encodeURIComponent(st.partyId)}` : PLACE[to]);
         await new Promise((z) => setTimeout(z, 60));
         await say(V.opened(to, lng, hhRef.current.find((h) => h.id === st.partyId)?.display_name), "info");
+        return true;
+      }
+      case "confirm": {
+        if (!pendingRef.current) return false;
+        await confirmPending();
+        return true;
+      }
+      case "cancel": {
+        if (!pendingRef.current) return false;
+        await cancelPending();
         return true;
       }
       case "none": return false;
@@ -1100,7 +1119,9 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     offer([]);
     if (await agentTurn(text, g, source)) return;
     if (await creditTurn(text, g, source)) return;
-    if (await understand(text, g, source)) return;
+    // A plain yes / no to the entry on screen ("save it", "likh do") is never a new command ("save" = add a house).
+    const plainYes = !!pendingRef.current && text.trim().split(/\s+/).length <= 4 && answerYesNo(text) != null;
+    if (!plainYes && (await understand(text, g, source))) return;
     const question=isQuestion(text);
     if (question || /\b(total|hisaab|kul)\b|एकूण|कुल|हिसाब|हिशोब|ಲೆಕ್ಕ|ಒಟ್ಟು|கணக்கு|மொத்தம்|లెక్క|మొత్తం/i.test(text)) {
       const answer=await lookup(text,ctx.households,today,heardRef.current);
@@ -1157,7 +1178,10 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     // ---- answering the read-back
     if (mode === "confirm" && p) {
       const yn = answerYesNo(text);
-      if (yn === "yes") return confirmPending();
+      // "likh do" / "save it" save; "Ramesh 700 likh do" with another amount is a change, not a yes.
+      const said = parseAmountAnswer(text);
+      const shown = p.draft?.amount ?? p.ledger?.amount ?? p.salary?.amount ?? null;
+      if (yn === "yes" && (said == null || shown == null || said === shown)) return confirmPending();
       if (yn === "cancel") return cancelPending();
       // Someone else talking (a long stretch, or yes/no buried in other talk): never save, delete or
       // change her entry on that; ask for a plain yes. A second time, leave it on screen for the buttons.

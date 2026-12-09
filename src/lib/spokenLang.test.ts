@@ -49,6 +49,15 @@ describe("the app answers in the language she spoke", () => {
     expect(spokenLanguage("Mehta வீட்டில் sweeping முடிந்தது", undefined, "kn")).toBe("ta");
   });
 
+  it("a short yes / save / cancel never changes the language (or the voice)", () => {
+    expect(spokenLanguage("save it", undefined, "hi")).toBe("hi");
+    expect(spokenLanguage("ok done", "en", "hi")).toBe("hi");
+    expect(spokenLanguage("सेव इट", "hi", "kn")).toBe("kn");
+    expect(spokenLanguage("likh do", undefined, "kn")).toBe("kn");
+    expect(spokenLanguage("mat likho", undefined, "ta")).toBe("ta");
+    expect(spokenLanguage("save it", undefined, "mr")).toBe("mr");
+  });
+
   it("a clear sentence in another language does switch", () => {
     expect(spokenLanguage("How much does Sharma owe me this month?", undefined, "kn")).toBe("en");
     expect(spokenLanguage("Sharma ji ke yahan aaj kaam ho gaya", undefined, "kn")).toBe("hi");

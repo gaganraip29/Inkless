@@ -132,6 +132,9 @@ describe("English (en-IN) speech, used when the interface is English", () => {
   it("yes / no / correction", () => {
     expect(parseYesNo("yes")).toBe("yes");
     expect(parseYesNo("correct")).toBe("yes");
+    // "save it" / "likh do" in every language is a yes; "mat likho" / "don't save" is a cancel
+    for (const y of ["save it", "likh do", "haan likh lo", "save karo", "सेव इट", "लिख दो", "लिहून घ्या", "ಸೇವ್ ಮಾಡಿ", "ಬರೆದುಕೊಳ್ಳಿ", "சேவ் பண்ணு", "రాసుకో"]) expect(parseYesNo(y), y).toBe("yes");
+    for (const c of ["mat likho", "don't save", "मत लिखो", "नको लिहू"]) expect(parseYesNo(c), c).toBe("cancel");
     expect(parseYesNo("no, 300")).toBe("no");
     const first = parseUtterance("Sharma ji, got 500 advance", ctx).draft!;
     expect(applyCorrection("no, 300", first, ctx)!.draft.amount).toBe(300);

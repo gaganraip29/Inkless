@@ -79,6 +79,12 @@ describe("agent: where each action goes", () => {
     expect(planSteps([ask], "kisne kitna udhaar liya?", { ...S, lastParty: "Ramesh" })[0]).toMatchObject({ kind: "ask", partyId: null, customer: null });
     expect(planSteps([{ tool: "send_whatsapp", party: null }], "Sharma ji ko WhatsApp bhejo", { ...S, lastParty: null })[0]).toMatchObject({ kind: "whatsapp", partyId: "h-sharma" });
   });
+  it("her yes / no to the entry on screen, in any words", () => {
+    expect(readAction("yes_save", {})).toEqual({ tool: "yes_save" });
+    expect(steps("yes_save", {})).toEqual([{ kind: "confirm" }]);
+    expect(steps("no_cancel", {})).toEqual([{ kind: "cancel" }]);
+    expect(agentPrompt({ ...S, pending: "credit_given Ramesh ₹500" })).toContain("call yes_save");
+  });
   it("adding: a tenant collects, a customer is a person, a house is a workplace", () => {
     expect(steps("add_person", { name: "rohit", kind: "tenant_or_student", monthly: 6000 })[0]).toEqual({ kind: "add", name: "Rohit", role: "employer", collect: true, monthly: 6000 });
     expect(steps("add_person", { name: "Anil", kind: "customer" })[0]).toMatchObject({ role: "person", collect: false });
