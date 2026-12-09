@@ -455,6 +455,7 @@ button.v4-cal-day:disabled { cursor: default; }
 }
 .v4 input:focus, .v4 select:focus, .v4 textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .v4 textarea { padding: 10px 14px; }
+.v4-check { display: flex; gap: 10px; align-items: center; margin-top: 14px; font-weight: 600; }
 .v4 input[type="checkbox"], .v4 input[type="radio"] { min-height: 0; width: 22px; height: 22px; padding: 0; accent-color: var(--accent); }
 .v4 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .v4 .entry-form { display: grid; gap: 10px; margin: 12px 0; padding: 14px; border-radius: 16px; background: var(--surface-2); }

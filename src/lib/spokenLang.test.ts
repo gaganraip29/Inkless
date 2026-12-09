@@ -53,6 +53,10 @@ describe("the app answers in the language she spoke", () => {
     expect(spokenLanguage("How much does Sharma owe me this month?", undefined, "kn")).toBe("en");
     expect(spokenLanguage("Sharma ji ke yahan aaj kaam ho gaya", undefined, "kn")).toBe("hi");
     expect(spokenLanguage("शर्मा जी से कितना मिला", undefined, "kn")).toBe("hi");
+    // short Hinglish: two Hindi grammar words are enough (they are never Kannada loanwords)
+    expect(spokenLanguage("Suresh ne 400 liye", undefined, "kn")).toBe("hi");
+    expect(spokenLanguage("Ramesh ko 500 dene hai", undefined, "ta")).toBe("hi");
+    expect(spokenLanguage("Sharma advance ok", undefined, "kn")).toBe("kn"); // English loanwords: not enough
     expect(spokenLanguage("ಶರ್ಮಾ ಮನೆಯಲ್ಲಿ ಕೆಲಸ ಆಯ್ತು", undefined, "en")).toBe("kn");
     expect(spokenLanguage("శర్మ ఇంట్లో పని అయింది", undefined, "kn")).toBe("te");
   });

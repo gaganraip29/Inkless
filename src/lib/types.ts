@@ -177,6 +177,9 @@ export interface HouseholdDraft {
   monthly_pay: number | null;
   agreed_tasks: string[];
   allowed_leave_days: number;
+  /** Added by voice as a person she pays / a customer ("person"), or a tenant/student she collects from. */
+  role?: "employer" | "person";
+  collect?: boolean;
 }
 
 export interface ParseResult {

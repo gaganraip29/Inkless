@@ -12,9 +12,9 @@
 //    "Saved" is shown only after the write succeeded; a failed write keeps the draft on screen
 import { useCallback, useEffect, useRef, useState } from "react";
 import { lookup, periodOf, type Choice } from "./lib/lookup";
-import { batchPhrase, completeRow, isQuestion, mentions, moneyKind, parseServices, serviceDate, type ServiceBatch } from "./lib/services";
+import { batchPhrase, completeRow, isQuestion, mentions, moneyKind, nameKey, parseServices, serviceDate, type ServiceBatch } from "./lib/services";
 import { saveServiceBatch, saveLedgerDraft, saveSalaryOnce, householdMonthEntries, householdMonthPayments } from "./lib/db";
-import { resolve, withClarification, findParty, guessName, amountOf, type ConvContext } from "./lib/assistant";
+import { resolve, withClarification, findParty, guessName, amountOf, type ConvContext, type Measure } from "./lib/assistant";
 import { answerMoney, ledgerReadBack, partyLabel, type Insight, type LedgerDraft } from "./lib/answers";
 import { openObligations, toPay as toPayFor } from "./lib/ledger";
 import { answers as R, detail, DETAIL_WORDS, entryReadBack, householdReadBack, salaryReadBack, saved as S, voice as V } from "./lib/replies";
@@ -38,6 +38,13 @@ import {
 import { recordWithSarvamRealtime } from "./lib/realtime";
 import { needsCheck, plan } from "./lib/quality";
 import { getKeys, llmParse, recordWithSarvam, sarvamKeyterms } from "./lib/upgrades";
+import { agentPlan, describeStep, planSteps, type AgentState, type Step } from "./lib/agent";
+import { creditRule } from "./lib/creditRules";
+import { readReplyLock } from "./lib/replyLang";
+import { creditByCustomer, enginesOf } from "./lib/categories";
+import { getWorker } from "./lib/db";
+import { credit as CR, agentSay } from "./lib/replies/credit";
+import { requestSend } from "./lib/whatsapp";
 import { spokenLanguage } from "./lib/spokenLang";
 import { SPOKEN_LANGS } from "./lib/langs";
 import { beginTrial, finishTrial, LAB_DEFAULTS, labControls, logSpeechError, markDraft, pendingSummary, trialReply, wantAudio } from "./lib/lab";
@@ -206,7 +213,17 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     setPending(p);
     if (p) setSaveState((s) => (s === "saving" ? s : "idle"));
   };
-  const addTurn = (t: Omit<Turn, "id">) => setTurns((ts) => [...ts.slice(-30), { ...t, id: ++turnId }]);
+  /** The last few lines, in English where there is one, for the agent's context. */
+  const historyRef = useRef<{ who: "her" | "app"; text: string }[]>([]);
+  const addTurn = (t: Omit<Turn, "id">) => {
+    historyRef.current = [...historyRef.current.slice(-5), { who: t.who === "me" ? "her" : "app", text: (t.byLang?.en ?? t.text).slice(0, 160) }];
+    setTurns((ts) => [...ts.slice(-30), { ...t, id: ++turnId }]);
+  };
+  /** More actions from one sentence ("Ramesh ne 500 liye aur Suresh ne 200 diye"), run after the one on screen. */
+  const agentQueue = useRef<Step[]>([]);
+  const agentNext = useRef<(() => Promise<void>) | null>(null);
+  /** The agent already read this sentence: the older one-shot parser is not asked again. */
+  const agentTried = useRef(false);
   const bump = () => ++turnGen.current;
   /** Hindi or Marathi for phrases that exist only in those two: her last language (English -> her own). */
   const lang = (): Lang => (heardRef.current === "en" ? langRef.current : heardRef.current);
@@ -389,6 +406,12 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   // ---------------------------------------------------------------- saving
 
   const confirmPending = useCallback(async () => {
+    await confirmPendingCore();
+    // Saved: the next action from the same sentence, if any.
+    if (!pendingRef.current && agentQueue.current.length) await agentNext.current?.();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const confirmPendingCore = useCallback(async () => {
     const p = pendingRef.current;
     if (!p || saving.current) return; // double tap / voice + tap overlap: the first one wins
     const l = lang();
@@ -458,6 +481,14 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       setPend(null);
       setSaveState("saved");
       setAwait("command");
+      const one = p.batch.rows.length === 1 ? p.batch.rows[0] : null;
+      if (p.batch.credit && one) {
+        // What this customer owes her now, from the whole credit book.
+        const c = creditByCustomer(await db.services.toArray()).find((x) => x.key === nameKey(one.name));
+        ctxRef.current = { ...ctxRef.current, partyId: null, partyName: one.name, at: Date.now() };
+        await say(CR.saved(one.name, c?.left ?? 0, p.batch.language), "saved");
+        return;
+      }
       await say(x=>P.saved[x],"saved");
       return;
     }
@@ -493,6 +524,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       try {
         const h = newHousehold(hd.display_name, hd.monthly_pay ?? 0, {
           id: hd.id ?? uid("h"), ...(hd.aliases.length ? { aliases: hd.aliases } : {}), agreed_tasks: hd.agreed_tasks, allowed_leave_days: hd.allowed_leave_days,
+          ...(hd.role === "person" ? { role: "person" as const, agreed_tasks: [] } : {}), ...(hd.collect ? { collect: true, agreed_tasks: [] } : {}),
         });
         await db.households.put(h);
         ctxRef.current = { partyId: h.id, partyName: h.display_name, lang: lang(), at: Date.now() };
@@ -513,6 +545,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   }, [say]);
 
   const cancelPending = useCallback(async () => {
+    agentQueue.current = []; // "nahi" cancels what is left of the sentence too
     const was = pendingSummary(pendingRef.current, hhRef.current);
     void markDraft(was?.draftId, "cancelled");
     bump();
@@ -632,6 +665,197 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     ctxRef.current = { ...ctxRef.current, partyId: d.party_id, partyName: d.party_name, measure: d.kind === "obligation" ? "to_pay" : "paid_out", at: Date.now() };
     confirmRetries.current = 0;
     await ask(fn, "confirm");
+  };
+
+  // ---------------------------------------------------------------- the agent (Sarvam tool calling)
+
+  /** What the agent is told: her people and customers with what they owe, her work, the entry on screen. */
+  const agentState = async (): Promise<AgentState> => {
+    const [worker, jobs, ledger] = await Promise.all([getWorker(), db.services.toArray(), db.ledger.toArray()]);
+    const hh = hhRef.current;
+    const owes = hh.filter((h) => !isEmployer(h)).map((h) => ({ partyId: h.id, left: toPayFor(ledger.filter((r) => r.party_id === h.id), h.id).left })).filter((o) => o.left > 0);
+    const p = pendingRef.current;
+    const pend = p?.batch ? p.batch.rows.map((r) => describeStep({ kind: "credit", name: r.name, charged: r.charged, received: r.received, date: p.batch!.date, item: "", credit: !!p.batch!.credit })).join("; ")
+      : p?.ledger ? describeStep({ kind: "ledger", money: p.ledger.kind, partyId: p.ledger.party_id, partyName: p.ledger.party_name, amount: p.ledger.amount, date: p.ledger.date, label: p.ledger.label })
+      : p?.draft ? describeStep({ kind: "entry", householdId: null, guess: hh.find((h) => h.id === p.draft!.household_id)?.display_name ?? p.draft.household_guess, type: p.draft.type ?? "work", amount: p.draft.amount, tasks: p.draft.tasks, date: p.draft.date })
+      : p?.salary ? `money_received ${hh.find((h) => h.id === p.salary!.household_id)?.display_name ?? "?"} ₹${p.salary.amount}`
+      : p?.hd ? `add_person ${p.hd.display_name}` : null;
+    const fresh = ctxRef.current.at && Date.now() - ctxRef.current.at < 10 * 60 * 1000;
+    return {
+      today: new Date(), households: hh, owes, engines: enginesOf(worker), pending: pend,
+      customers: creditByCustomer(jobs).map((c) => ({ name: c.name, left: c.left })),
+      history: historyRef.current.slice(0, -1), // her sentence itself goes as the user message
+      lastParty: fresh ? ctxRef.current.partyName ?? null : null,
+    };
+  };
+
+  /** A short answer to the question on screen stays with the fast rules ("haan", "500", "Sharma ji"). */
+  const plainAnswer = (text: string): boolean => {
+    const p = pendingRef.current;
+    if (!p) return false;
+    const mode = awaiting.current;
+    const words = text.trim().split(/\s+/).length;
+    const yn = answerYesNo(text);
+    const amt = parseAmountAnswer(text);
+    if (yn && words <= 3 && amt == null) return true; // "nahi, 450" is a correction: the agent reads it
+    if (amt != null && words <= 4 && (mode === "amount" || mode === "pay" || !!p.batch?.ask)) return true;
+    if (words <= 3 && (mode === "household" || mode === "party" || mode === "name" || mode === "type" || mode === "direction")) return true;
+    if (words <= 3 && p.batch?.rows.some((r) => !r.name.trim())) return true;
+    return false;
+  };
+
+  /** Reads her sentence with the agent and runs the first action. false = the rules take this turn. */
+  const agentTurn = async (text: string, g: number, source: "voice" | "typed"): Promise<boolean> => {
+    agentTried.current = false;
+    if (plainAnswer(text)) return false;
+    if (DETAIL_WORDS.test(text) && insightRef.current) return false;
+    if (OFFLINE() || labControls().llm === "off") return false;
+    const keys = await getKeys();
+    if (!keys.sarvam || g !== turnGen.current) return g !== turnGen.current;
+    const state = await agentState();
+    const r = await agentPlan(text, state, keys);
+    if (g !== turnGen.current) return true; // she moved on while we waited
+    if (!r) return false; // no answer in time: the rules read it
+    agentTried.current = true;
+    const steps = planSteps(r.actions, text, state);
+    if (!steps.length || steps[0].kind === "none") return false; // side talk or unclear: the rules (and "not understood") as before
+    sourceRef.current = source;
+    agentQueue.current = steps.slice(1);
+    if (!(await runStep(steps[0], text, true))) { agentQueue.current = []; return false; }
+    await drain(text);
+    return true;
+  };
+
+  /** Without the model: the credit book's own rules ("Ramesh ne 500 udhaar liya", "Ramesh pe 500 baaki"). */
+  const creditTurn = async (text: string, g: number, source: "voice" | "typed"): Promise<boolean> => {
+    if (agentTried.current || plainAnswer(text)) return false; // the agent already decided, or it is an answer
+    const [worker, jobs] = await Promise.all([getWorker(), db.services.toArray()]);
+    if (g !== turnGen.current) return true;
+    const st = creditRule(text, hhRef.current, creditByCustomer(jobs), enginesOf(worker), new Date());
+    if (!st) return false;
+    sourceRef.current = source;
+    agentQueue.current = [];
+    return runStep(st, text, true);
+  };
+
+  /** Run queued actions until one needs her yes (that one waits on screen; confirmPending continues). */
+  const drain = async (text: string) => {
+    while (!pendingRef.current && agentQueue.current.length) {
+      const st = agentQueue.current.shift()!;
+      await runStep(st, text, false);
+    }
+  };
+  agentNext.current = async () => { await drain(lastAgentText.current); };
+  const lastAgentText = useRef("");
+
+  /** One action -> the same dialogue the rules use (ask what is missing, read back, save on yes). */
+  const runStep = async (st: Step, text: string, first: boolean): Promise<boolean> => {
+    lastAgentText.current = text;
+    const lng = heardRef.current;
+    const p = first ? pendingRef.current : null; // a correction keeps the draft's id, so it saves once
+    setInsight(null);
+    switch (st.kind) {
+      case "credit": {
+        const batch: ServiceBatch = {
+          id: p?.batch?.id ?? uid("job"), date: st.date, raw: text, language: lng, credit: st.credit || undefined, item: st.item || undefined,
+          rows: [{ name: st.name ?? "", charged: st.charged, received: st.received, unspecified: null }],
+          ask: st.charged == null && st.received == null ? (st.credit ? "charged" : "received") : undefined,
+        };
+        if (st.name) ctxRef.current = { ...ctxRef.current, partyId: null, partyName: st.name, at: Date.now() };
+        await reviewBatch(batch);
+        return true;
+      }
+      case "entry": {
+        const tasks = st.type === "work" ? findTasks([text, ...st.tasks].join(" ")) : [];
+        await completeDraft({ ...(p?.draft?.id ? { id: p.draft.id } : {}), household_id: st.householdId, household_guess: st.guess, date: st.date, type: st.type, tasks, amount: st.amount, raw_text: text, confidence: 0.9 });
+        return true;
+      }
+      case "salary": {
+        const h = hhRef.current.find((x) => x.id === st.householdId);
+        if (!h) return false;
+        let amount = st.amount;
+        if (amount == null) { // "tankhwah mil gayi": what was due this month
+          const month = st.date.slice(0, 7);
+          amount = computePayday(h, await householdMonthEntries(h.id, month), month, await householdMonthPayments(h.id, month)).pending || null;
+        }
+        if (!amount) return false;
+        const sd: SalaryDraft = { id: p?.salary?.id ?? uid("s"), household_id: h.id, pay_month: st.date.slice(0, 7), amount, date: st.date };
+        const fn = agentSay.moneyIn({ h, name: h.display_name }, amount, !!h.collect, lng);
+        setPend({ kind: "salary", salary: sd, readBack: fn });
+        ctxRef.current = { ...ctxRef.current, partyId: h.id, partyName: h.display_name, at: Date.now() };
+        confirmRetries.current = 0;
+        await ask(fn, "confirm");
+        return true;
+      }
+      case "ledger": {
+        await completeLedger({ id: p?.ledger?.id ?? uid("l"), kind: st.money, party_id: st.partyId, party_name: st.partyName, amount: st.amount, date: st.date, label: st.label, settles: undefined as unknown as null, raw_text: text, language: lng });
+        return true;
+      }
+      case "add": {
+        await completeHousehold({ display_name: st.name ?? "", aliases: [], monthly_pay: st.role === "person" ? 0 : st.monthly, agreed_tasks: [], allowed_leave_days: 2, role: st.role, ...(st.collect ? { collect: true } : {}) });
+        return true;
+      }
+      case "ask": return answerAsk(st);
+      case "day": {
+        const es = await entriesBetween(st.date, st.date);
+        await say((x) => todayPhrase(es, hhRef.current, x, st.date, new Date()), "answer", "llm");
+        voiceMode.current = false;
+        return true;
+      }
+      case "whatsapp": {
+        const h = st.partyId ? hhRef.current.find((x) => x.id === st.partyId) : undefined;
+        if (!h) { await say(st.partyName ? R.notSaved(st.partyName, lng) : agentSay.whose(lng), "answer"); return true; }
+        requestSend(h.id);
+        voiceAction.current = "nav"; // opened by voice: the page change does not cut the reply
+        controlsRef.current.navigate?.(`#/people/${encodeURIComponent(h.id)}`);
+        await new Promise((z) => setTimeout(z, 60));
+        await say(agentSay.whatsapp(h.display_name, lng), "info");
+        return true;
+      }
+      case "open": {
+        if (st.page === "person" && !st.partyId) return false;
+        const to = st.page === "person" ? "people" : st.page === "home" ? "assistant" : st.page;
+        voiceAction.current = "nav";
+        controlsRef.current.navigate?.(st.partyId && st.page === "person" ? `#/people/${encodeURIComponent(st.partyId)}` : PLACE[to]);
+        await new Promise((z) => setTimeout(z, 60));
+        await say(V.opened(to, lng, hhRef.current.find((h) => h.id === st.partyId)?.display_name), "info");
+        return true;
+      }
+      case "none": return false;
+    }
+  };
+
+  /** "Ramesh ka kitna baaki?", "kisne kitna udhaar liya?", "Sharma ji ka hisaab": the app's own sums, as before. */
+  const answerAsk = async (st: Extract<Step, { kind: "ask" }>): Promise<boolean> => {
+    const lng = heardRef.current;
+    const today = new Date();
+    const jobs = await db.services.toArray();
+    const book = creditByCustomer(jobs);
+    const customer = st.customer ?? (!st.partyId && st.partyName ? book.find((c) => c.key === nameKey(st.partyName!))?.name ?? null : null);
+    if (customer) {
+      const c = book.find((x) => x.key === nameKey(customer));
+      ctxRef.current = { ...ctxRef.current, partyId: null, partyName: customer, at: Date.now() };
+      voiceMode.current = false;
+      await say(CR.owes(customer, c?.given ?? 0, c?.paid ?? 0, lng), "answer", "llm");
+      return true;
+    }
+    if (!st.partyId) {
+      if (st.partyName) { await say(R.notSaved(st.partyName, lng), "answer", "llm"); return true; }
+      if (st.about === "they_owe_me" && book.length) { voiceMode.current = false; await say(CR.list(book, lng), "answer", "llm"); return true; }
+      if (st.about !== "i_owe" && st.about !== "spent") return false; // the rules answer the rest (totals, salary)
+    }
+    const h = st.partyId ? hhRef.current.find((x) => x.id === st.partyId) : undefined;
+    const emp = !!h && isEmployer(h);
+    const measure: Measure = st.about === "i_owe" ? "to_pay" : st.about === "spent" ? "paid_out" : st.about === "advance" ? "advance_in"
+      : st.about === "received" ? (emp ? "salary_received" : "paid_out") : emp ? "balance_due" : "to_pay";
+    const prev = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    const period = st.period === "this_month" ? monthKey(today) : st.period === "last_month" ? monthKey(prev) : "";
+    const a = await answerMoney({ measure, partyId: h?.id ?? null, partyName: h?.display_name ?? null, period, periodGiven: !!st.period }, hhRef.current, today, lng);
+    ctxRef.current = a.ctx;
+    setInsight(a.insight);
+    voiceMode.current = false;
+    await say(a.phrase, "answer", "llm");
+    return true;
   };
 
   /** The understanding layer. Returns true when it handled the turn. */
@@ -874,6 +1098,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       if(!isQuestion(text)) { await failed(); return; }
     }
     offer([]);
+    if (await agentTurn(text, g, source)) return;
+    if (await creditTurn(text, g, source)) return;
     if (await understand(text, g, source)) return;
     const question=isQuestion(text);
     if (question || /\b(total|hisaab|kul)\b|एकूण|कुल|हिसाब|हिशोब|ಲೆಕ್ಕ|ಒಟ್ಟು|கணக்கு|மொத்தம்|లెక్క|మొత్తం/i.test(text)) {
@@ -899,6 +1125,16 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (p?.batch) {
       const batch=p.batch;
       if(answerYesNo(text)==="cancel") return cancelPending();
+      // "Kitne?" -> "paanch sau": the amount goes in the column that was asked for.
+      const said=parseAmountAnswer(text);
+      if(batch.ask && said!==null && batch.rows.some(r=>r.charged===null&&r.received===null)) {
+        return reviewBatch({...batch,ask:undefined,rows:batch.rows.map(r=>r.charged===null&&r.received===null?{...r,[batch.ask!]:said}:r)});
+      }
+      // "Kisne liya?" -> "Ramesh": the name, without "ne/ko/se".
+      if(batch.credit && batch.rows.some(r=>!r.name.trim()) && said===null && !parseYesNo(text)) {
+        const name=text.replace(/[?.!।,]/g," ").split(/\s+/).filter(w=>w && !/^(ne|ko|se|ka|ki|ke|ji|ने|को|से|का|की|के)$/i.test(w)).slice(0,3).join(" ");
+        if(name) return reviewBatch({...batch,rows:batch.rows.map(r=>r.name.trim()?r:{...r,name:name.replace(/^\p{Ll}/u,c=>c.toUpperCase())})});
+      }
       if(text.trim().split(/\s+/).length<=3 && answerYesNo(text)==="yes" && batch.rows.every(completeRow)) return confirmPending();
       const unnamed=batch.rows.findIndex(r=>!r.name.trim());
       if(unnamed>=0 && !parseYesNo(text) && parseAmountAnswer(text)===null) {
@@ -1016,7 +1252,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (r.intent === "unknown" || r.confidence < 0.6 || checkIt) {
       const keys = await getKeys();
       if (g !== turnGen.current) return;
-      if ((keys.sarvam || keys.anthropic) && !OFFLINE() && labControls().llm !== "off") {
+      if ((keys.sarvam || keys.anthropic) && !OFFLINE() && labControls().llm !== "off" && !agentTried.current) {
         const llm = await llmParse(text, ctx.households, today, keys); // bounded (12 s, no retries)
         if (g !== turnGen.current) return; // she moved on while we waited
         if (llm && llm.intent !== "unknown" && llm.confidence > r.confidence) r = llm;
@@ -1064,7 +1300,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   const handle = useCallback(async (raw: string, source: "voice" | "typed", g: number, meta: TurnMeta = {}) => {
     if (g !== turnGen.current) return;
     // Answer in the language of these words (Sarvam's detection helps; a bare "haan" keeps the last one).
-    heardRef.current = spokenLanguage(raw, meta.heard, heardRef.current);
+    // With "always answer in my language" on (Settings), replies stay in the language she chose.
+    heardRef.current = readReplyLock() ? langRef.current : spokenLanguage(raw, meta.heard, heardRef.current);
     const engine = meta.engine ?? (source === "typed" ? "typed" : "voice");
     const tid = beginTrial({
       text: raw, source: source === "typed" ? "typed" : engine.startsWith("pod") ? "pod" : "mic", engine, lang: micLangRef.current,

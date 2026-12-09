@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { EmployerLang, Entry, Household, SalaryPayment, Worker } from "../lib/types";
 import { FROM_START } from "../lib/types";
@@ -12,7 +12,7 @@ import {
   addEntries, addPayment, deleteEntry, deletePayment, editEntry, editPayment, householdMonthEntries, householdMonthPayments,
   restoreEntry, restorePayment, setHouseholdWa, uid,
 } from "../lib/db";
-import { canPickContact, pickContactNumber, sendOnWhatsApp, showNumber, waNumber } from "../lib/whatsapp";
+import { canPickContact, pickContactNumber, sendOnWhatsApp, showNumber, takeSendRequest, waNumber } from "../lib/whatsapp";
 import type { PlayOutcome } from "../lib/speech";
 import { APP_URL, EntryForm, PaymentForm, TermsForm, shiftMonth } from "../components/HouseholdPage";
 import { Avatar, Icon, KindBadge } from "./icons";
@@ -36,6 +36,9 @@ export function HousePage({ id, worker, households, say, collect = false }: { id
   const [flash, setFlash] = useState("");
   const inMonth = useLiveQuery(() => householdMonthEntries(id, month), [id, month], []);
   const payments = useLiveQuery(() => householdMonthPayments(id, month), [id, month], []);
+  // "Sharma ji ko WhatsApp karo" from the assistant: send as if she tapped the button, once.
+  const sendRef = useRef<(() => void) | null>(null);
+  useEffect(() => { if (takeSendRequest(id)) setTimeout(() => sendRef.current?.(), 0); }, [id]);
   if (!h) return <div className="v4-empty"><strong>{t("notFound")}</strong><a className="v4-link" href="#/people">{t("back")}</a></div>;
 
   const p = computePayday(h, inMonth, month, payments);
@@ -63,6 +66,7 @@ export function HousePage({ id, worker, households, say, collect = false }: { id
     await sendOnWhatsApp(h.wa, message);
     note(TAP_SEND());
   };
+  sendRef.current = () => void send();
   const saveWaAndSend = async (wa: string) => {
     await setHouseholdWa(h.id, wa);
     setPanel(null);

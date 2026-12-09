@@ -1,6 +1,6 @@
 # Hand-over: continue Mera Hisaab in a new Claude session
 
-*Updated 9 Dec 2026 (first written 8 Dec). Paste the prompt at the bottom into the new session.*
+*Updated 9 Dec 2026, evening (first written 8 Dec). Paste the prompt at the bottom into the new session.*
 
 ## Where everything is
 
@@ -56,6 +56,29 @@
   - `src/lib/relay.live.test.ts`: the live-stream relay. Run it with `NODE_OPTIONS=--experimental-websocket`.
 
   `scripts/test-v4.mjs`: 297 browser checks pass.
+
+## Later on 9 Dec: the app understands free sentences (agent)
+
+Teammates reported: "someone took money and will pay later" was not saved (the app asked "price or received?"); "I chose Kannada but it answers in Hinglish"; "only works properly with a Sarvam key". Fixes:
+
+- **Agent** (`src/lib/agent.ts`): with a key or a login, every new sentence goes first to Sarvam chat (`sarvam-105b-conversations`, tool calling, 7 s limit).
+  - The model picks from 12 tools: `credit_given`, `money_received`, `i_owe`, `i_paid`, `job_done`, `work_day`, `add_person`, `ask_money`, `ask_day`, `send_whatsapp`, `open_page`, `nothing_to_do`.
+  - The prompt carries her people, balances, today, the open draft and the last 6 lines.
+  - The app checks every argument (`readAction`), maps it to its own records (`planSteps`), reads it back in her language from fixed templates, and saves only on "yes". The model never does sums and never writes the reply.
+  - Two facts in one sentence are queued and read back one by one. "nahi, 450" corrects the open draft.
+  - When the model fails or is offline, the rules run as before.
+- **Credit book** ("udhaar"): someone takes goods or money → a credit row (`ServiceJob` with charged = credit, received = paid back).
+  - Read-back and balance phrases are in `src/lib/replies/credit.ts`. The card says "Credit given (they owe you)", and credit and job cards now have the Yes button.
+  - **Without the model**, `src/lib/creditRules.ts` reads clear credit sentences in six languages ("Ramesh ne 500 udhaar liya", "Ramesh pe 500 baaki", "Suresh owes me 500", "ರಮೇಶ್ 500 ಸಾಲ ತೆಗೆದುಕೊಂಡರು", "Ramesh ne 200 lauta diye"). It leaves alone her own udhaar, advances and lists of jobs.
+- **Language:**
+  - Settings has a new switch, **"Always answer in this language"** (`src/lib/replyLang.ts`). It is off by default: replies still follow the language she speaks.
+  - Short Hinglish ("Suresh ne 400 liye") now switches back from Kannada; two Hindi grammar words are enough.
+- "Send to Sharma ji on WhatsApp" by voice opens the person's page and starts the send. Pages opened by the agent are announced, not cut off.
+- **Tests:** 815 pass.
+  - `src/lib/agent.test.ts` and `src/lib/creditRules.test.ts`.
+  - `scripts/test-agent.mjs`: the whole conversation in headless Chrome with recorded model answers, at no cost. It covers credit, paid back, "who owes me", two at once, Kannada, a correction, a new house, WhatsApp, the model failing, and the language switch.
+  - `src/lib/agent.live.test.ts` (38 sentences in 7 languages against real Sarvam, ≥ 90 % right; needs `LIVE_CLOUD=1`, about ₹1–2). Run on 9 Dec: 36/38 right, median 0.38 s, slowest 1.8 s. The two misses (a question without the name) were then fixed in the app, but not re-run live.
+- **Not verified:** the agent on the phone (the build is installed on the vivo, not yet tried).
 
 ## Earlier (8 Dec)
 
@@ -133,8 +156,9 @@ The Claude session may run as Windows user **flow2**, which cannot read user **U
 > - `docs/offline-voice-benchmark.md`.
 >
 > Current state and what I want next (deadline 13 Dec):
-> 1. **Check on my phone:** a spoken Kannada turn through the new live relay (words should appear while I speak), and "Send on WhatsApp" to a real number. Then fix the slow phone voice start (cache the TTS voices in `Speaker.kt`).
-> 2. **Hackathon:** help me pick the target customer segment from `customer-segments.md`, then work through the top-10 "things to do to win" in `win-plan.md`: pitch, demo script (account, kinds of work, 11 languages, WhatsApp send, live Sarvam), proof wall, Q&A prep and the deck update.
-> 3. **Housekeeping:** rotate the two Sarvam keys after the finale; get native-speaker reviews of the translations.
+> 1. **The agent:** try credit sentences on my phone ("Ramesh ne 500 udhaar liya, baad mein dega").
+> 2. **Check on my phone:** a spoken Kannada turn through the new live relay (words should appear while I speak), and "Send on WhatsApp" to a real number. Then fix the slow phone voice start (cache the TTS voices in `Speaker.kt`).
+> 3. **Hackathon:** help me pick the target customer segment from `customer-segments.md`, then work through the top-10 "things to do to win" in `win-plan.md`: pitch, demo script (account, kinds of work, 11 languages, WhatsApp send, live Sarvam), proof wall, Q&A prep and the deck update.
+> 4. **Housekeeping:** rotate the two Sarvam keys after the finale; get native-speaker reviews of the translations.
 >
 > Rules: never read or print secrets (`.env`, keystore); ask before spending Sarvam credits, driving apps on my phone, committing or pushing; remind me that translations need a native-speaker review. Keep a short task list and tell me plainly what is verified and what isn't.

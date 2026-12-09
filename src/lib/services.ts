@@ -1,3 +1,4 @@
+import { credit } from "./replies/credit";
 import { normalize, comparable } from "./normalize";
 import { findNumbers, formatINR, isMoneyRun, spokenNumber } from "./numbers";
 import { resolveDate } from "./dates";
@@ -17,6 +18,12 @@ export interface ServiceBatch {
   raw: string;
   language: ScreenLang;
   rows: ServiceRow[];
+  /** Credit book (udhaar): "price" is credit she gave, "received" is what came back. Read back as udhaar. */
+  credit?: boolean;
+  /** What was taken on credit ("rice"), said in the read-back only. */
+  item?: string;
+  /** The amount was not said: the next number she says goes in this column. */
+  ask?: "charged" | "received";
 }
 export interface ServiceJob extends ServiceRow {
   id: string;
@@ -132,6 +139,15 @@ export function money(n: number, l: ScreenLang, speech: boolean) {
   return speech ? spokenNumber(n, l) + " " + ({ en: "rupees", hi: "रुपये", mr: "रुपये", kn: "ರೂಪಾಯಿ", ta: "ரூபாய்", te: "రూపాయలు" }[l]) : "₹" + formatINR(n);
 }
 export function batchPhrase(batch: ServiceBatch): PhraseFn {
+  const one = batch.rows.length === 1 ? batch.rows[0] : null;
+  if (batch.credit && one) {
+    const name = one.name.trim();
+    if (!name) return credit.who(batch.language);
+    if (one.charged == null && one.received == null) return credit.howMuch(batch.ask === "received" ? null : name, batch.language);
+    if (one.charged != null && one.received == null) return credit.took(name, one.charged, batch.item ?? "", batch.language);
+    if (one.received != null && one.charged == null) return credit.paid(name, one.received, batch.language);
+  }
+  if (one && batch.ask && one.charged == null && one.received == null && one.name.trim()) return credit.howMuch(null, batch.language);
   return localized((l, speech) => {
     const columns = ["charged", "received"] as const;
     const values = (r: ServiceRow) => columns.filter(k => r[k] !== null).map(k => money(r[k]!, l, speech) + " " + copy[k][l]);

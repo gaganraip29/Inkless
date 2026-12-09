@@ -14,6 +14,7 @@ import { AddHouseForm } from "../components/Home";
 import { HouseholdEditor } from "../components/Settings";
 import { Icon } from "./icons";
 import { OfflineVoice } from "./OfflineVoice";
+import { readReplyLock, writeReplyLock } from "../lib/replyLang";
 
 /** Settings, in the order she needs them: the natural voice first, then her name and languages, houses, backup. */
 export function SettingsPage({ worker, households, onWorker, screen, onScreen, onDemo, demo }: {
@@ -27,6 +28,7 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
   const [active, setActive] = useState<boolean | null>(null);
   const [quality, setQualityState] = useState<Quality>(getQuality());
   const [pasteHint, setPasteHint] = useState(false);
+  const [replyLock, setReplyLock] = useState(readReplyLock);
   const [restore, setRestore] = useState<{ backup: Backup; plan: RestorePlan; name: string } | null>(null);
   const [restoreErr, setRestoreErr] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -169,7 +171,13 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
             ))}
           </div>
         </div>
-        <p className="v4-fine">{tr({ en: "The app always answers in the language you speak, whatever is set here.", hi: "App hamesha usi bhasha mein jawaab deta hai jismein aap bolti hain.", mr: "तुम्ही ज्या भाषेत बोलता त्याच भाषेत ॲप नेहमी उत्तर देतं.", kn: "ಇಲ್ಲಿ ಏನೇ ಇಟ್ಟರೂ, ನೀವು ಮಾತಾಡುವ ಭಾಷೆಯಲ್ಲೇ ಆ್ಯಪ್ ಉತ್ತರಿಸುತ್ತದೆ.", ta: "இங்கே என்ன வைத்தாலும், நீங்கள் பேசும் மொழியிலேயே ஆப் பதில் சொல்லும்.", te: "ఇక్కడ ఏది పెట్టినా, మీరు మాట్లాడే భాషలోనే యాప్ జవాబు ఇస్తుంది." })}</p>
+        <label className="v4-check">
+          <input type="checkbox" checked={replyLock} onChange={(e) => { setReplyLock(e.target.checked); writeReplyLock(e.target.checked); }} data-testid="reply-lock" />
+          {tr({ en: "Always answer in this language", hi: "Hamesha isi bhasha mein jawaab do", mr: "नेहमी याच भाषेत उत्तर द्या", kn: "ಯಾವಾಗಲೂ ಇದೇ ಭಾಷೆಯಲ್ಲಿ ಉತ್ತರಿಸು", ta: "எப்போதும் இந்த மொழியிலேயே பதில் சொல்", te: "ఎప్పుడూ ఈ భాషలోనే జవాబు ఇవ్వు" })}
+        </label>
+        <p className="v4-fine">{replyLock
+          ? tr({ en: "You can still speak any language; the answer is always in this one.", hi: "Aap kisi bhi bhasha mein bol sakti hain; jawaab hamesha isi mein aayega.", mr: "तुम्ही कोणत्याही भाषेत बोलू शकता; उत्तर नेहमी याच भाषेत येईल.", kn: "ನೀವು ಯಾವ ಭಾಷೆಯಲ್ಲಾದರೂ ಮಾತಾಡಬಹುದು; ಉತ್ತರ ಯಾವಾಗಲೂ ಇದೇ ಭಾಷೆಯಲ್ಲಿ.", ta: "நீங்கள் எந்த மொழியிலும் பேசலாம்; பதில் எப்போதும் இந்த மொழியில்.", te: "మీరు ఏ భాషలోనైనా మాట్లాడవచ్చు; జవాబు ఎప్పుడూ ఈ భాషలోనే." })
+          : tr({ en: "Off: the app answers in the language of your last sentence.", hi: "Band: app aapke pichhle vaakya ki bhasha mein jawaab deta hai.", mr: "बंद: तुमच्या शेवटच्या वाक्याच्या भाषेत ॲप उत्तर देतं.", kn: "ಆಫ್: ನಿಮ್ಮ ಕೊನೆಯ ವಾಕ್ಯದ ಭಾಷೆಯಲ್ಲಿ ಆ್ಯಪ್ ಉತ್ತರಿಸುತ್ತದೆ.", ta: "அணைப்பு: உங்கள் கடைசி வாக்கியத்தின் மொழியில் ஆப் பதில் சொல்லும்.", te: "ఆఫ్: మీ చివరి వాక్యం భాషలో యాప్ జవాబు ఇస్తుంది." })}</p>
       </section>
 
       {/* 3. Houses. */}

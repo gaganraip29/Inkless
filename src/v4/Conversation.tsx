@@ -10,6 +10,7 @@ import { MoneyTable } from "../components/MoneyTable";
 import { householdLabel, taskLabelUi } from "../lib/phrases";
 import { stripIcons } from "../lib/shell";
 import { Icon, KindBadge, type IconName } from "./icons";
+import { completeRow } from "../lib/services";
 
 type Convo = ReturnType<typeof useConversation>;
 
@@ -56,6 +57,14 @@ function draftView(p: Pending, households: Household[], l: ScreenLang): DraftVie
   }
   if (p.kind === "salary" && p.salary) return { kind: "salary", what: tr({ en: "Salary received", hi: "Tankhwah mili", mr: "पगार मिळाला", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" }), who: name(p.salary.household_id), when: periodLabel(p.salary.date, l), amount: p.salary.amount, tasks: [] };
   if (p.batch) {
+    const one = p.batch.rows.length === 1 ? p.batch.rows[0] : null;
+    if (p.batch.credit && one) {
+      // Credit book: "Ramesh · udhaar diya ₹500" (they owe her) or "Ramesh · paise mile ₹200" (paid back).
+      const gave = one.charged != null || one.received == null;
+      return { kind: gave ? "owed" : "in", what: gave ? tr({ en: "Credit given (they owe you)", hi: "Udhaar diya (lena baaki)", mr: "उधार दिले (घेणे बाकी)", kn: "ಸಾಲ ಕೊಟ್ಟಿದ್ದು (ಬರಬೇಕು)", ta: "கடன் கொடுத்தது (வர வேண்டும்)", te: "అప్పు ఇచ్చింది (రావాలి)" })
+        : tr({ en: "Money received", hi: "Paise mile", mr: "पैसे मिळाले", kn: "ಹಣ ಸಿಕ್ಕಿತು", ta: "பணம் கிடைத்தது", te: "డబ్బు వచ్చింది" }),
+        who: one.name || "?", when: periodLabel(p.batch.date, l), amount: one.charged ?? one.received ?? null, tasks: [] };
+    }
     const rec = p.batch.rows.reduce((a, r) => a + (r.received ?? 0), 0);
     return { kind: "job", what: tr({ en: "Jobs", hi: "Kaam", mr: "कामे", kn: "ಕೆಲಸಗಳು", ta: "வேலைகள்", te: "పనులు" }), who: null, when: periodLabel(p.batch.date, l), amount: rec || null, tasks: [] };
   }
@@ -131,10 +140,10 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
           </div>
           {dv.amount != null && <p className="v4-entry-amt" data-testid="figure" data-value={dv.amount}>{rupees(dv.amount)}</p>}
           {dv.tasks.length > 0 && <div className="v4-entry-tasks">{dv.tasks.map((tk) => <span key={tk} className="v4-pill brand">{taskLabelUi(tk, l)}</span>)}</div>}
-          {p.batch && <MoneyTable testid="draft-jobs" model={jobsTable(p.batch.rows.map((r, i) => ({ ...r, id: `${p.batch!.id}-${i}`, date: p.batch!.date, raw: "" })), l, tr({ en: "Jobs to save", hi: "Save hone wale kaam", mr: "जतन होणारी कामे", kn: "ಉಳಿಸಬೇಕಾದ ಕೆಲಸಗಳು", ta: "சேமிக்க வேண்டிய வேலைகள்", te: "సేవ్ చేయాల్సిన పనులు" }))} />}
+          {p.batch && !p.batch.credit && <MoneyTable testid="draft-jobs" model={jobsTable(p.batch.rows.map((r, i) => ({ ...r, id: `${p.batch!.id}-${i}`, date: p.batch!.date, raw: "" })), l, tr({ en: "Jobs to save", hi: "Save hone wale kaam", mr: "जतन होणारी कामे", kn: "ಉಳಿಸಬೇಕಾದ ಕೆಲಸಗಳು", ta: "சேமிக்க வேண்டிய வேலைகள்", te: "సేవ్ చేయాల్సిన పనులు" }))} />}
           {lastApp && <p className="v4-entry-ask">{turnText(lastApp)}</p>}
           <div className="v4-entry-actions">
-            {p.readBack && !p.batch
+            {p.readBack && (!p.batch || p.batch.rows.every(completeRow))
               ? <button className="v4-btn yes big yes-btn" disabled={saving} onClick={() => void convo.confirmPending()} data-testid="save-draft"><Icon name="check" />{tr({ en: "Yes, save", hi: "Haan, save karo", mr: "हो, जतन करा", kn: "ಹೌದು, ಉಳಿಸಿ", ta: "ஆமா, சேமி", te: "అవును, సేవ్ చేయి" })}</button>
               : null}
             <a className="v4-btn" href="#/draft" data-testid="change-draft"><Icon name="edit" size={20} />{tr({ en: "Change", hi: "Badlo", mr: "बदला", kn: "ಬದಲಿಸಿ", ta: "மாற்று", te: "మార్చు" })}</a>

@@ -71,10 +71,12 @@ export function spokenLanguage(text: string, detected: ScreenLang | undefined, p
   }
   // After Kannada / Tamil / Telugu, Latin words switch the language only when the sentence is clearly in it:
   // at least three of its words, and at least half of all the words (names and loanwords do not count as English).
-  const clear = (n: number) => !southernPrev || (n >= 3 && n * 2 >= tokens.length);
-  if (mr > hg && mr >= en && mr > 0 && clear(mr)) return "mr";
-  if (hg > en && clear(hg)) return "hi";
-  if (en > hg && clear(en)) return "en";
+  // Hindi / Marathi grammar words ("ne", "liye", "dena", "ghetle") are never Kannada/Tamil/Telugu loanwords, so two
+  // of them switch a short sentence ("Suresh ne 400 liye"); English needs three, since loanwords are common.
+  const clear = (n: number, min: number) => !southernPrev || (n >= min && n * 2 >= tokens.length);
+  if (mr > hg && mr >= en && mr > 0 && clear(mr, 2)) return "mr";
+  if (hg > en && clear(hg, 2)) return "hi";
+  if (en > hg && clear(en, 3)) return "en";
   // Nothing clear in the words: Sarvam's ear decides, except that it never moves her off a southern language.
   return southernPrev ? prev : detected ?? prev;
 }
