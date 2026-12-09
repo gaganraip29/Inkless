@@ -73,8 +73,10 @@ export async function saveWorker(w: Worker): Promise<void> {
 }
 
 /** First run: the worker picks her spoken and screen languages. No households are added for her. */
-export async function firstRun(language: Lang, screen: ScreenLang, name = ""): Promise<Worker> {
+export async function firstRun(language: Lang, screen: ScreenLang, name = "", more: Pick<Worker, "categories" | "ui_choice"> = {}): Promise<Worker> {
   const w: Worker = { id: uid("w"), name, language, screen_language: screen, created_at: new Date().toISOString() };
+  if (more.categories?.length) w.categories = more.categories;
+  if (more.ui_choice && more.ui_choice !== screen) w.ui_choice = more.ui_choice;
   await db.meta.put({ key: "worker", value: w });
   return w;
 }
@@ -299,6 +301,22 @@ export async function restoreLedger(id: string): Promise<void> {
   await db.ledger.update(id, { deleted: false });
 }
 
+/** Personal expenses: one tap on a head (Ration, Rent…) and an amount. Each head is kept as a person she
+ *  pays, so the money-out maths, the records list and backups all work unchanged. */
+export async function saveSpend(head: string, name: string, amount: number, date: string, language: ScreenLang): Promise<LedgerEntry> {
+  if (!(amount > 0) || !Number.isSafeInteger(amount) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("incomplete");
+  const party = `spend-${head}`;
+  return db.transaction("rw", db.ledger, db.households, async () => {
+    if (!(await db.households.get(party))) await db.households.put(newHousehold(name, 0, { id: party, role: "person", agreed_tasks: [], terms: [] }));
+    const row: LedgerEntry = {
+      id: uid("l"), party_id: party, kind: "payment_out", amount, date, label: "spend", note: "", settles: null,
+      raw_text: "(tap)", language, created_at: new Date().toISOString(), source: "manual",
+    };
+    await db.ledger.add(row);
+    return row;
+  });
+}
+
 /** A salary payment from a voice "hisaab barabar" draft; the id comes from the draft so it saves once. */
 export async function saveSalaryOnce(p: Omit<SalaryPayment, "created_at">): Promise<void> {
   await db.transaction("rw", db.payments, async () => {
@@ -493,4 +511,16 @@ export async function resetAll(): Promise<void> {
     await db.meta.clear();
   });
   await clearVoiceCache(); // spoken replies can hold household names and amounts
+}
+
+/** Saves (or clears, with "") the WhatsApp number of one house, tenant or student. */
+export async function setHouseholdWa(id: string, wa: string): Promise<void> {
+  await db.transaction("rw", db.households, async () => {
+    const h = await db.households.get(id);
+    if (!h) return;
+    const next = { ...h };
+    if (wa) next.wa = wa;
+    else delete next.wa;
+    await db.households.put(next);
+  });
 }

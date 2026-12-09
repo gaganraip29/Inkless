@@ -12,7 +12,7 @@
 //    "Saved" is shown only after the write succeeded; a failed write keeps the draft on screen
 import { useCallback, useEffect, useRef, useState } from "react";
 import { lookup, periodOf, type Choice } from "./lib/lookup";
-import { batchPhrase, completeRow, isQuestion, languageOf, mentions, moneyKind, parseServices, serviceDate, type ServiceBatch } from "./lib/services";
+import { batchPhrase, completeRow, isQuestion, mentions, moneyKind, parseServices, serviceDate, type ServiceBatch } from "./lib/services";
 import { saveServiceBatch, saveLedgerDraft, saveSalaryOnce, householdMonthEntries, householdMonthPayments } from "./lib/db";
 import { resolve, withClarification, findParty, guessName, amountOf, type ConvContext } from "./lib/assistant";
 import { answerMoney, ledgerReadBack, partyLabel, type Insight, type LedgerDraft } from "./lib/answers";
@@ -210,8 +210,9 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   const bump = () => ++turnGen.current;
   /** Hindi or Marathi for phrases that exist only in those two: her last language (English -> her own). */
   const lang = (): Lang => (heardRef.current === "en" ? langRef.current : heardRef.current);
-  /** Language for a read-back: the language of her words, else the language she last spoke. */
-  const replyLangOf = (raw: string) => languageOf(raw && raw !== "(added by hand)" ? raw : "", heardRef.current);
+  /** Language for a read-back: the language she is speaking now (set once per turn by spokenLanguage, and kept
+   *  until she clearly speaks another one). Never re-guessed from loanwords: "advance" in Kannada is Kannada. */
+  const replyLangOf = (_raw?: string): ScreenLang => heardRef.current;
   /** Households the voice can match: real ones first, so a demo "Sharma ji" never wins over hers. */
   const voiceHouseholds = () => [...hhRef.current].sort((a, b) => Number(!!a.demo) - Number(!!b.demo));
 
@@ -638,7 +639,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     const today = new Date();
     const p = pendingRef.current;
     const mode = awaiting.current;
-    const replyLang = () => languageOf(text, heardRef.current);
+    const replyLang = () => heardRef.current;
 
     // "Aaj kahan kaam kiya?" / "Where did I work today?" is the daily recap (FR-18),
     // never a follow-up about the last household that was discussed.
@@ -847,7 +848,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       // Not understood: first a relevant example, then a way out ("madad") - never a dead end.
       fails.current = prevFails + 1;
       voiceMode.current = sessionRef.current;
-      const l = languageOf(text, heardRef.current);
+      const l = heardRef.current;
       const topic = /advance|udhaar|uchal|diya|diye|mila|mile|dena|paid|owe|₹|\d|एडवांस|उचल|दिए|मिला|देना|रुपये|पैसे/i.test(text) ? "money" : /add|jod|naya ghar|new house|जोड|नया घर|नवीन घर/i.test(text) ? "add" : "general";
       const name = hhRef.current.find((h) => isEmployer(h))?.display_name ?? "Sharma ji";
       await say(fails.current >= 2 ? V.stillNotUnderstood(l) : V.notUnderstood(l, topic, name), "error");
@@ -928,7 +929,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       if (sideTalk) {
         confirmRetries.current += 1;
         if (confirmRetries.current >= 2) return leaveUnconfirmed();
-        return ask(V.sideTalk(languageOf(text, heardRef.current)), "confirm");
+        return ask(V.sideTalk(heardRef.current), "confirm");
       }
       if (p.kind === "household") {
         if (yn === "no") return cancelPending();
@@ -1004,7 +1005,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (!question && r.intent !== "add_household" && !ctx.households.some(h=>[h.display_name,...h.aliases].some(n=>mentions(text,n))) &&
       !/ji\b|जी|chutti|छुट्टी|सुट्टी|bartan|jhaadu/i.test(text)) {
       const rows=parseServices(text);
-      if(rows) return reviewBatch({id:uid("job"),date:serviceDate(text,today),raw:text,rows,language:languageOf(text,heardRef.current)});
+      if(rows) return reviewBatch({id:uid("job"),date:serviceDate(text,today),raw:text,rows,language:heardRef.current});
     }
     // The language model: always when the rules are unsure; in Best mode also to check any sentence that
     // is not crystal clear (long, several names or amounts: often someone else talking in between).

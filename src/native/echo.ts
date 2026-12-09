@@ -43,6 +43,10 @@ export interface EchoPlugin {
   // Test lab: write a file to the app's cache in pieces, then open the share sheet for it
   fileWrite(o: { name: string; data: string; append: boolean }): Promise<void>;
   fileShare(o: { name: string; mime: string; title?: string }): Promise<void>;
+  // "Send on WhatsApp": opens one person's chat with the message typed in (phone: digits with country code)
+  openWhatsApp(o: { phone: string; text: string }): Promise<{ app: string }>;
+  // Android's contact picker: one number, no contacts permission
+  pickContact(): Promise<{ phone?: string; name?: string; cancelled?: boolean }>;
   // phone microphone
   startRecognition(o: { lang: string; preferOffline?: boolean }): Promise<void>;
   stopRecognition(): Promise<void>;

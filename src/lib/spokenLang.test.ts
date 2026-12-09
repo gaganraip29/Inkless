@@ -31,6 +31,32 @@ describe("the app answers in the language she spoke", () => {
     expect(spokenLanguage("", "hi", "en")).toBe("hi");
   });
 
+  it("sticky: after Kannada, Tamil or Telugu, loanwords and names never switch to English", () => {
+    expect(spokenLanguage("Sharma advance received", undefined, "kn")).toBe("kn");
+    expect(spokenLanguage("Sharma 500 paid", "en", "kn")).toBe("kn");
+    expect(spokenLanguage("ok", "en", "kn")).toBe("kn");
+    expect(spokenLanguage("houdu", "en", "kn")).toBe("kn");
+    expect(spokenLanguage("illa", undefined, "kn")).toBe("kn");
+    expect(spokenLanguage("aama", "en", "ta")).toBe("ta");
+    expect(spokenLanguage("avunu", undefined, "te")).toBe("te");
+    expect(spokenLanguage("", "en", "kn")).toBe("kn");
+    expect(spokenLanguage("Sharma ji 500", "hi", "kn")).toBe("kn");
+  });
+
+  it("sticky: Kannada letters with English words in Latin letters are Kannada", () => {
+    expect(spokenLanguage("Sharma ಮನೆ advance ಕೊಟ್ಟರು", undefined, "hi")).toBe("kn");
+    expect(spokenLanguage("Sharma salary ಬಂತು", "en", "en")).toBe("kn");
+    expect(spokenLanguage("Mehta வீட்டில் sweeping முடிந்தது", undefined, "kn")).toBe("ta");
+  });
+
+  it("a clear sentence in another language does switch", () => {
+    expect(spokenLanguage("How much does Sharma owe me this month?", undefined, "kn")).toBe("en");
+    expect(spokenLanguage("Sharma ji ke yahan aaj kaam ho gaya", undefined, "kn")).toBe("hi");
+    expect(spokenLanguage("शर्मा जी से कितना मिला", undefined, "kn")).toBe("hi");
+    expect(spokenLanguage("ಶರ್ಮಾ ಮನೆಯಲ್ಲಿ ಕೆಲಸ ಆಯ್ತು", undefined, "en")).toBe("kn");
+    expect(spokenLanguage("శర్మ ఇంట్లో పని అయింది", undefined, "kn")).toBe("te");
+  });
+
   it("Sarvam's codes", () => {
     expect(fromSarvamLang("mr-IN")).toBe("mr");
     expect(fromSarvamLang("en-IN")).toBe("en");

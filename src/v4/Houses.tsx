@@ -1,176 +1,188 @@
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { isEmployer, type Household, type Worker } from "../lib/types";
+import { isEmployer, type Household, type ScreenLang, type Worker } from "../lib/types";
 import { getUi, tr } from "../lib/i18n";
-import { householdLabel, taskLabelUi, type PhraseFn } from "../lib/phrases";
+import { householdLabel, type PhraseFn } from "../lib/phrases";
 import { formatINR } from "../lib/numbers";
 import { db, entriesForMonth, paymentsForMonth } from "../lib/db";
 import { toPay } from "../lib/ledger";
-import { computePayday, termsFor } from "../lib/payday";
+import { computePayday } from "../lib/payday";
 import { monthKey } from "../lib/dates";
-import { nameKey } from "../lib/services";
+import { amountLabel, categoriesOf, categoryOf, creditByCustomer, PARTY, SPEND_HEADS, spendPartyId } from "../lib/categories";
 import type { PlayOutcome } from "../lib/speech";
 import { AddHouseForm } from "../components/Home";
 import { JobDetail, MoneyOut, PersonDetail } from "../components/People";
 import { HousePage } from "./HousePage";
+import { enginesInOrder, isSpendParty, partyFor, splitParties } from "./Work";
 import { Avatar, Icon } from "./icons";
 
-type Tab = "houses" | "people" | "jobs";
+type Tr = Record<ScreenLang, string>;
+type Tab = "houses" | "fees" | "customers" | "people" | "spend";
+const inr = (n: number) => `₹${formatINR(n)}`;
 
-/** Houses: every home she works at (and, once she has them, people she owes and service jobs). */
+/** The second tab: the people her money comes from (houses, tenants, students, customers), the people she pays,
+ *  and her expenses. Only the lists that fit her work, or that already have something in them, are shown. Each
+ *  row is a name and one status; the details are one tap away. */
 export function Houses({ sel, worker, households, say }: { sel: string | null; worker: Worker; households: Household[]; say: (fn: PhraseFn, kind?: "answer") => Promise<PlayOutcome> }) {
   const l = getUi();
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState<Tab>("houses");
-  const [adding, setAdding] = useState<"employer" | "person" | null>(null);
+  const [picked, setTab] = useState<Tab | null>(null);
+  const [adding, setAdding] = useState(false);
   const ledger = useLiveQuery(() => db.ledger.toArray(), [], []);
   const services = useLiveQuery(() => db.services.toArray(), [], []);
   const month = monthKey(new Date());
   const monthEntries = useLiveQuery(() => entriesForMonth(month), [month], []);
   const monthPayments = useLiveQuery(() => paymentsForMonth(month), [month], []);
-  const jobs = useMemo(() => {
-    const m = new Map<string, { key: string; name: string; count: number; received: number }>();
-    for (const j of services) {
-      const k = nameKey(j.name);
-      const cur = m.get(k) ?? { key: k, name: j.name, count: 0, received: 0 };
-      cur.count++; cur.received += j.received ?? 0;
-      m.set(k, cur);
-    }
-    return [...m.values()];
-  }, [services]);
+  const engines = enginesInOrder(worker);
+  const customers = useMemo(() => creditByCustomer(services), [services]);
 
   const selJob = sel?.startsWith("job/") ? decodeURIComponent(sel.slice(4)) : null;
   const selHouse = sel && !selJob ? households.find((h) => h.id === sel) : undefined;
+  const { salary, fees } = splitParties(households, engines);
   if (selHouse && isEmployer(selHouse)) {
-    return <><HousePage id={selHouse.id} worker={worker} households={households} say={say} /><div className="v4-moneyout"><MoneyOut h={selHouse} /></div></>;
+    return <><HousePage id={selHouse.id} worker={worker} households={households} say={say} collect={fees.some((h) => h.id === selHouse.id)} /><div className="v4-moneyout"><MoneyOut h={selHouse} /></div></>;
   }
   if (selHouse || selJob || sel) {
     return (
       <div className="v4-page v4-classic-detail">
-        <a className="v4-back" href="#/people"><Icon name="left" size={20} />{tr({ en: "Houses", hi: "Ghar", mr: "घरं", kn: "ಮನೆಗಳು", ta: "வீடுகள்", te: "ఇళ్ళు" })}</a>
+        <a className="v4-back" href="#/people"><Icon name="left" size={20} />{tr({ en: "Back", hi: "Peeche", mr: "मागे", kn: "ಹಿಂದೆ", ta: "பின்", te: "వెనుకకు" })}</a>
         {selHouse ? <PersonDetail h={selHouse} /> : selJob ? <JobDetail jobKey={selJob} /> : <p className="v4-card">{tr({ en: "Not found.", hi: "Nahi mila.", mr: "सापडले नाही.", kn: "ಸಿಗಲಿಲ್ಲ.", ta: "கிடைக்கவில்லை.", te: "దొరకలేదు." })}</p>}
       </div>
     );
   }
 
-  const employers = households.filter(isEmployer);
-  const people = households.filter((h) => !isEmployer(h));
-  const showTabs = people.length > 0 || jobs.length > 0;
+  const people = households.filter((h) => !isEmployer(h) && !isSpendParty(h));
+  const salaryParty = PARTY[partyFor(worker, "salary")];
+  const feeParty = PARTY[partyFor(worker, "fees")];
+  const tabs: { id: Tab; label: Tr; count: number }[] = [];
+  for (const e of engines) {
+    if (e === "salary" && !tabs.some((x) => x.id === "houses")) tabs.push({ id: "houses", label: salaryParty.many, count: salary.length });
+    if (e === "fees") tabs.push({ id: "fees", label: feeParty.many, count: fees.length });
+    if ((e === "jobs" || e === "credit") && !tabs.some((x) => x.id === "customers")) tabs.push({ id: "customers", label: PARTY.customer.many, count: customers.length });
+    if (e === "spend") tabs.push({ id: "spend", label: PARTY.expense.many, count: SPEND_HEADS.length });
+  }
+  // Saved earlier under another kind of work: still shown, never hidden.
+  if (salary.length && !tabs.some((x) => x.id === "houses")) tabs.push({ id: "houses", label: salaryParty.many, count: salary.length });
+  if (customers.length && !tabs.some((x) => x.id === "customers")) tabs.push({ id: "customers", label: PARTY.customer.many, count: customers.length });
+  if (people.length) tabs.push({ id: "people", label: { en: "People you pay", hi: "Jinhe dena hai", mr: "ज्यांना द्यायचे", kn: "ನೀವು ಕೊಡಬೇಕಾದವರು", ta: "நீங்கள் தர வேண்டியவர்கள்", te: "మీరు ఇవ్వాల్సిన వారు" }, count: people.length });
+  const tab: Tab = picked && tabs.some((x) => x.id === picked) ? picked : tabs[0]?.id ?? "houses";
+  const current = tabs.find((x) => x.id === tab);
+  const title = tabs.length === 1 && current ? tr(current.label) : tr(PARTY[categoryOf(categoriesOf(worker)[0]).party].many);
   const match = (s: string) => !q.trim() || s.toLowerCase().includes(q.trim().toLowerCase());
-  const total = employers.length + people.length + jobs.length;
-  const title = showTabs ? tr({ en: "Houses & people", hi: "Ghar aur log", mr: "घरं आणि लोक", kn: "ಮನೆಗಳು ಮತ್ತು ಜನರು", ta: "வீடுகள் & ஆட்கள்", te: "ఇళ్ళు & వ్యక్తులు" }) : tr({ en: "Houses", hi: "Ghar", mr: "घरं", kn: "ಮನೆಗಳು", ta: "வீடுகள்", te: "ఇళ్ళు" });
+  const canAdd = tab === "houses" || tab === "fees" || tab === "people";
+  const feeCat = categoriesOf(worker).map(categoryOf).find((c) => c.engine === "fees");
+
+  const addLabel: Tr = tab === "people" ? { en: "Add person", hi: "Vyakti jodo", mr: "व्यक्ती जोडा", kn: "ವ್ಯಕ್ತಿ ಸೇರಿಸಿ", ta: "நபரைச் சேர்", te: "వ్యక్తిని చేర్చు" }
+    : { en: `Add ${(tab === "fees" ? feeParty : salaryParty).one.en.toLowerCase()}`, hi: `${(tab === "fees" ? feeParty : salaryParty).one.hi} jodo`, mr: `${(tab === "fees" ? feeParty : salaryParty).one.mr} जोडा`, kn: `${(tab === "fees" ? feeParty : salaryParty).one.kn} ಸೇರಿಸಿ`, ta: `${(tab === "fees" ? feeParty : salaryParty).one.ta} சேர்`, te: `${(tab === "fees" ? feeParty : salaryParty).one.te} చేర్చు` };
+
+  const monthRow = (h: Household, collect: boolean) => {
+    const pd = computePayday(h, monthEntries, month, monthPayments);
+    const owes = toPay(ledger, h.id).left;
+    return (
+      <li key={h.id}>
+        <a className="v4-row" href={`#/people/${encodeURIComponent(h.id)}`} data-testid={`person-${h.id}`}>
+          <Avatar name={h.display_name} size={48} />
+          <span className="v4-row-main">
+            <span className="v4-row-title">{householdLabel(h, l)}</span>
+            {owes > 0 && <span className="v4-row-sub">{tr({ en: "You owe", hi: "Aapko dena", mr: "तुम्हाला द्यायचे", kn: "ನೀವು ಕೊಡಬೇಕು", ta: "நீங்கள் தர வேண்டியது", te: "మీరు ఇవ్వాలి" })} {inr(owes)}</span>}
+          </span>
+          {pd.pending > 0
+            ? <span className="v4-pill owed">{inr(pd.pending)} {collect ? tr({ en: "due", hi: "baaki", mr: "बाकी", kn: "ಬಾಕಿ", ta: "பாக்கி", te: "బాకీ" }) : tr({ en: "to get", hi: "milna", mr: "मिळायचे", kn: "ಸಿಗಬೇಕು", ta: "பாக்கி", te: "రావాలి" })}</span>
+            : pd.due > 0 ? <span className="v4-pill in"><Icon name="check" size={14} />{tr({ en: "Paid", hi: "Mil gaya", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದೆ", ta: "கிடைத்தது", te: "వచ్చింది" })}</span> : null}
+          <Icon name="right" className="chev" />
+        </a>
+      </li>
+    );
+  };
+  const empty = (text: Tr) => <li className="v4-empty">{tr(text)}</li>;
 
   return (
     <div className="v4-page" data-testid="houses">
       <header className="v4-page-head">
         <h1>{title}</h1>
-        <button className="v4-btn primary small" onClick={() => setAdding(adding ? null : tab === "people" ? "person" : "employer")} aria-expanded={!!adding}
-          data-testid={tab === "people" ? "add-person" : "add-household"}>
-          <Icon name={adding ? "x" : "plus"} size={20} />{adding ? tr({ en: "Close", hi: "Band", mr: "बंद", kn: "ಮುಚ್ಚಿ", ta: "மூடு", te: "మూసివేయి" }) : tab === "people" ? tr({ en: "Person", hi: "Vyakti", mr: "व्यक्ती", kn: "ವ್ಯಕ್ತಿ", ta: "நபர்", te: "వ్యక్తి" }) : tr({ en: "Add house", hi: "Ghar jodo", mr: "घर जोडा", kn: "ಮನೆ ಸೇರಿಸಿ", ta: "வீட்டைச் சேர்", te: "ఇల్లు చేర్చు" })}
-        </button>
+        {canAdd && (
+          <button className="v4-btn primary small" onClick={() => setAdding(!adding)} aria-expanded={adding} data-testid={tab === "people" ? "add-person" : "add-household"}>
+            <Icon name={adding ? "x" : "plus"} size={20} />{adding ? tr({ en: "Close", hi: "Band", mr: "बंद", kn: "ಮುಚ್ಚಿ", ta: "மூடு", te: "మూసివేయి" }) : tr(addLabel)}
+          </button>
+        )}
       </header>
 
-      {adding && (
+      {adding && canAdd && (
         <section className="v4-card v4-add-card">
-          <h2 className="v4-card-title"><Icon name={adding === "person" ? "user" : "house"} size={22} />{adding === "person" ? tr({ en: "Add a person", hi: "Vyakti jodiye", mr: "व्यक्ती जोडा", kn: "ವ್ಯಕ್ತಿ ಸೇರಿಸಿ", ta: "நபரைச் சேர்", te: "వ్యక్తిని చేర్చు" }) : tr({ en: "Add a house", hi: "Ghar jodiye", mr: "घर जोडा", kn: "ಮನೆ ಸೇರಿಸಿ", ta: "வீட்டைச் சேர்", te: "ఇల్లు చేర్చు" })}</h2>
-          <AddHouseForm role={adding} onAdded={(id) => { setAdding(null); window.location.hash = `#/people/${encodeURIComponent(id)}`; }} />
+          <h2 className="v4-card-title"><Icon name={tab === "houses" && salaryParty === PARTY.house ? "house" : "user"} size={22} />{tr(addLabel)}</h2>
+          <AddHouseForm role={tab === "people" ? "person" : "employer"} collect={tab === "fees"}
+            nameLabel={tab === "fees" ? `${tr(feeParty.one)} · ${tr({ en: "Name", hi: "Naam", mr: "नाव", kn: "ಹೆಸರು", ta: "பெயர்", te: "పేరు" })}` : undefined}
+            payLabel={tab === "fees" && feeCat ? tr(amountLabel(feeCat)) : undefined}
+            onAdded={(id) => { setAdding(false); window.location.hash = `#/people/${encodeURIComponent(id)}`; }} />
         </section>
       )}
 
-      {showTabs && (
+      {tabs.length > 1 && (
         <div className="v4-seg" role="tablist">
-          {(["houses", "people", "jobs"] as Tab[]).map((x) => (
-            <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : ""} onClick={() => { setTab(x); setAdding(null); }}>
-              {tr({ houses: { en: "Houses", hi: "Ghar", mr: "घरं", kn: "ಮನೆಗಳು", ta: "வீடுகள்", te: "ఇళ్ళు" }, people: { en: "People", hi: "Log", mr: "लोक", kn: "ಜನರು", ta: "ஆட்கள்", te: "వ్యక్తులు" }, jobs: { en: "Jobs", hi: "Kaam", mr: "कामे", kn: "ಕೆಲಸಗಳು", ta: "வேலைகள்", te: "పనులు" } }[x])}
-            </button>
+          {tabs.map((x) => (
+            <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? "on" : ""} onClick={() => { setTab(x.id); setAdding(false); setQ(""); }} data-testid={`tab-${x.id}`}>{tr(x.label)}</button>
           ))}
         </div>
       )}
-      {total > 6 && (
+      {(current?.count ?? 0) > 6 && (
         <label className="v4-search" style={{ marginTop: 12 }}>
           <Icon name="search" size={20} />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr({ en: "Find by name", hi: "Naam se khojein", mr: "नावाने शोधा", kn: "ಹೆಸರಿನಿಂದ ಹುಡುಕಿ", ta: "பெயரால் தேடு", te: "పేరుతో వెతుకు" })} data-testid="people-search" aria-label={tr({ en: "Find", hi: "Khojein", mr: "शोधा", kn: "ಹುಡುಕಿ", ta: "தேடு", te: "వెతుకు" })} />
         </label>
       )}
 
-      {tab === "houses" && (
-        employers.length === 0 ? (
-          <div className="v4-empty">
-            <span className="v4-empty-ic"><Icon name="house" size={36} /></span>
-            <strong>{tr({ en: "No houses yet", hi: "Abhi koi ghar nahi", mr: "अजून घर नाही", kn: "ಇನ್ನೂ ಮನೆಗಳಿಲ್ಲ", ta: "இன்னும் வீடுகள் இல்லை", te: "ఇంకా ఇళ్ళు లేవు" })}</strong>
-            {tr({ en: "Add the homes you work at. Then tap the mic and say what you did.", hi: "Jin gharon mein kaam karti hain unhe jodiye. Phir mic dabakar boliye.", mr: "ज्या घरांमध्ये काम करता ती जोडा. मग माइक दाबून सांगा.", kn: "ನೀವು ಕೆಲಸ ಮಾಡುವ ಮನೆಗಳನ್ನು ಸೇರಿಸಿ. ನಂತರ ಮೈಕ್ ಒತ್ತಿ ಏನು ಮಾಡಿದಿರಿ ಎಂದು ಹೇಳಿ.", ta: "நீங்கள் வேலை செய்யும் வீடுகளைச் சேருங்கள். பிறகு மைக்கைத் தொட்டு என்ன செய்தீர்கள் என்று சொல்லுங்கள்.", te: "మీరు పని చేసే ఇళ్ళు చేర్చండి. తర్వాత మైక్ నొక్కి ఏం చేశారో చెప్పండి." })}
-            {!adding && <button className="v4-btn primary" onClick={() => setAdding("employer")}><Icon name="plus" size={20} />{tr({ en: "Add house", hi: "Ghar jodo", mr: "घर जोडा", kn: "ಮನೆ ಸೇರಿಸಿ", ta: "வீட்டைச் சேர்", te: "ఇల్లు చేర్చు" })}</button>}
-          </div>
-        ) : (
-          <ul className="v4-list cards" style={{ marginTop: 12 }} aria-label={title}>
-            {employers.filter((h) => match(`${h.display_name} ${h.aliases.join(" ")}`)).map((h) => {
-              const pd = computePayday(h, monthEntries, month, monthPayments);
-              const tm = termsFor(h, month);
-              const tasks = h.agreed_tasks.slice(0, 3).map((x) => taskLabelUi(x, l)).join(", ");
-              const left = pd.pending;
-              const owes = toPay(ledger, h.id).left;
-              return (
-                <li key={h.id}>
-                  <a className="v4-row" href={`#/people/${encodeURIComponent(h.id)}`} data-testid={`person-${h.id}`}>
-                    <Avatar name={h.display_name} size={48} />
-                    <span className="v4-row-main">
-                      <span className="v4-row-title">{householdLabel(h, l)}</span>
-                      <span className="v4-row-sub">₹{formatINR(tm.monthly_pay)}{tr({ en: " a month", hi: " mahina", mr: " महिना", kn: " ತಿಂಗಳಿಗೆ", ta: " மாதத்திற்கு", te: " నెలకు" })}{tasks ? ` · ${tasks}` : ""}</span>
-                      <span className="v4-row-pills">
-                        {left > 0
-                          ? <span className="v4-pill owed">₹{formatINR(left)} {tr({ en: "still to get", hi: "milna baaki", mr: "मिळायचे बाकी", kn: "ಇನ್ನೂ ಸಿಗಬೇಕು", ta: "பாக்கி", te: "ఇంకా రావాలి" })}</span>
-                          : pd.received > 0 ? <span className="v4-pill in"><Icon name="check" size={14} />{tr({ en: "Paid this month", hi: "Is mahine mil gaya", mr: "या महिन्याचे मिळाले", kn: "ಈ ತಿಂಗಳು ಸಿಕ್ಕಿದೆ", ta: "இந்த மாதம் கிடைத்தது", te: "ఈ నెల వచ్చింది" })}</span>
-                            : null}
-                        <span className="v4-pill muted">{pd.days_worked} {tr({ en: "days worked", hi: "din kaam", mr: "दिवस काम", kn: "ದಿನ ಕೆಲಸ", ta: "நாட்கள் வேலை", te: "రోజులు పని" })}</span>
-                        {owes > 0 && <span className="v4-pill out">{tr({ en: "You owe", hi: "Dena", mr: "द्यायचे", kn: "ನೀವು ಕೊಡಬೇಕು", ta: "தர வேண்டியது", te: "మీరు ఇవ్వాలి" })} ₹{formatINR(owes)}</span>}
-                      </span>
-                    </span>
-                    <Icon name="right" className="chev" />
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        )
-      )}
+      <ul className="v4-list cards" style={{ marginTop: 12 }} aria-label={current ? tr(current.label) : title}>
+        {tab === "houses" && (salary.length ? salary.filter((h) => match(`${h.display_name} ${h.aliases.join(" ")}`)).map((h) => monthRow(h, false))
+          : empty({ en: "Nobody added yet. Tap Add above.", hi: "Abhi koi nahi. Upar Jodo dabaiye.", mr: "अजून कोणी नाही. वर जोडा दाबा.", kn: "ಇನ್ನೂ ಯಾರೂ ಇಲ್ಲ. ಮೇಲೆ ಸೇರಿಸಿ ಒತ್ತಿ.", ta: "இன்னும் யாரும் இல்லை. மேலே சேர் தொடுங்கள்.", te: "ఇంకా ఎవరూ లేరు. పైన చేర్చు నొక్కండి." }))}
 
-      {tab === "people" && (
-        <ul className="v4-list cards" style={{ marginTop: 12 }}>
-          {people.filter((h) => match(`${h.display_name} ${h.aliases.join(" ")}`)).map((h) => {
-            const tp = toPay(ledger, h.id);
-            return (
-              <li key={h.id}>
-                <a className="v4-row" href={`#/people/${encodeURIComponent(h.id)}`} data-testid={`person-${h.id}`}>
-                  <Avatar name={h.display_name} size={48} kind="person" />
-                  <span className="v4-row-main"><span className="v4-row-title">{householdLabel(h, l)}</span></span>
-                  {tp.left > 0 && <span className="v4-pill owed">{tr({ en: "To pay", hi: "Dena", mr: "द्यायचे", kn: "ಕೊಡಬೇಕು", ta: "கொடுக்க வேண்டும்", te: "ఇవ్వాలి" })} ₹{formatINR(tp.left)}</span>}
-                  <Icon name="right" className="chev" />
-                </a>
-              </li>
-            );
-          })}
-          {!people.length && <li className="v4-empty">{tr({ en: "Nobody yet. Add someone you owe money to.", hi: "Abhi koi nahi.", mr: "अजून कोणी नाही.", kn: "ಇನ್ನೂ ಯಾರೂ ಇಲ್ಲ. ನೀವು ಹಣ ಕೊಡಬೇಕಾದವರನ್ನು ಸೇರಿಸಿ.", ta: "இன்னும் யாரும் இல்லை. நீங்கள் பணம் கொடுக்க வேண்டியவரைச் சேருங்கள்.", te: "ఇంకా ఎవరూ లేరు. మీరు డబ్బు ఇవ్వాల్సిన వారిని చేర్చండి." })}</li>}
-        </ul>
-      )}
+        {tab === "fees" && (fees.length ? fees.filter((h) => match(`${h.display_name} ${h.aliases.join(" ")}`)).map((h) => monthRow(h, true))
+          : empty({ en: "Nobody added yet. Tap Add above.", hi: "Abhi koi nahi. Upar Jodo dabaiye.", mr: "अजून कोणी नाही. वर जोडा दाबा.", kn: "ಇನ್ನೂ ಯಾರೂ ಇಲ್ಲ. ಮೇಲೆ ಸೇರಿಸಿ ಒತ್ತಿ.", ta: "இன்னும் யாரும் இல்லை. மேலே சேர் தொடுங்கள்.", te: "ఇంకా ఎవరూ లేరు. పైన చేర్చు నొక్కండి." }))}
 
-      {tab === "jobs" && (
-        <ul className="v4-list cards" style={{ marginTop: 12 }}>
-          {jobs.filter((j) => match(j.name)).map((j) => (
-            <li key={j.key}>
-              <a className="v4-row" href={`#/people/job/${encodeURIComponent(j.key)}`} data-testid={`job-${j.key}`}>
-                <Avatar name={j.name} size={48} kind="job" />
-                <span className="v4-row-main">
-                  <span className="v4-row-title">{j.name}</span>
-                  <span className="v4-row-sub">{j.count} {tr({ en: j.count === 1 ? "time" : "times", hi: "baar", mr: "वेळा", kn: "ಬಾರಿ", ta: "முறை", te: "సార్లు" })}</span>
-                </span>
-                <span className="v4-pill in">₹{formatINR(j.received)}</span>
+        {tab === "customers" && (customers.length ? customers.filter((c) => match(c.name)).map((c) => (
+          <li key={c.key}>
+            <a className="v4-row" href={`#/people/job/${encodeURIComponent(c.key)}`} data-testid={`job-${c.key}`}>
+              <Avatar name={c.name} size={48} kind="person" />
+              <span className="v4-row-main"><span className="v4-row-title">{c.name}</span></span>
+              {c.left > 0 ? <span className="v4-pill owed">{inr(c.left)} {tr({ en: "due", hi: "baaki", mr: "बाकी", kn: "ಬಾಕಿ", ta: "பாக்கி", te: "బాకీ" })}</span>
+                : <span className="v4-pill in"><Icon name="check" size={14} />{tr({ en: "Paid", hi: "Mil gaya", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದೆ", ta: "கிடைத்தது", te: "వచ్చింది" })}</span>}
+              <Icon name="right" className="chev" />
+            </a>
+          </li>
+        )) : empty({ en: "No customers yet. Use Add job on Today.", hi: "Abhi koi customer nahi. Aaj page par Kaam jodo dabaiye.", mr: "अजून ग्राहक नाहीत. आज पानावर काम जोडा दाबा.", kn: "ಇನ್ನೂ ಗ್ರಾಹಕರಿಲ್ಲ. ಇವತ್ತು ಪುಟದಲ್ಲಿ ಕೆಲಸ ಸೇರಿಸಿ ಒತ್ತಿ.", ta: "இன்னும் வாடிக்கையாளர்கள் இல்லை. இன்று பக்கத்தில் வேலை சேர் தொடுங்கள்.", te: "ఇంకా కస్టమర్లు లేరు. ఈరోజు పేజీలో పని చేర్చు నొక్కండి." }))}
+
+        {tab === "people" && people.filter((h) => match(`${h.display_name} ${h.aliases.join(" ")}`)).map((h) => {
+          const tp = toPay(ledger, h.id);
+          return (
+            <li key={h.id}>
+              <a className="v4-row" href={`#/people/${encodeURIComponent(h.id)}`} data-testid={`person-${h.id}`}>
+                <Avatar name={h.display_name} size={48} kind="person" />
+                <span className="v4-row-main"><span className="v4-row-title">{householdLabel(h, l)}</span></span>
+                {tp.left > 0 && <span className="v4-pill owed">{tr({ en: "To pay", hi: "Dena", mr: "द्यायचे", kn: "ಕೊಡಬೇಕು", ta: "கொடுக்க வேண்டும்", te: "ఇవ్వాలి" })} {inr(tp.left)}</span>}
                 <Icon name="right" className="chev" />
               </a>
             </li>
-          ))}
-          {!jobs.length && <li className="v4-empty">{tr({ en: "No service jobs yet.", hi: "Abhi koi kaam nahi.", mr: "अजून कामे नाहीत.", kn: "ಇನ್ನೂ ಸೇವಾ ಕೆಲಸಗಳಿಲ್ಲ.", ta: "இன்னும் சேவை வேலைகள் இல்லை.", te: "ఇంకా సేవా పనులు లేవు." })}</li>}
-        </ul>
-      )}
+          );
+        })}
+
+        {tab === "spend" && SPEND_HEADS.map((x) => {
+          const id = spendPartyId(x.id);
+          const spent = ledger.filter((r) => r.party_id === id && r.kind === "payment_out" && !r.deleted && r.date.startsWith(month)).reduce((a, r) => a + r.amount, 0);
+          const inner = <>
+            <span className="kind-badge tone-out" style={{ width: 48, height: 48 }}><Icon name={x.icon as "coins"} size={24} /></span>
+            <span className="v4-row-main"><span className="v4-row-title">{tr(x.name)}</span></span>
+            <span className="amt out">{inr(spent)}</span>
+          </>;
+          // A head with no spending yet has no page.
+          return (
+            <li key={x.id}>
+              {households.some((h) => h.id === id)
+                ? <a className="v4-row" href={`#/people/${encodeURIComponent(id)}`} data-testid={`spend-row-${x.id}`}>{inner}<Icon name="right" className="chev" /></a>
+                : <div className="v4-row" data-testid={`spend-row-${x.id}`}>{inner}</div>}
+            </li>
+          );
+        })}
+      </ul>
+      {tab === "spend" && <p className="v4-fine">{tr({ en: "This month. Add spending on Today.", hi: "Is mahine ka. Kharcha Aaj page par jodiye.", mr: "या महिन्याचा. खर्च आज पानावर जोडा.", kn: "ಈ ತಿಂಗಳು. ಖರ್ಚನ್ನು ಇವತ್ತು ಪುಟದಲ್ಲಿ ಸೇರಿಸಿ.", ta: "இந்த மாதம். செலவை இன்று பக்கத்தில் சேருங்கள்.", te: "ఈ నెల. ఖర్చు ఈరోజు పేజీలో చేర్చండి." })}</p>}
     </div>
   );
 }

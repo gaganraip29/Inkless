@@ -3,9 +3,13 @@
 // is answered on Today. Pages are routes, so voice navigation ("records dikhao") opens them too.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { useConversation } from "../useConversation";
-import type { Household, ScreenLang, Worker } from "../lib/types";
-import { getUi, SCREEN_LANG_LONG, screenLangLabel, t, tr } from "../lib/i18n";
-import { dateLocale, LANG_NAME_NATIVE, SCREEN_LANGS, SPOKEN_LANGS } from "../lib/langs";
+import type { Household, ScreenLang, UiChoice, Worker } from "../lib/types";
+import { getUi, screenLangLabel, t, tr } from "../lib/i18n";
+import { CHOICE_NATIVE, dateLocale, LANG_NAME_NATIVE, SPOKEN_LANGS } from "../lib/langs";
+import { categoriesOf, categoryOf, partyWords, primaryOf } from "../lib/categories";
+import { cloudConfigured, getSession, maskPhone } from "../lib/cloud";
+import { LanguagePage, WorkPage } from "./Pickers";
+import { AccountPage } from "./Account";
 import { DraftCard } from "../components/DraftCard";
 import { LedgerCard, SalaryCard } from "../components/LedgerCard";
 import { BatchReview, emptyJob } from "../components/ServiceDiary";
@@ -25,13 +29,20 @@ import { Echo, isNative, type PodState } from "../native/echo";
 type Convo = ReturnType<typeof useConversation>;
 type Tab = "today" | "houses" | "money" | "more";
 
-const TABS: { id: Tab; href: string; icon: IconName; label: Record<ScreenLang, string> }[] = [
+type TabDef = { id: Tab; href: string; icon: IconName; label: Record<ScreenLang, string> };
+const TABS: TabDef[] = [
   { id: "today", href: "#/", icon: "home", label: { en: "Today", hi: "Aaj", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" } },
   { id: "houses", href: "#/people", icon: "house", label: { en: "Houses", hi: "Ghar", mr: "घरं", kn: "ಮನೆಗಳು", ta: "வீடுகள்", te: "ఇళ్ళు" } },
   { id: "money", href: "#/overview", icon: "wallet", label: { en: "Money", hi: "Hisaab", mr: "हिशोब", kn: "ಹಣ", ta: "பணம்", te: "డబ్బు" } },
   { id: "more", href: "#/menu", icon: "grid", label: { en: "More", hi: "Aur", mr: "अधिक", kn: "ಇನ್ನಷ್ಟು", ta: "மேலும்", te: "మరిన్ని" } },
 ];
-const SHORT: Record<ScreenLang, string> = { en: "English", hi: "Hinglish", mr: "मराठी", kn: "ಕನ್ನಡ", ta: "தமிழ்", te: "తెలుగు" };
+
+/** The second tab is named for her work: Houses, Tenants, Students, Customers, Expenses… */
+function tabsFor(w: Worker): TabDef[] {
+  const p = primaryOf(w);
+  const icon: IconName = p.party === "house" ? "house" : p.party === "expense" ? "receipt" : p.engine === "jobs" ? "wrench" : "user";
+  return TABS.map((x) => x.id === "houses" ? { ...x, icon, label: partyWords(w).many } : x);
+}
 
 export interface ShellProps {
   convo: Convo;
@@ -44,6 +55,9 @@ export interface ShellProps {
   pod?: PodState; // Echo Pod connection (Android app); the chip opens #/pod
   screen: ScreenLang;
   setScreen: (s: ScreenLang) => void;
+  choice: UiChoice; // the screen language picked, including the newer screen-only ones
+  setChoice: (c: UiChoice) => void;
+  onWorker: (w: Worker) => void;
   muted: boolean;
   setMute: (m: boolean) => void;
   switchMode: (m: Mode) => Promise<void>;
@@ -53,7 +67,7 @@ export interface ShellProps {
 function tabOf(path: string): Tab {
   if (path.startsWith("/people") || path.startsWith("/house/")) return "houses";
   if (path.startsWith("/overview") || path.startsWith("/records")) return "money";
-  if (path.startsWith("/menu") || path.startsWith("/settings") || path.startsWith("/pod")) return "more";
+  if (["/menu", "/settings", "/pod", "/language", "/account", "/work"].some((x) => path.startsWith(x))) return "more";
   return "today";
 }
 
@@ -83,6 +97,12 @@ export function V4Shell(props: ShellProps) {
   let page: ReactNode = sheetPage;
   if (path === "/draft") page = p ? <DraftEditor convo={convo} households={households} /> : null;
   else if (path === "/menu") page = <More {...props} onType={() => { props.quietNav("#/"); setTyping(true); }} />;
+  else if (path === "/language") page = <LanguagePage value={props.choice} onPick={props.setChoice} />;
+  else if (path === "/account" && cloudConfigured()) page = <AccountPage />;
+  else if (path === "/work") page = <WorkPage worker={props.worker} onSave={props.onWorker} />;
+  // Jobs and credit are written in the same correction form the voice uses, starting with one empty row.
+  const addJobs = () => { convo.editBatch({ id: uid("job"), date: iso(new Date()), raw: "", language: convo.micLang, rows: [emptyJob()] }); window.location.hash = "#/draft"; };
+  const tabs = tabsFor(props.worker);
   // After a save from the correction form, go back to Today without cutting off "Likh liya".
   useEffect(() => { if (path === "/draft" && !p) props.quietNav("#/"); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [path, p]);
 
@@ -122,14 +142,11 @@ export function V4Shell(props: ShellProps) {
               <Icon name="bluetooth" size={20} /><span className="pod-dot" aria-hidden />
             </a>
           )}
-          <label className="v4-lang">
-            <span className="sr-only">{screenLangLabel()}</span>
+          <a className="v4-lang" href="#/language" data-testid="top-lang" aria-label={`${screenLangLabel()}: ${CHOICE_NATIVE[props.choice]}`}>
             <Icon name="globe" size={18} />
-            <select value={props.screen} onChange={(e) => props.setScreen(e.target.value as ScreenLang)} data-testid="top-lang" aria-label={screenLangLabel()}>
-              {SCREEN_LANGS.map((x) => <option key={x} value={x}>{SHORT[x]}</option>)}
-            </select>
+            <span lang={props.choice}>{CHOICE_NATIVE[props.choice]}</span>
             <Icon name="down" size={16} className="caret" />
-          </label>
+          </a>
         </header>
 
         {(mode === "demo" || muted || note || (p && tab !== "today")) && (
@@ -148,7 +165,7 @@ export function V4Shell(props: ShellProps) {
           {page ?? (
             <>
               {showConvo && <Conversation convo={convo} households={households} l={l} typing={typing} setTyping={setTyping} onClose={() => setClosedTurn(lastApp?.id ?? null)} />}
-              <Today worker={props.worker} households={households} mode={mode} switchMode={props.switchMode} submit={(q) => { setClosedTurn(null); convo.submitText(q); }} />
+              <Today worker={props.worker} households={households} mode={mode} switchMode={props.switchMode} submit={(q) => { setClosedTurn(null); convo.submitText(q); }} onAddJobs={addJobs} />
             </>
           )}
         </main>
@@ -156,19 +173,19 @@ export function V4Shell(props: ShellProps) {
 
       <nav className="v4-nav" aria-label={tr({ en: "Main", hi: "Mukhya", mr: "मुख्य", kn: "ಮುಖ್ಯ", ta: "முதன்மை", te: "ముఖ్యం" })}>
         <div className="v4-nav-inner">
-          {TABS.slice(0, 2).map((x) => <TabLink key={x.id} x={x} on={tab === x.id} />)}
+          {tabs.slice(0, 2).map((x) => <TabLink key={x.id} x={x} on={tab === x.id} />)}
           <div className="v4-nav-mic">
             <Mic state={micState} onTap={onMic} onLongPress={() => { props.quietNav("#/"); setTyping(true); }} activity={convo.interim} />
             <span className="v4-mic-label" aria-live="polite" data-testid="mic-state">{micLabel(micState)}</span>
           </div>
-          {TABS.slice(2).map((x) => <TabLink key={x.id} x={x} on={tab === x.id} />)}
+          {tabs.slice(2).map((x) => <TabLink key={x.id} x={x} on={tab === x.id} />)}
         </div>
       </nav>
     </div>
   );
 }
 
-function TabLink({ x, on }: { x: (typeof TABS)[number]; on: boolean }) {
+function TabLink({ x, on }: { x: TabDef; on: boolean }) {
   return (
     <a className={`v4-tab ${on ? "on" : ""}`} href={x.href} aria-current={on ? "page" : undefined} data-testid={`nav-${x.id}`}>
       <span className="tab-ic"><Icon name={x.icon} /></span>{tr(x.label)}
@@ -193,9 +210,11 @@ function DraftEditor({ convo, households }: { convo: Convo; households: Househol
   );
 }
 
-/** More: language, voice, typing, the pod, the demo, settings. */
+/** More: her work, language, voice, account, typing, the pod, the demo, settings. Each thing appears once. */
 function More(props: ShellProps & { onType: () => void }) {
-  const { convo, mode, screen, setScreen, muted, setMute } = props;
+  const { convo, mode, muted, setMute } = props;
+  const session = getSession();
+  const work = categoriesOf(props.worker).map((c) => tr(categoryOf(c).name)).join(", ");
   const voice = useVoiceStatus();
   const real = props.households.filter((h) => !h.demo && h.role !== "person").length;
   const natural = voice.sarvam && voice.best;
@@ -203,15 +222,30 @@ function More(props: ShellProps & { onType: () => void }) {
     <div className="v4-page" data-testid="menu">
       <h1>{tr({ en: "More", hi: "Aur", mr: "अधिक", kn: "ಇನ್ನಷ್ಟು", ta: "மேலும்", te: "మరిన్ని" })}</h1>
 
+      <p className="v4-group-title">{tr({ en: "You", hi: "Aap", mr: "तुम्ही", kn: "ನೀವು", ta: "நீங்கள்", te: "మీరు" })}</p>
+      <div className="v4-group">
+        <a className="v4-item" href="#/work" data-testid="menu-work">
+          <span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name={primaryOf(props.worker).icon} size={20} /></span>
+          <span className="v4-item-main">{tr({ en: "My work", hi: "Mera kaam", mr: "माझे काम", kn: "ನನ್ನ ಕೆಲಸ", ta: "என் வேலை", te: "నా పని" })}<small>{work}</small></span>
+          <Icon name="right" className="chev" />
+        </a>
+        {cloudConfigured() && (
+          <a className="v4-item" href="#/account" data-testid="menu-account">
+            <span className={`kind-badge ${session ? "tone-in" : "tone-owed"}`} style={{ width: 40, height: 40 }}><Icon name="cloud" size={20} /></span>
+            <span className="v4-item-main">{tr({ en: "Account and online copy", hi: "Account aur online copy", mr: "खाते आणि ऑनलाइन प्रत", kn: "ಖಾತೆ ಮತ್ತು ಆನ್‌ಲೈನ್ ಪ್ರತಿ", ta: "கணக்கு மற்றும் ஆன்லைன் நகல்", te: "ఖాతా మరియు ఆన్‌లైన్ కాపీ" })}
+              <small className={session ? "v4-status-ok" : "v4-status-warn"}>{session ? maskPhone(session.phone) : tr({ en: "Not logged in: records are only on this phone", hi: "Login nahi: records sirf is phone par", mr: "लॉग इन नाही: नोंदी फक्त या फोनवर", kn: "ಲಾಗಿನ್ ಆಗಿಲ್ಲ: ದಾಖಲೆಗಳು ಈ ಫೋನಿನಲ್ಲಿ ಮಾತ್ರ", ta: "உள்நுழையவில்லை: பதிவுகள் இந்த போனில் மட்டும்", te: "లాగిన్ కాలేదు: రికార్డులు ఈ ఫోన్‌లో మాత్రమే" })}</small></span>
+            <Icon name="right" className="chev" />
+          </a>
+        )}
+      </div>
+
       <p className="v4-group-title">{tr({ en: "Language", hi: "Bhasha", mr: "भाषा", kn: "ಭಾಷೆ", ta: "மொழி", te: "భాష" })}</p>
       <div className="v4-group">
-        <label className="v4-item">
-          <KindBadge kind="none" />
-          <span className="v4-item-main">{tr({ en: "Screen text", hi: "Screen ke akshar", mr: "पडद्यावरची अक्षरे", kn: "ಪರದೆಯ ಅಕ್ಷರ", ta: "திரை எழுத்து", te: "స్క్రీన్ అక్షరాలు" })}<small>{tr({ en: "What you read", hi: "Jo aap padhti hain", mr: "तुम्ही जे वाचता", kn: "ನೀವು ಓದುವುದು", ta: "நீங்கள் படிப்பது", te: "మీరు చదివేది" })}</small></span>
-          <select value={screen} onChange={(e) => setScreen(e.target.value as ScreenLang)} data-testid="screen-lang">
-            {SCREEN_LANGS.map((x) => <option key={x} value={x}>{SCREEN_LANG_LONG[x]}</option>)}
-          </select>
-        </label>
+        <a className="v4-item" href="#/language" data-testid="menu-language">
+          <span className="kind-badge tone-muted" style={{ width: 40, height: 40 }}><Icon name="globe" size={20} /></span>
+          <span className="v4-item-main">{tr({ en: "Screen text", hi: "Screen ke akshar", mr: "पडद्यावरची अक्षरे", kn: "ಪರದೆಯ ಅಕ್ಷರ", ta: "திரை எழுத்து", te: "స్క్రీన్ అక్షరాలు" })}<small lang={props.choice}>{CHOICE_NATIVE[props.choice]}</small></span>
+          <Icon name="right" className="chev" />
+        </a>
         <label className="v4-item">
           <KindBadge kind="work" />
           <span className="v4-item-main">{tr({ en: "I speak", hi: "Main bolti hoon", mr: "मी बोलते", kn: "ನಾನು ಮಾತಾಡುವುದು", ta: "நான் பேசுவது", te: "నేను మాట్లాడేది" })}<small>{tr({ en: "The app answers in the language you speak", hi: "App usi bhasha mein jawab dega jo aap bolengi", mr: "तुम्ही ज्या भाषेत बोलाल त्याच भाषेत ॲप उत्तर देईल", kn: "ನೀವು ಮಾತಾಡುವ ಭಾಷೆಯಲ್ಲೇ ಆ್ಯಪ್ ಉತ್ತರಿಸುತ್ತದೆ", ta: "நீங்கள் பேசும் மொழியிலேயே ஆப் பதில் சொல்லும்", te: "మీరు మాట్లాడే భాషలోనే యాప్ జవాబు ఇస్తుంది" })}</small></span>
@@ -244,9 +278,6 @@ function More(props: ShellProps & { onType: () => void }) {
       <p className="v4-group-title">{tr({ en: "Other ways", hi: "Aur tareeke", mr: "इतर मार्ग", kn: "ಇತರ ದಾರಿಗಳು", ta: "வேறு வழிகள்", te: "ఇతర మార్గాలు" })}</p>
       <div className="v4-group">
         <button className="v4-item" onClick={props.onType} data-testid="menu-type"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="keyboard" size={20} /></span><span className="v4-item-main">{tr({ en: "Type instead of speaking", hi: "Bolne ki jagah likhiye", mr: "बोलण्याऐवजी लिहा", kn: "ಮಾತಿನ ಬದಲು ಟೈಪ್ ಮಾಡಿ", ta: "பேசுவதற்குப் பதில் டைப் செய்யுங்கள்", te: "మాట్లాడే బదులు టైప్ చేయండి" })}</span><Icon name="right" className="chev" /></button>
-        <a className="v4-item" href="#/records" data-testid="menu-records"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="list" size={20} /></span><span className="v4-item-main">{tr({ en: "All entries", hi: "Saari entries", mr: "सर्व नोंदी", kn: "ಎಲ್ಲಾ ನಮೂದುಗಳು", ta: "எல்லாப் பதிவுகளும்", te: "అన్ని నమోదులు" })}</span><Icon name="right" className="chev" /></a>
-        <button className="v4-item" data-testid="menu-add-jobs" onClick={() => { convo.editBatch({ id: uid("job"), date: iso(new Date()), raw: "", language: convo.micLang, rows: [emptyJob()] }); window.location.hash = "#/draft"; }}>
-          <span className="kind-badge tone-in" style={{ width: 40, height: 40 }}><Icon name="wrench" size={20} /></span><span className="v4-item-main">{tr({ en: "Add jobs by hand", hi: "Kaam haath se jodiye", mr: "कामे हाताने जोडा", kn: "ಕೈಯಿಂದ ಕೆಲಸಗಳನ್ನು ಸೇರಿಸಿ", ta: "கையால் வேலைகளைச் சேருங்கள்", te: "చేతితో పనులు చేర్చండి" })}</span><Icon name="right" className="chev" /></button>
         <a className="v4-item" href="#/pod" data-testid="menu-pod"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="bluetooth" size={20} /></span><span className="v4-item-main">{tr({ en: "Echo Pod (Bluetooth mic)", hi: "Echo Pod (Bluetooth mic)", mr: "Echo Pod (ब्लूटूथ माइक)", kn: "Echo Pod (Bluetooth ಮೈಕ್)", ta: "Echo Pod (Bluetooth மைக்)", te: "Echo Pod (Bluetooth మైక్)" })}</span><Icon name="right" className="chev" /></a>
         <button className="v4-item" onClick={() => void props.switchMode(mode === "demo" ? "real" : "demo")} data-testid={mode === "demo" ? "menu-leave-demo" : "try-demo"}>
           <span className="kind-badge tone-owed" style={{ width: 40, height: 40 }}><Icon name="sparkle" size={20} /></span>
@@ -256,7 +287,7 @@ function More(props: ShellProps & { onType: () => void }) {
 
       <p className="v4-group-title">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज", kn: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "அமைப்புகள்", te: "సెట్టింగ్‌లు" })}</p>
       <div className="v4-group">
-        <a className="v4-item" href="#/settings" data-testid="menu-settings"><span className="kind-badge tone-muted" style={{ width: 40, height: 40 }}><Icon name="settings" size={20} /></span><span className="v4-item-main">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज", kn: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "அமைப்புகள்", te: "సెట్టింగ్‌లు" })}<small>{tr({ en: `Name, houses (${real}), backup, keys`, hi: `Naam, ghar (${real}), backup, keys`, mr: `नाव, घरं (${real}), बॅकअप, keys`, kn: `ಹೆಸರು, ಮನೆಗಳು (${real}), ಬ್ಯಾಕಪ್, keys`, ta: `பெயர், வீடுகள் (${real}), பேக்கப், keys`, te: `పేరు, ఇళ్ళు (${real}), బ్యాకప్, keys` })}</small></span><Icon name="right" className="chev" /></a>
+        <a className="v4-item" href="#/settings" data-testid="menu-settings"><span className="kind-badge tone-muted" style={{ width: 40, height: 40 }}><Icon name="settings" size={20} /></span><span className="v4-item-main">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज", kn: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "அமைப்புகள்", te: "సెట్టింగ్‌లు" })}<small>{tr({ en: `Name, ${partyWords(props.worker).many.en.toLowerCase()} (${real}), backup, keys`, hi: `Naam, ${partyWords(props.worker).many.hi} (${real}), backup, keys`, mr: `नाव, ${partyWords(props.worker).many.mr} (${real}), बॅकअप, keys`, kn: `ಹೆಸರು, ${partyWords(props.worker).many.kn} (${real}), ಬ್ಯಾಕಪ್, keys`, ta: `பெயர், ${partyWords(props.worker).many.ta} (${real}), பேக்கப், keys`, te: `పేరు, ${partyWords(props.worker).many.te} (${real}), బ్యాకప్, keys` })}</small></span><Icon name="right" className="chev" /></a>
       </div>
       <p className="ob-fine" style={{ display: "flex", justifyContent: "center", gap: 6 }}><Icon name="lock" size={16} />{stripIcons(t("privacy"))}</p>
     </div>

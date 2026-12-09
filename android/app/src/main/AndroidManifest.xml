@@ -78,5 +78,13 @@
         </intent>
         <!-- its "add offline languages" screen, for listening without internet -->
         <package android:name="com.google.android.tts" />
+        <!-- "Send on WhatsApp" opens the chat in WhatsApp or WhatsApp Business -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <!-- "Pick from contacts" -->
+        <intent>
+            <action android:name="android.intent.action.PICK" />
+            <data android:mimeType="vnd.android.cursor.dir/phone_v2" />
+        </intent>
     </queries>
 </manifest>

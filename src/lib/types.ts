@@ -5,7 +5,18 @@
 export type Lang = "hi" | "mr" | "kn" | "ta" | "te";
 /** Screen (interface) language. Independent of the spoken language and the employer-summary language. */
 export type ScreenLang = "en" | Lang;
+/** Screen-only languages (Bengali, Gujarati, Punjabi, Malayalam, Odia): a dictionary over English, see extraLang.ts. */
+export type ExtraLang = "bn" | "gu" | "pa" | "ml" | "or";
+/** What the language picker offers: the six core screen languages and the five screen-only ones. */
+export type UiChoice = ScreenLang | ExtraLang;
 export type EmployerLang = ScreenLang;
+/** The kinds of work a person picks at sign-up (see categories.ts). */
+export type CategoryId =
+  | "house_help" | "household_worker" | "mechanic_worker" | "ngo_worker"
+  | "pg_rent" | "tuition" | "hobby_class" | "gym" | "school_van"
+  | "garage" | "electrician_plumber" | "laundry"
+  | "kirana" | "shop" | "small_business"
+  | "personal_expenses";
 export type EntryType = "work" | "leave" | "advance" | "extra";
 
 export interface Worker {
@@ -13,6 +24,10 @@ export interface Worker {
   name: string;
   language: Lang; // spoken language (speech in and voice replies)
   screen_language?: ScreenLang; // what the screen shows; missing on installs from before v2
+  /** The picker's choice when it is a screen-only language (then screen_language is "en", the fallback). */
+  ui_choice?: UiChoice;
+  /** The kinds of work she picked at sign-up; the first one names things on screen. Missing = house help (older installs). */
+  categories?: CategoryId[];
   created_at: string;
 }
 
@@ -48,6 +63,11 @@ export interface Household {
   /** v4: "employer" (a household she works for; the default for every older record) or "person"
    *  (someone she pays or owes, e.g. a shopkeeper). Persons have no salary. */
   role?: "employer" | "person";
+  /** She collects this monthly amount FROM them (a PG tenant's rent, a student's fee) instead of working there.
+   *  Same maths as a salary: advances reduce what is due, extras (fines, late fees) add to it. */
+  collect?: boolean;
+  /** Their WhatsApp number (digits with the country code, e.g. 919876543210), saved the first time she sends. */
+  wa?: string;
 }
 
 /**

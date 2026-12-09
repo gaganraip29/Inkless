@@ -89,7 +89,7 @@ try {
     if (!ok) console.error("FAIL", label, JSON.stringify(r));
   };
   const toMenu = async () => { await run("location.hash='#/menu'"); await wait(sel('[data-testid="menu"] h1') + "?.innerText.length>0", "menu"); };
-  const setLang = async (l) => { await toMenu(); await choose(test("screen-lang"), l); await sleep(120); await run("location.hash='#/'"); await sleep(350); };
+  const setLang = async (l) => { await run("location.hash='#/language'"); await click(test("lang-" + l)); await sleep(150); await run("location.hash='#/'"); await sleep(350); };
   const ask = async (q) => {
     await toMenu(); await click(test("menu-type")); await wait("!!" + sel(test("type-input")), "type box");
     await fill(test("type-input"), q); await run(sel(".v4-type") + ".requestSubmit()");
@@ -110,7 +110,11 @@ try {
   // Onboarding, in the new design
   await wait("!!" + sel(test("spoken-hi")), "onboarding");
   await qa("390 onboarding"); await shot("390-onboarding");
-  await click(test("spoken-hi")); await click(test("ob-next-1")); await click(test("ob-skip")); await click(test("start")); await wait("!!" + sel(test("mic")), "diary");
+  await click(test("spoken-hi")); await click(test("ob-next-1"));
+  // Sign-up asks for an account only when a cloud project is set; then the kind of work; then the houses (skipped).
+  await wait("!!(" + sel(test("ob-next-account")) + "||" + sel(test("cat-house_help")) + ")");
+  if (await run("!!" + sel(test("ob-next-account")))) await click(test("ob-next-account"));
+  await click(test("cat-house_help")); await click(test("ob-next-work")); await click(test("ob-skip")); await click(test("start")); await wait("!!" + sel(test("mic")), "diary");
   await qa("390 empty diary"); await shot("390-idle");
 
   // Demo diary, with one household renamed to a long name (long names must wrap, never clip)

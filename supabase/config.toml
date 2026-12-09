@@ -1,0 +1,26 @@
+# Supabase CLI settings for Mera Hisaab (see docs/server-setup.md). Only what differs from the CLI defaults.
+project_id = "mera-hisaab"
+
+[auth]
+# Accounts are made only by the pin-auth function (admin API). Nobody can sign up around it.
+enable_signup = false
+
+[auth.email]
+# The e-mail + password provider must stay on: pin-auth logs in through it. Sign-up stays off above.
+enabled = true
+enable_confirmations = false
+
+[functions.pin-auth]
+# Called before she has an account, with the public anon key only.
+verify_jwt = false
+
+[functions.sarvam]
+verify_jwt = true
+
+[functions.sarvam-rt]
+# Live speech-to-text relay. A WebSocket cannot carry an Authorization header, so the function checks the
+# token from the subprotocol itself (see its index.ts) before anything else.
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = true

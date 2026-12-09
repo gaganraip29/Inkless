@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Echo, isNative, type FoundPod, type PodSpeech, type PodState } from "./echo";
 import { RECOGNITION_LANG } from "../lib/speech";
 import { getKeys, sarvamKeyterms } from "../lib/upgrades";
+import { isCloudKey } from "../lib/cloud";
 import { getLab, labControls, logSpeechError, onLabChange, wantAudio } from "../lib/lab";
 import { b64ToBlob } from "../lib/audio";
 import { db } from "../lib/db";
@@ -39,7 +40,9 @@ async function syncPodOptions(micLang: ScreenLang): Promise<void> {
   const lab = getLab();
   await Echo.setOptions({
     lang: RECOGNITION_LANG[micLang],
-    sarvamKey: labControls().stt === "phone" ? null : k.sarvam || null,
+    // The native side calls Sarvam directly, so it needs a real key; through our server (logged in) the pod uses
+    // the phone's own recogniser instead.
+    sarvamKey: labControls().stt === "phone" || isCloudKey(k.sarvam) ? null : k.sarvam || null,
     keyterms: sarvamKeyterms(hs.filter((h) => !h.demo)),
     capturePod: wantAudio(),
     capturePhone: wantAudio() && lab.phoneMicAudio,

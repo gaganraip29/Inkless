@@ -1,13 +1,31 @@
 // The six languages the app reads and speaks, and the scripts they are written in.
 //   en English · hi Hindi (Hinglish on screen, Devanagari in speech) · mr Marathi
 //   kn Kannada · ta Tamil · te Telugu (each in its own script, on screen and in speech)
-import type { Lang, ScreenLang } from "./types";
+// Plus five screen-only languages (bn Bengali, gu Gujarati, pa Punjabi, ml Malayalam, or Odia): see extraLang.ts.
+import type { ExtraLang, Lang, ScreenLang, UiChoice } from "./types";
+import { EXTRA_LANGS, getExtra, isExtraLang } from "./extraLang";
 
 export const SPOKEN_LANGS: Lang[] = ["hi", "mr", "kn", "ta", "te"];
 export const SCREEN_LANGS: ScreenLang[] = ["en", "hi", "mr", "kn", "ta", "te"];
+/** Everything the language picker offers, in the order shown. */
+export const UI_CHOICES: UiChoice[] = [...SCREEN_LANGS, ...EXTRA_LANGS];
 
 export const isLang = (v: unknown): v is Lang => typeof v === "string" && (SPOKEN_LANGS as string[]).includes(v);
 export const isScreenLang = (v: unknown): v is ScreenLang => v === "en" || isLang(v);
+export const isUiChoice = (v: unknown): v is UiChoice => isScreenLang(v) || isExtraLang(v);
+/** The core screen language behind a choice: a screen-only language falls back to English. */
+export const baseOf = (c: UiChoice): ScreenLang => (isExtraLang(c) ? "en" : c);
+
+/** Each picker choice in its own script, and in English (for the small line under it). */
+export const CHOICE_NATIVE: Record<UiChoice, string> = {
+  en: "English", hi: "Hinglish", mr: "मराठी", kn: "ಕನ್ನಡ", ta: "தமிழ்", te: "తెలుగు",
+  bn: "বাংলা", gu: "ગુજરાતી", pa: "ਪੰਜਾਬੀ", ml: "മലയാളം", or: "ଓଡ଼ିଆ",
+};
+export const CHOICE_EN: Record<UiChoice, string> = {
+  en: "English", hi: "Hindi in English letters", mr: "Marathi", kn: "Kannada", ta: "Tamil", te: "Telugu",
+  bn: "Bengali", gu: "Gujarati", pa: "Punjabi", ml: "Malayalam", or: "Odia",
+};
+export const EXTRA_NAME_EN: Record<ExtraLang, string> = { bn: "Bengali", gu: "Gujarati", pa: "Punjabi", ml: "Malayalam", or: "Odia" };
 
 /** The language's name in English, as said in an English sentence. */
 export const LANG_NAME_EN: Record<ScreenLang, string> = { en: "English", hi: "Hindi", mr: "Marathi", kn: "Kannada", ta: "Tamil", te: "Telugu" };
@@ -39,7 +57,11 @@ export function southernScript(text: string): "kn" | "ta" | "te" | undefined {
 }
 
 /** Locale for dates on screen: the Hinglish screen is Latin ("29 Nov"), every other one uses its own script. */
-export const dateLocale = (l: ScreenLang): string => (l === "hi" || l === "en" ? "en-IN" : `${l}-IN`);
+export const dateLocale = (l: ScreenLang): string => {
+  const x = getExtra();
+  if (x && l === "en") return `${x}-IN`; // a screen-only language: dates in its own script
+  return l === "hi" || l === "en" ? "en-IN" : `${l}-IN`;
+};
 
 export const hasSouthernScript = (s: string): boolean => /[஀-௿ఀ-౿ಀ-೿]/.test(s);
 

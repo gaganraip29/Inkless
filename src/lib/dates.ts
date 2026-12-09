@@ -1,4 +1,5 @@
 import type { ScreenLang } from "./types";
+import { getExtra } from "./extraLang";
 // Step 5 of the keyless parser: resolve the date word; none means today (FR-08).
 // "kal" is read as YESTERDAY when logging (you log what already happened).
 import { normalize, tokenSays } from "./normalize";
@@ -142,4 +143,14 @@ export const MONTH_NAMES = {
 export function monthLabel(key: string, lang: ScreenLang): string {
   const [y, m] = key.split("-").map(Number);
   return `${MONTH_NAMES[lang][m - 1]} ${y}`;
+}
+
+/** A month for the SCREEN: in a screen-only language (Bengali, Gujarati…) it is written in that script. */
+export function monthLabelUi(key: string, lang: ScreenLang): string {
+  const x = getExtra();
+  if (x && lang === "en") {
+    const [y, m] = key.split("-").map(Number);
+    try { return new Date(y, m - 1, 1).toLocaleDateString(`${x}-IN`, { month: "long", year: "numeric" }); } catch { /* old WebView */ }
+  }
+  return monthLabel(key, lang);
 }

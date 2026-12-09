@@ -619,4 +619,58 @@ class EchoPlugin : Plugin() {
             try { activity.startActivity(chooser); call.resolve() } catch (e: Exception) { call.reject("Could not share: ${e.message}", "share-failed") }
         }
     }
+
+    /**
+     * Opens WhatsApp straight in one person's chat with the message typed in; she only taps Send.
+     * phone: digits with the country code (e.g. 919876543210). WhatsApp first, then WhatsApp Business, then
+     * whatever opens wa.me links (the browser), so it still works when neither app is installed.
+     */
+    @PluginMethod
+    fun openWhatsApp(call: PluginCall) {
+        val phone = (call.getString("phone") ?: "").filter { it.isDigit() }
+        val text = call.getString("text") ?: ""
+        val uri = android.net.Uri.parse("https://api.whatsapp.com/send?phone=$phone&text=" + android.net.Uri.encode(text))
+        val pm = context.packageManager
+        val installed = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { pkg ->
+            try { pm.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
+        }
+        val view = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (installed != null) view.setPackage(installed)
+        activity.runOnUiThread {
+            try {
+                activity.startActivity(view)
+                call.resolve(JSObject().put("app", installed ?: "browser"))
+            } catch (e: Exception) {
+                call.reject("Could not open WhatsApp: ${e.message}", "no-whatsapp")
+            }
+        }
+    }
+
+    /** Android's own contact picker (no contacts permission: the picker hands over only the one number she taps). */
+    @PluginMethod
+    fun pickContact(call: PluginCall) {
+        val pick = Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        try { startActivityForResult(call, pick, "pickedContact") } catch (e: Exception) { call.reject("No contacts app", "no-picker") }
+    }
+
+    @com.getcapacitor.annotation.ActivityCallback
+    private fun pickedContact(call: PluginCall?, result: androidx.activity.result.ActivityResult) {
+        if (call == null) return
+        val uri = result.data?.data
+        if (result.resultCode != android.app.Activity.RESULT_OK || uri == null) return call.resolve(JSObject().put("cancelled", true))
+        try {
+            val cols = arrayOf(
+                android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            )
+            context.contentResolver.query(uri, cols, null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    return call.resolve(JSObject().put("phone", c.getString(0) ?: "").put("name", c.getString(1) ?: ""))
+                }
+            }
+            call.resolve(JSObject().put("cancelled", true))
+        } catch (e: Exception) {
+            call.reject("Could not read the contact: ${e.message}", "read-failed")
+        }
+    }
 }

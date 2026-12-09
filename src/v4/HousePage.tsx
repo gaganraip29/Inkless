@@ -10,20 +10,25 @@ import { getUi, t, tr } from "../lib/i18n";
 import { dateLocale, LANG_NAME_NATIVE, SCREEN_LANGS } from "../lib/langs";
 import {
   addEntries, addPayment, deleteEntry, deletePayment, editEntry, editPayment, householdMonthEntries, householdMonthPayments,
-  restoreEntry, restorePayment, uid,
+  restoreEntry, restorePayment, setHouseholdWa, uid,
 } from "../lib/db";
+import { canPickContact, pickContactNumber, sendOnWhatsApp, showNumber, waNumber } from "../lib/whatsapp";
 import type { PlayOutcome } from "../lib/speech";
 import { APP_URL, EntryForm, PaymentForm, TermsForm, shiftMonth } from "../components/HouseholdPage";
 import { Avatar, Icon, KindBadge } from "./icons";
+import { partyFor } from "./Work";
+import { PARTY } from "../lib/categories";
 
 type Say = (fn: PhraseFn, kind?: "answer") => Promise<PlayOutcome>;
 
-/** One house: what is still to get this month, the days worked, the quick actions, and every entry. */
-export function HousePage({ id, worker, households, say }: { id: string; worker: Worker; households: Household[]; say: Say }) {
+/** One house (or one tenant / student who pays her a monthly fee): what is still to get this month, the quick
+ *  actions, the days (houses only), every entry, and folded away: how it is worked out, the terms, the message.
+ *  Each number is shown once on the page. */
+export function HousePage({ id, worker, households, say, collect = false }: { id: string; worker: Worker; households: Household[]; say: Say; collect?: boolean }) {
   const ui = getUi();
   const h = households.find((x) => x.id === id);
   const [month, setMonth] = useState(monthKey(new Date()));
-  const [panel, setPanel] = useState<"pay" | "add" | null>(null);
+  const [panel, setPanel] = useState<"pay" | "add" | "wa" | null>(null);
   const [addDate, setAddDate] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [terms, setTerms] = useState(false);
@@ -37,26 +42,40 @@ export function HousePage({ id, worker, households, say }: { id: string; worker:
   const tm = termsFor(h, month);
   const el = empLang ?? h.employer_language;
   const summary = employerSummary(worker, h, p, el, APP_URL);
+  const message = collect ? feeReminder(h.display_name, worker.name ?? "", monthLabel(month, el), p.due, p.received, Math.max(0, p.balance), el) : summary;
   const note = (m: string) => { setFlash(m); setTimeout(() => setFlash(""), 2500); };
   const thisMonth = monthKey(new Date());
 
   const share = async () => {
     if (navigator.share) {
-      try { await navigator.share({ text: summary }); }
+      try { await navigator.share({ text: message }); }
       catch (err) {
         if ((err as { name?: string })?.name === "AbortError") note(t("shareCancelled"));
-        else window.open(`https://wa.me/?text=${encodeURIComponent(summary)}`, "_blank", "noopener");
+        else window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
       }
       return;
     }
-    window.open(`https://wa.me/?text=${encodeURIComponent(summary)}`, "_blank", "noopener");
+    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
   };
-  const copy = async () => { try { await navigator.clipboard.writeText(summary); note(t("copied")); } catch { /* noop */ } };
+  // One tap when the number is saved: WhatsApp opens in their chat with the message typed; she taps Send there.
+  const send = async () => {
+    if (!h.wa) { setPanel(panel === "wa" ? null : "wa"); return; }
+    await sendOnWhatsApp(h.wa, message);
+    note(TAP_SEND());
+  };
+  const saveWaAndSend = async (wa: string) => {
+    await setHouseholdWa(h.id, wa);
+    setPanel(null);
+    await sendOnWhatsApp(wa, message);
+    note(TAP_SEND());
+  };
+  const copy = async () => { try { await navigator.clipboard.writeText(message); note(t("copied")); } catch { /* noop */ } };
 
   const settled = p.pending === 0 && p.received > 0 && p.excess === 0;
   const heroLabel = p.excess > 0 ? t("paidExtra") : settled ? t("fullyPaid") : t("stillToGet");
   const heroAmount = p.excess > 0 ? p.excess : p.pending;
   const tasks = h.agreed_tasks.map((x) => taskLabelUi(x, ui)).join(", ");
+  const party = PARTY[partyFor(worker, collect ? "fees" : "salary")];
 
   // History: entries and salary payments together, newest first.
   type Item = { kind: "entry"; e: Entry; date: string; at: string } | { kind: "pay"; pm: SalaryPayment; date: string; at: string };
@@ -73,13 +92,14 @@ export function HousePage({ id, worker, households, say }: { id: string; worker:
   return (
     <div className="v4-page" data-testid="house-page">
       {flash && <div className="toast" role="status">{flash}</div>}
-      <a className="v4-back" href="#/people"><Icon name="left" size={20} />{tr({ en: "Houses", hi: "Ghar", mr: "घरं", kn: "ಮನೆಗಳು", ta: "வீடுகள்", te: "ఇళ్ళు" })}</a>
+      <a className="v4-back" href="#/people"><Icon name="left" size={20} />{tr(party.many)}</a>
 
       <header className="v4-house-head">
         <Avatar name={h.display_name} size={60} />
         <div>
           <h1>{householdLabel(h, ui)} {h.demo && <span className="v4-pill muted">{t("demo")}</span>}</h1>
-          <p>₹{formatINR(tm.monthly_pay)}{t("perMonth")}{tasks ? ` · ${tasks}` : ""}</p>
+          {/* The monthly amount is in "Due" and in the terms; only what is not shown elsewhere goes here. */}
+          <p>{collect ? tr(party.one) : tasks}</p>
         </div>
       </header>
 
@@ -95,7 +115,6 @@ export function HousePage({ id, worker, households, say }: { id: string; worker:
         <div className="v4-hero-stats">
           <div><small>{tr({ en: "Due", hi: "Banta", mr: "देय", kn: "ಬಾಕಿ", ta: "நிலுவை", te: "బాకీ" })}</small><b data-testid="owed">₹{formatINR(p.due)}</b></div>
           <div><small>{t("received")}</small><b data-testid="received">₹{formatINR(p.received)}</b></div>
-          <div><small>{t("advance")}</small><b>₹{formatINR(p.advances)}</b></div>
         </div>
       </section>
       {p.unconfirmed > 0 && (
@@ -104,7 +123,7 @@ export function HousePage({ id, worker, households, say }: { id: string; worker:
 
       <div className="v4-actions-grid">
         <button className="v4-action" onClick={() => setPanel(panel === "pay" ? null : "pay")} aria-expanded={panel === "pay"} data-testid="add-payment">
-          <KindBadge kind="salary" size={42} />{tr({ en: "Got salary", hi: "Tankhwah mili", mr: "पगार मिळाला", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" })}
+          <KindBadge kind="salary" size={42} />{collect ? tr({ en: "Got payment", hi: "Paise mile", mr: "पैसे मिळाले", kn: "ಹಣ ಸಿಕ್ಕಿತು", ta: "பணம் கிடைத்தது", te: "డబ్బు వచ్చింది" }) : tr({ en: "Got salary", hi: "Tankhwah mili", mr: "पगार मिळाला", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" })}
         </button>
         <button className="v4-action" onClick={() => (panel === "add" ? setPanel(null) : openAdd())} aria-expanded={panel === "add"} data-testid="add-entry">
           <span className="kind-badge tone-brand" style={{ width: 42, height: 42 }} aria-hidden="true"><Icon name="plus" size={21} /></span>{tr({ en: "Add entry", hi: "Entry jodo", mr: "नोंद जोडा", kn: "ನಮೂದು ಸೇರಿಸಿ", ta: "பதிவைச் சேர்", te: "నమోదు చేర్చు" })}
@@ -112,14 +131,22 @@ export function HousePage({ id, worker, households, say }: { id: string; worker:
         <button className="v4-action" onClick={() => void say((x) => paydayPhrase(h, p, x), "answer")} data-testid="hear-total">
           <span className="kind-badge tone-brand" style={{ width: 42, height: 42 }} aria-hidden="true"><Icon name="speaker" size={21} /></span>{tr({ en: "Hear total", hi: "Total suno", mr: "एकूण ऐका", kn: "ಒಟ್ಟು ಕೇಳಿ", ta: "மொத்தம் கேள்", te: "మొత్తం విను" })}
         </button>
-        <button className="v4-action" onClick={() => void share()} data-testid="share">
-          <span className="kind-badge tone-brand" style={{ width: 42, height: 42 }} aria-hidden="true"><Icon name="share" size={21} /></span>{tr({ en: "Send to employer", hi: "Malik ko bhejo", mr: "मालकांना पाठवा", kn: "ಮನೆಯವರಿಗೆ ಕಳುಹಿಸಿ", ta: "வீட்டாருக்கு அனுப்பு", te: "ఇంటివారికి పంపు" })}
+        <button className="v4-action" onClick={() => void send()} aria-expanded={h.wa ? undefined : panel === "wa"} data-testid="share">
+          <span className="kind-badge tone-wa" style={{ width: 42, height: 42 }} aria-hidden="true"><Icon name="share" size={21} /></span>{collect
+            ? tr({ en: "Send reminder", hi: "Yaad dilao", mr: "आठवण पाठवा", kn: "ನೆನಪಿಸಿ", ta: "நினைவூட்டு", te: "గుర్తు చేయి" })
+            : tr({ en: "Send to employer", hi: "Malik ko bhejo", mr: "मालकांना पाठवा", kn: "ಮನೆಯವರಿಗೆ ಕಳುಹಿಸಿ", ta: "வீட்டாருக்கு அனுப்பு", te: "ఇంటివారికి పంపు" })}
         </button>
       </div>
 
+      {panel === "wa" && (
+        <section className="v4-card" data-testid="wa-panel">
+          <WaNumberForm name={h.display_name} initial={h.wa ?? ""} onSave={(wa) => void saveWaAndSend(wa)}
+            onOther={() => { setPanel(null); void share(); }} onCancel={() => setPanel(null)} />
+        </section>
+      )}
       {panel === "pay" && (
         <section className="v4-card">
-          <h2 className="v4-card-title"><KindBadge kind="salary" size={34} />{tr({ en: "Salary received", hi: "Tankhwah mili", mr: "पगार मिळाला", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" })}</h2>
+          <h2 className="v4-card-title"><KindBadge kind="salary" size={34} />{collect ? tr({ en: "Payment received", hi: "Paise mile", mr: "पैसे मिळाले", kn: "ಹಣ ಸಿಕ್ಕಿತು", ta: "பணம் கிடைத்தது", te: "డబ్బు వచ్చింది" }) : tr({ en: "Salary received", hi: "Tankhwah mili", mr: "पगार मिळाला", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" })}</h2>
           <PaymentForm month={month} suggest={p.pending} onCancel={() => setPanel(null)}
             onSave={async (v) => { await addPayment({ household_id: h.id, ...v }); setPanel(null); note(t("saved")); }} />
         </section>
@@ -136,7 +163,7 @@ export function HousePage({ id, worker, households, say }: { id: string; worker:
         </section>
       )}
 
-      <section className="v4-card">
+      {!collect && <section className="v4-card">
         <div className="v4-sec-head">
           <h2>{tr({ en: "Days", hi: "Din", mr: "दिवस", kn: "ದಿನಗಳು", ta: "நாட்கள்", te: "రోజులు" })}</h2>
           <span className="v4-cal-sum">
@@ -151,7 +178,7 @@ export function HousePage({ id, worker, households, say }: { id: string; worker:
           <span><i style={{ boxShadow: "inset 0 0 0 2px var(--accent)" }} />{tr({ en: "Today", hi: "Aaj", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" })}</span>
         </div>
         <p className="v4-fine">{tr({ en: `Leave allowed: ${p.allowed_leave} days a month. Tap a day to add an entry.`, hi: `Chutti ki ijaazat: mahine mein ${p.allowed_leave} din. Entry jodne ke liye din dabaiye.`, mr: `परवानगी असलेली सुट्टी: महिन्याला ${p.allowed_leave} दिवस. नोंद जोडायला दिवस दाबा.`, kn: `ಅನುಮತಿಸಿದ ರಜೆ: ತಿಂಗಳಿಗೆ ${p.allowed_leave} ದಿನ. ನಮೂದು ಸೇರಿಸಲು ಒಂದು ದಿನ ಒತ್ತಿ.`, ta: `அனுமதிக்கப்பட்ட லீவு: மாதத்திற்கு ${p.allowed_leave} நாட்கள். பதிவு சேர்க்க ஒரு நாளைத் தொடுங்கள்.`, te: `అనుమతించిన సెలవు: నెలకు ${p.allowed_leave} రోజులు. నమోదు చేర్చడానికి ఒక రోజు నొక్కండి.` })}</p>
-      </section>
+      </section>}
 
       <section className="v4-sec">
         <div className="v4-sec-head"><h2>{t("history")}</h2><span className="v4-pill muted">{items.filter((x) => !(x.kind === "entry" ? x.e.deleted : x.pm.deleted)).length}</span></div>
@@ -169,28 +196,22 @@ export function HousePage({ id, worker, households, say }: { id: string; worker:
       <details className="v4-fold">
         <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="info" size={19} /></span>{t("howCalculated")}<Icon name="down" className="chev" /></summary>
         <div className="v4-fold-body">
-          <dl className="v4-calc">
-            <dt>{t("monthlyPay")}</dt><dd>₹{formatINR(p.monthly_pay)}</dd>
+          <dl className="v4-calc" data-testid="formula">
+            <dt>{collect ? tr({ en: "Monthly amount", hi: "Mahine ki rakam", mr: "महिन्याची रक्कम", kn: "ತಿಂಗಳ ಮೊತ್ತ", ta: "மாதத் தொகை", te: "నెల మొత్తం" }) : t("monthlyPay")}</dt><dd>₹{formatINR(p.monthly_pay)}</dd>
             <dt>{t("advance")}</dt><dd className="out">− ₹{formatINR(p.advances)}</dd>
-            <dt>{t("extra")}</dt><dd className="in">+ ₹{formatINR(p.extras)}</dd>
+            <dt>{collect ? tr({ en: "Fine / extra", hi: "Jurmana / extra", mr: "दंड / जास्तीचे", kn: "ದಂಡ / ಹೆಚ್ಚುವರಿ", ta: "அபராதம் / கூடுதல்", te: "జరిమానా / అదనం" }) : t("extra")}</dt><dd className="in">+ ₹{formatINR(p.extras)}</dd>
             {p.deduct_leave && <><dt>{t("leaveDeduction")} ({p.excess_leave} × ₹{formatINR(p.per_day)})</dt><dd className="out">− ₹{formatINR(p.leave_deduction)}</dd></>}
             <dt className="tot">{tr({ en: "Due", hi: "Banta", mr: "देय", kn: "ಬಾಕಿ", ta: "நிலுவை", te: "బాకీ" })}</dt><dd className="tot">₹{formatINR(p.due)}</dd>
             {p.received > 0 && <><dt>{t("received")}</dt><dd className="out">− ₹{formatINR(p.received)}</dd><dt className="tot">{heroLabel}</dt><dd className="tot">₹{formatINR(Math.abs(p.balance))}</dd></>}
           </dl>
-          <p className="v4-fine" data-testid="formula">
-            {t("monthlyPay")} ₹{formatINR(p.monthly_pay)} − {t("advance")} ₹{formatINR(p.advances)} + {t("extra")} ₹{formatINR(p.extras)}
-            {p.deduct_leave ? ` − ${t("leaveDeduction")} ₹${formatINR(p.leave_deduction)} (${p.excess_leave} × ₹${formatINR(p.per_day)})` : ""}
-            {" "}= ₹{formatINR(p.due)}
-            {p.received > 0 && <> · − {t("received")} ₹{formatINR(p.received)} = ₹{formatINR(p.balance)}</>}
-          </p>
         </div>
       </details>
 
       <details className="v4-fold" open={terms || undefined}>
-        <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="edit" size={19} /></span>{tr({ en: "Pay and leave terms", hi: "Tankhwah aur chutti ki shartein", mr: "पगार आणि सुट्टीच्या अटी", kn: "ಸಂಬಳ ಮತ್ತು ರಜೆ ನಿಯಮ", ta: "சம்பளம் மற்றும் லீவு விதிகள்", te: "జీతం, సెలవు నియమాలు" })}<Icon name="down" className="chev" /></summary>
+        <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="edit" size={19} /></span>{collect ? tr({ en: "Monthly amount", hi: "Mahine ki rakam", mr: "महिन्याची रक्कम", kn: "ತಿಂಗಳ ಮೊತ್ತ", ta: "மாதத் தொகை", te: "నెల మొత్తం" }) : tr({ en: "Pay and leave terms", hi: "Tankhwah aur chutti ki shartein", mr: "पगार आणि सुट्टीच्या अटी", kn: "ಸಂಬಳ ಮತ್ತು ರಜೆ ನಿಯಮ", ta: "சம்பளம் மற்றும் லீவு விதிகள்", te: "జీతం, సెలవు నియమాలు" })}<Icon name="down" className="chev" /></summary>
         <div className="v4-fold-body">
           <p data-testid="terms-line">
-            ₹{formatINR(tm.monthly_pay)}{t("perMonth")} · {tm.allowed_leave_days} {t("leave").toLowerCase()} {t("leaveAllowed")} · {tm.deduct_leave ? t("leaveDeducted") : t("leaveShown")}
+            ₹{formatINR(tm.monthly_pay)}{t("perMonth")}{!collect && <> · {tm.allowed_leave_days} {t("leave").toLowerCase()} {t("leaveAllowed")} · {tm.deduct_leave ? t("leaveDeducted") : t("leaveShown")}</>}
             {" "}({tm.from_month === FROM_START ? t("fromStart") : `${t("from")} ${monthLabel(tm.from_month, ui)}`})
           </p>
           {!terms && <button className="v4-btn" onClick={() => setTerms(true)} data-testid="change-terms"><Icon name="edit" size={18} />{tr({ en: "Change terms", hi: "Shartein badlo", mr: "अटी बदला", kn: "ನಿಯಮ ಬದಲಿಸಿ", ta: "விதிகளை மாற்று", te: "నియమాలు మార్చు" })}</button>}
@@ -200,18 +221,24 @@ export function HousePage({ id, worker, households, say }: { id: string; worker:
       </details>
 
       <details className="v4-fold">
-        <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="share" size={19} /></span>{t("employerSummary")}<Icon name="down" className="chev" /></summary>
+        <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="share" size={19} /></span>{collect ? tr({ en: "Reminder message", hi: "Yaad dilane ka sandesh", mr: "आठवणीचा संदेश", kn: "ನೆನಪಿನ ಸಂದೇಶ", ta: "நினைவூட்டல் செய்தி", te: "గుర్తు సందేశం" }) : t("employerSummary")}<Icon name="down" className="chev" /></summary>
         <div className="v4-fold-body">
           <label className="field">{t("employerLang")}
             <select value={el} onChange={(e) => setEmpLang(e.target.value as EmployerLang)}>
               {SCREEN_LANGS.map((l) => <option key={l} value={l}>{LANG_NAME_NATIVE[l]}</option>)}
             </select>
           </label>
-          <pre className="summary" data-testid="summary">{summary}</pre>
+          <pre className="summary" data-testid="summary">{message}</pre>
           <div className="v4-btn-row">
-            <button className="v4-btn primary" onClick={() => void share()}><Icon name="share" size={18} />{t("share")}</button>
             <button className="v4-btn" onClick={() => void copy()}><Icon name="paste" size={18} />{t("copy")}</button>
+            <button className="v4-btn" onClick={() => void share()} data-testid="share-other"><Icon name="share" size={18} />{OTHER_WAY()}</button>
           </div>
+          {h.wa && (
+            <p className="v4-fine" data-testid="wa-saved">
+              WhatsApp: {showNumber(h.wa)} ·{" "}
+              <button className="v4-link" onClick={() => setPanel("wa")} data-testid="wa-change">{tr({ en: "Change number", hi: "Number badlo", mr: "नंबर बदला", kn: "ನಂಬರ್ ಬದಲಿಸಿ", ta: "எண்ணை மாற்று", te: "నంబర్ మార్చు" })}</button>
+            </p>
+          )}
         </div>
       </details>
     </div>
@@ -321,5 +348,65 @@ function PayItem({ pm }: { pm: SalaryPayment }) {
         </div>
       )}
     </li>
+  );
+}
+
+/** A short, polite rent / fee reminder in the language the payer reads. */
+export function feeReminder(name: string, from: string, month: string, due: number, got: number, left: number, l: EmployerLang): string {
+  const r = (n: number) => `₹${formatINR(n)}`;
+  const by = from.trim() ? `\n— ${from.trim()}` : "";
+  const msg: Record<EmployerLang, string> = {
+    en: `Namaste ${name}. ${month}: ${r(due)} due, ${r(got)} received. Balance ${r(left)}. Please pay when you can.${by}`,
+    hi: `Namaste ${name}. ${month}: ${r(due)} dena tha, ${r(got)} mila. Baaki ${r(left)}. Kripya jaldi de dijiye.${by}`,
+    mr: `नमस्कार ${name}. ${month}: ${r(due)} देय, ${r(got)} मिळाले. बाकी ${r(left)}. कृपया लवकर द्या.${by}`,
+    kn: `ನಮಸ್ಕಾರ ${name}. ${month}: ${r(due)} ಕೊಡಬೇಕು, ${r(got)} ಸಿಕ್ಕಿದೆ. ಬಾಕಿ ${r(left)}. ದಯವಿಟ್ಟು ಬೇಗ ಕೊಡಿ.${by}`,
+    ta: `வணக்கம் ${name}. ${month}: ${r(due)} செலுத்த வேண்டியது, ${r(got)} கிடைத்தது. பாக்கி ${r(left)}. தயவுசெய்து விரைவில் செலுத்துங்கள்.${by}`,
+    te: `నమస్కారం ${name}. ${month}: ${r(due)} ఇవ్వాలి, ${r(got)} వచ్చింది. బాకీ ${r(left)}. దయచేసి త్వరగా ఇవ్వండి.${by}`,
+  };
+  return msg[l] ?? msg.en;
+}
+
+const TAP_SEND = () => tr({ en: "WhatsApp is open: tap Send there.", hi: "WhatsApp khula hai: wahan Send dabao.", mr: "WhatsApp उघडले: तिथे Send दाबा.", kn: "WhatsApp ತೆರೆದಿದೆ: ಅಲ್ಲಿ Send ಒತ್ತಿ.", ta: "WhatsApp திறந்தது: அங்கே Send அழுத்துங்கள்.", te: "WhatsApp తెరిచింది: అక్కడ Send నొక్కండి." });
+const OTHER_WAY = () => tr({ en: "Send another way", hi: "Dusre tareeke se bhejo", mr: "दुसऱ्या प्रकारे पाठवा", kn: "ಬೇರೆ ರೀತಿಯಲ್ಲಿ ಕಳುಹಿಸಿ", ta: "வேறு வழியில் அனுப்பு", te: "వేరే విధంగా పంపు" });
+
+/** Asked once per person: their WhatsApp number, typed or picked from the phone's contacts. Saving also sends. */
+export function WaNumberForm({ name, initial, onSave, onOther, onCancel }: { name: string; initial: string; onSave: (wa: string) => void; onOther: () => void; onCancel: () => void }) {
+  const [text, setText] = useState(initial ? showNumber(initial) : "");
+  const [bad, setBad] = useState(false);
+  const save = (raw: string) => {
+    const wa = waNumber(raw);
+    if (!wa) { setBad(true); return; }
+    onSave(wa);
+  };
+  const pick = async () => {
+    try {
+      const c = await pickContactNumber();
+      if (!c) return;
+      setText(c.phone);
+      save(c.phone);
+    } catch { /* picker closed */ }
+  };
+  return (
+    <>
+      <h2 className="v4-card-title"><span className="kind-badge tone-wa" style={{ width: 34, height: 34 }} aria-hidden="true"><Icon name="phone" size={18} /></span>
+        {tr({ en: `${name}'s WhatsApp number`, hi: `${name} ka WhatsApp number`, mr: `${name} यांचा WhatsApp नंबर`, kn: `${name} ಅವರ WhatsApp ನಂಬರ್`, ta: `${name} அவர்களின் WhatsApp எண்`, te: `${name} గారి WhatsApp నంబర్` })}</h2>
+      {canPickContact() && (
+        <button className="v4-btn primary block" onClick={() => void pick()} data-testid="wa-pick">
+          <Icon name="user" size={20} />{tr({ en: "Pick from contacts", hi: "Contacts se chuno", mr: "संपर्कांतून निवडा", kn: "ಸಂಪರ್ಕಗಳಿಂದ ಆರಿಸಿ", ta: "தொடர்புகளில் இருந்து தேர்ந்தெடு", te: "కాంటాక్ట్స్ నుండి ఎంచుకోండి" })}
+        </button>
+      )}
+      <form onSubmit={(e) => { e.preventDefault(); save(text); }}>
+        <label className="field">{tr({ en: "Or type the number", hi: "Ya number likho", mr: "किंवा नंबर लिहा", kn: "ಅಥವಾ ನಂಬರ್ ಬರೆಯಿರಿ", ta: "அல்லது எண்ணை எழுது", te: "లేదా నంబర్ రాయండి" })}
+          <input type="tel" inputMode="tel" autoComplete="tel" value={text} placeholder="98765 43210" data-testid="wa-input"
+            onChange={(e) => { setText(e.target.value); setBad(false); }} aria-invalid={bad} />
+        </label>
+        {bad && <p className="v4-fine error" role="alert">{tr({ en: "Enter a 10-digit mobile number.", hi: "10 ank ka mobile number likho.", mr: "10 अंकी मोबाईल नंबर लिहा.", kn: "10 ಅಂಕಿಯ ಮೊಬೈಲ್ ನಂಬರ್ ಬರೆಯಿರಿ.", ta: "10 இலக்க மொபைல் எண்ணை எழுதுங்கள்.", te: "10 అంకెల మొబైల్ నంబర్ రాయండి." })}</p>}
+        <div className="v4-btn-row">
+          <button type="submit" className="v4-btn primary" data-testid="wa-save"><Icon name="check" size={18} />{tr({ en: "Save and send", hi: "Save karke bhejo", mr: "जतन करून पाठवा", kn: "ಉಳಿಸಿ ಕಳುಹಿಸಿ", ta: "சேமித்து அனுப்பு", te: "సేవ్ చేసి పంపు" })}</button>
+          <button type="button" className="v4-btn" onClick={onCancel}>{t("cancel")}</button>
+        </div>
+      </form>
+      <button className="v4-link" onClick={onOther} data-testid="wa-other">{OTHER_WAY()}</button>
+    </>
   );
 }

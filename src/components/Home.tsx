@@ -239,7 +239,7 @@ function FirstHousehold() {
   );
 }
 
-export function AddHouseForm({ onAdded, role = "employer" }: { onAdded?: (id: string) => void; role?: "employer" | "person" }) {
+export function AddHouseForm({ onAdded, role = "employer", collect = false, nameLabel, payLabel }: { onAdded?: (id: string) => void; role?: "employer" | "person"; collect?: boolean; nameLabel?: string; payLabel?: string }) {
   const [name, setName] = useState("");
   const [pay, setPay] = useState("");
   const [busy, setBusy] = useState(false);
@@ -252,8 +252,11 @@ export function AddHouseForm({ onAdded, role = "employer" }: { onAdded?: (id: st
       const all = await db.households.toArray();
       const same = all.find((h) => h.display_name.toLowerCase().replace(/\s+ji$/, "") === n.toLowerCase().replace(/\s+ji$/, ""));
       if (same) { setDup(same.display_name); return; }
-      const display = role === "person" || n.includes(" ") || /(ji|जी)$/i.test(n) ? n : `${n} ji`;
-      const h = newHousehold(display.charAt(0).toUpperCase() + display.slice(1), role === "person" ? 0 : Number(pay) || 0, role === "person" ? { role: "person", agreed_tasks: [], terms: [] } : {});
+      // A tenant or a student is just "Rahul"; a house is "Sharma ji".
+      const display = collect || role === "person" || n.includes(" ") || /(ji|जी)$/i.test(n) ? n : `${n} ji`;
+      const extra: Partial<Household> = role === "person" ? { role: "person", agreed_tasks: [], terms: [] }
+        : collect ? { agreed_tasks: [], allowed_leave_days: 0, deduct_leave: false, collect: true } : {};
+      const h = newHousehold(display.charAt(0).toUpperCase() + display.slice(1), role === "person" ? 0 : Number(pay) || 0, extra);
       await db.households.put(h);
       setName(""); setPay(""); setDup(null);
       onAdded?.(h.id);
@@ -263,11 +266,11 @@ export function AddHouseForm({ onAdded, role = "employer" }: { onAdded?: (id: st
   };
   return (
     <form className="add-house" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-      <label className="field">{role === "person" ? tr({ en: "Name (e.g. Ramesh bhai)", hi: "Naam (jaise Ramesh bhai)", mr: "नाव (जसं रमेश भाऊ)", kn: "ಹೆಸರು (ಉದಾ. ರಮೇಶ್)", ta: "பெயர் (எ.கா. ரமேஷ்)", te: "పేరు (ఉదా. రమేష్)" }) : t("houseName")}
+      <label className="field">{nameLabel ? nameLabel : role === "person" ? tr({ en: "Name (e.g. Ramesh bhai)", hi: "Naam (jaise Ramesh bhai)", mr: "नाव (जसं रमेश भाऊ)", kn: "ಹೆಸರು (ಉದಾ. ರಮೇಶ್)", ta: "பெயர் (எ.கா. ரமேஷ்)", te: "పేరు (ఉదా. రమేష్)" }) : t("houseName")}
         <input value={name} onChange={(e) => { setName(e.target.value); setDup(null); }} data-testid="new-house-name" autoComplete="off" />
       </label>
       {role === "employer" && (
-        <label className="field">{t("monthlyPay")}
+        <label className="field">{payLabel ?? t("monthlyPay")}
           <input type="number" inputMode="numeric" min={0} value={pay} onChange={(e) => setPay(e.target.value)} data-testid="new-house-pay" />
         </label>
       )}

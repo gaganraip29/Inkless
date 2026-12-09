@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { SCREEN_LANGS } from "./lib/langs";
+import { baseOf, isUiChoice, SCREEN_LANGS } from "./lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getWorker, saveWorker } from "./lib/db";
-import type { ScreenLang, Worker } from "./lib/types";
+import type { ScreenLang, UiChoice, Worker } from "./lib/types";
 import { useConversation } from "./useConversation";
 import { Onboarding } from "./components/Onboarding";
 import { Houses } from "./v4/Houses";
@@ -17,7 +17,9 @@ import { LabStrip } from "./components/LabStrip";
 import { Records } from "./components/Records";
 import { People } from "./components/People";
 import { Overview } from "./components/Overview";
-import { getUi, resolveScreenLang, SCREEN_LANG_LABEL, setUi, t, tr } from "./lib/i18n";
+import { getUi, getUiChoice, resolveScreenLang, SCREEN_LANG_LABEL, setUiChoice, t, tr } from "./lib/i18n";
+import { getSession, onSession } from "./lib/cloud";
+import { startAutoSync } from "./lib/sync";
 import { setCloudVoice, setMuted, setSavedVoice } from "./lib/speech";
 import { getKeys, sarvamAudio, sarvamSavedAudio } from "./lib/upgrades";
 import { onQualityChange, plan } from "./lib/quality";
@@ -68,25 +70,34 @@ export default function App() {
   const [worker, setWorker] = useState<Worker | null | undefined>(undefined);
   const [muted, setMute] = useState(false);
   const [screen, setScreenState] = useState<ScreenLang>(getUi());
+  // What the screen shows: one of the six full languages, or a newer screen-only one (Bengali, Gujarati…)
+  // that is drawn over English. `screen` is always the full language underneath.
+  const [choice, setChoiceState] = useState<UiChoice>(getUiChoice());
+  const [signedIn, setSignedIn] = useState(() => !!getSession());
   const [mode, setModeState] = useState<Mode | null>(null);
   const [justOnboarded, setJustOnboarded] = useState(false);
 
-  const setScreen = (v: ScreenLang) => {
-    setUi(v);
-    setScreenState(v); // re-renders in place: drafts, typed amounts and open forms are kept
-    if (worker && worker.screen_language !== v && mode === "real") {
-      const w = { ...worker, screen_language: v };
-      setWorker(w);
-      void saveWorker(w);
-    }
+  const setChoice = (c: UiChoice) => {
+    void setUiChoice(c).then(() => {
+      const base = baseOf(c);
+      setScreenState(base);
+      setChoiceState(c); // re-renders in place: drafts, typed amounts and open forms are kept
+      if (worker && mode === "real" && (worker.screen_language !== base || (worker.ui_choice ?? worker.screen_language) !== c)) {
+        const w = { ...worker, screen_language: base, ui_choice: c };
+        setWorker(w);
+        void saveWorker(w);
+      }
+    });
   };
+  const setScreen = (v: ScreenLang) => setChoice(v);
 
   useEffect(() => {
     getWorker().then(async (w) => {
       if (w) {
-        const s = resolveScreenLang(w.screen_language, w.language);
-        setUi(s);
-        setScreenState(s);
+        const c = isUiChoice(w.ui_choice) ? w.ui_choice : resolveScreenLang(w.screen_language, w.language);
+        await setUiChoice(c);
+        setScreenState(baseOf(c));
+        setChoiceState(c);
       }
       setWorker(w);
       if (w && getMode() === "demo") await enterDemo(w);
@@ -94,6 +105,14 @@ export default function App() {
     });
   }, []);
   useEffect(() => { setMuted(muted); }, [muted]);
+  useEffect(() => onSession((s) => setSignedIn(!!s)), []);
+  // Logged in: copy the diary to the server every minute, when the net comes back and when the app is put away.
+  // A pull that brought changes may have changed her name or work, so the worker is read again.
+  const hasWorker = !!worker;
+  useEffect(() => {
+    if (!signedIn || mode !== "real" || !hasWorker) return;
+    return startAutoSync((r) => { if (r.ok && r.pulled > 0) void getWorker().then((w) => { if (w) setWorker(w); }); });
+  }, [signedIn, mode, hasWorker]);
   useEffect(() => {
     // Sarvam's voice in Best mode; Low cost speaks with the phone's own (free) voice.
     const apply = () => getKeys().then((k) => {
@@ -109,7 +128,7 @@ export default function App() {
   if (route.startsWith("/bench")) return <TestBench households={[]} />;
   if (route.startsWith("/lab")) return <TestLab />; // Test lab (admin), also Settings -> Advanced
   if (!worker) {
-    const ob = <Onboarding screen={screen} onScreen={setScreen} onDone={(w) => { setWorker(w); setModeState("real"); setJustOnboarded(true); }} />;
+    const ob = <Onboarding screen={choice} onScreen={setChoice} onDone={(w) => { setWorker(w); setModeState("real"); setJustOnboarded(true); }} />;
     return SHELL === "v4" ? <V4Frame>{ob}</V4Frame> : ob;
   }
 
@@ -123,15 +142,16 @@ export default function App() {
   return (
     <>
       <Diary key={mode} mode={mode} worker={worker} setWorker={setWorker} route={route} screen={screen} setScreen={setScreen}
-        muted={muted} setMute={setMute} switchMode={switchMode} welcome={justOnboarded} />
+        choice={choice} setChoice={setChoice} muted={muted} setMute={setMute} switchMode={switchMode} welcome={justOnboarded} />
       <LabStrip />
     </>
   );
 }
 
 /** Everything that reads the database. Keyed by mode, so the demo and the real diary never share live queries. */
-function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMute, switchMode, welcome }: {
+function Diary({ mode, worker, setWorker, route, screen, setScreen, choice, setChoice, muted, setMute, switchMode, welcome }: {
   mode: Mode; worker: Worker; setWorker: (w: Worker) => void; route: string; screen: ScreenLang; setScreen: (s: ScreenLang) => void;
+  choice: UiChoice; setChoice: (c: UiChoice) => void;
   muted: boolean; setMute: (m: boolean) => void; switchMode: (m: Mode) => Promise<void>; welcome: boolean;
 }) {
   const online = useOnline();
@@ -176,7 +196,7 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
     const raw = path.startsWith("/house/") ? decodeURIComponent(path.slice(7)) : path.length > 8 ? path.slice(8) : null;
     const sel = raw && !raw.startsWith("job/") ? decodeURIComponent(raw) : raw;
     page = v4 ? <Houses sel={sel} worker={worker} households={households} say={convo.say} /> : <People sel={sel} worker={worker} households={households} say={convo.say} />;
-  } else if (path.startsWith("/overview")) { active = "/overview"; page = v4 ? <Money query={query} /> : <Overview query={query} />; }
+  } else if (path.startsWith("/overview")) { active = "/overview"; page = v4 ? <Money query={query} worker={worker} /> : <Overview query={query} />; }
   else if (path.startsWith("/settings")) {
     active = "/settings";
     const sp = { worker, households, onWorker: setWorker, screen, onScreen: setScreen, onDemo: () => void switchMode("demo"), demo: mode === "demo" };
@@ -187,7 +207,7 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, muted, setMu
   if (SHELL === "v4") {
     return (
       <V4Shell convo={convo} worker={worker} households={households} online={online} mode={mode} path={path}
-        sheetPage={active === "/" ? null : page} screen={screen} setScreen={setScreen} muted={muted} setMute={setMute}
+        sheetPage={active === "/" ? null : page} screen={screen} setScreen={setScreen} choice={choice} setChoice={setChoice} onWorker={setWorker} muted={muted} setMute={setMute}
         switchMode={switchMode} quietNav={quietNav} pod={pod.state} />
     );
   }

@@ -1,0 +1,157 @@
+// Account: phone number + 6-digit PIN, and the cloud copy of the diary. Only shown when the build has a
+// Supabase project (cloud.ts). The diary on the phone always works without it.
+import { useEffect, useState } from "react";
+import { tr } from "../lib/i18n";
+import { deleteAccount, getSession, logout, maskPhone, onSession, pinAuth, type AuthError, type Session } from "../lib/cloud";
+import { forgetSync, lastSyncAt, syncNow, type SyncResult } from "../lib/sync";
+import { Icon } from "./icons";
+
+type Tr6 = Parameters<typeof tr>[0];
+
+const ERR: Record<AuthError, Tr6> = {
+  bad_phone: { en: "Enter a 10-digit mobile number.", hi: "10 ank ka mobile number likhiye.", mr: "१० अंकी मोबाईल नंबर लिहा.", kn: "10 ಅಂಕಿಯ ಮೊಬೈಲ್ ನಂಬರ್ ಬರೆಯಿರಿ.", ta: "10 இலக்க மொபைல் எண்ணை எழுதுங்கள்.", te: "10 అంకెల మొబైల్ నంబర్ రాయండి." },
+  bad_pin: { en: "The PIN must be 6 digits.", hi: "PIN 6 ank ka hona chahiye.", mr: "PIN ६ अंकी हवा.", kn: "PIN 6 ಅಂಕಿಗಳಿರಬೇಕು.", ta: "PIN 6 இலக்கமாக இருக்க வேண்டும்.", te: "PIN 6 అంకెలు ఉండాలి." },
+  weak_pin: { en: "This PIN is too easy to guess. Choose another.", hi: "Yeh PIN aasaani se pata chal jayega. Doosra chuniye.", mr: "हा PIN सहज ओळखता येईल. दुसरा निवडा.", kn: "ಈ PIN ಸುಲಭವಾಗಿ ಊಹಿಸಬಹುದು. ಬೇರೆ ಆರಿಸಿ.", ta: "இந்த PIN எளிதில் ஊகிக்கலாம். வேறு தேர்ந்தெடுங்கள்.", te: "ఈ PIN సులభంగా ఊహించవచ్చు. వేరేది ఎంచుకోండి." },
+  exists: { en: "This number already has an account. Log in instead.", hi: "Is number ka account pehle se hai. Login kijiye.", mr: "या नंबरचे खाते आधीच आहे. लॉग इन करा.", kn: "ಈ ನಂಬರಿಗೆ ಈಗಾಗಲೇ ಖಾತೆ ಇದೆ. ಲಾಗಿನ್ ಮಾಡಿ.", ta: "இந்த எண்ணுக்கு ஏற்கனவே கணக்கு உள்ளது. உள்நுழையுங்கள்.", te: "ఈ నంబర్‌కి ఇప్పటికే ఖాతా ఉంది. లాగిన్ అవ్వండి." },
+  no_account: { en: "Phone number or PIN is wrong.", hi: "Phone number ya PIN galat hai.", mr: "फोन नंबर किंवा PIN चुकीचा आहे.", kn: "ಫೋನ್ ನಂಬರ್ ಅಥವಾ PIN ತಪ್ಪು.", ta: "போன் எண் அல்லது PIN தவறு.", te: "ఫోన్ నంబర్ లేదా PIN తప్పు." },
+  wrong_pin: { en: "Phone number or PIN is wrong.", hi: "Phone number ya PIN galat hai.", mr: "फोन नंबर किंवा PIN चुकीचा आहे.", kn: "ಫೋನ್ ನಂಬರ್ ಅಥವಾ PIN ತಪ್ಪು.", ta: "போன் எண் அல்லது PIN தவறு.", te: "ఫోన్ నంబర్ లేదా PIN తప్పు." },
+  locked: { en: "Too many wrong PINs. Try again later.", hi: "Bahut baar galat PIN. Thodi der baad koshish kijiye.", mr: "खूप वेळा चुकीचा PIN. थोड्या वेळाने प्रयत्न करा.", kn: "ತುಂಬಾ ಬಾರಿ ತಪ್ಪು PIN. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.", ta: "பல முறை தவறான PIN. சிறிது நேரம் கழித்து முயலுங்கள்.", te: "చాలాసార్లు తప్పు PIN. కొంత సేపటి తర్వాత ప్రయత్నించండి." },
+  network: { en: "No internet. Try again when you are online.", hi: "Internet nahi hai. Online hone par phir koshish kijiye.", mr: "इंटरनेट नाही. ऑनलाइन झाल्यावर पुन्हा प्रयत्न करा.", kn: "ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ. ಆನ್‌ಲೈನ್ ಆದಾಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", ta: "இணையம் இல்லை. இணைப்பு வந்ததும் மீண்டும் முயலுங்கள்.", te: "ఇంటర్నెట్ లేదు. ఆన్‌లైన్ అయ్యాక మళ్ళీ ప్రయత్నించండి." },
+  server: { en: "The server did not answer. Try again in a while.", hi: "Server ne jawab nahi diya. Thodi der baad koshish kijiye.", mr: "सर्व्हरने उत्तर दिले नाही. थोड्या वेळाने प्रयत्न करा.", kn: "ಸರ್ವರ್ ಉತ್ತರಿಸಲಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.", ta: "சர்வர் பதில் தரவில்லை. சிறிது நேரம் கழித்து முயலுங்கள்.", te: "సర్వర్ జవాబు ఇవ్వలేదు. కొంత సేపటి తర్వాత ప్రయత్నించండి." },
+  not_configured: { en: "Cloud copy is not set up in this app.", hi: "Is app mein cloud copy chalu nahi hai.", mr: "या ॲपमध्ये क्लाउड प्रत सुरू नाही.", kn: "ಈ ಆ್ಯಪ್‌ನಲ್ಲಿ ಕ್ಲೌಡ್ ಪ್ರತಿ ಹೊಂದಿಸಿಲ್ಲ.", ta: "இந்த ஆப்பில் கிளவுட் நகல் அமைக்கப்படவில்லை.", te: "ఈ యాప్‌లో క్లౌడ్ కాపీ సెట్ చేయలేదు." },
+};
+
+const SYNC_ERR: Record<Exclude<SyncResult, { ok: true }>["reason"], Tr6> = {
+  signed_out: ERR.not_configured,
+  demo: { en: "Not saved while the demo diary is open.", hi: "Demo diary khuli hai, abhi save nahi hoga.", mr: "डेमो वही उघडी आहे, आत्ता जतन होणार नाही.", kn: "ಡೆಮೊ ಡೈರಿ ತೆರೆದಿರುವಾಗ ಉಳಿಸುವುದಿಲ್ಲ.", ta: "டெமோ டைரி திறந்திருக்கும்போது சேமிக்காது.", te: "డెమో డైరీ తెరిచి ఉన్నప్పుడు సేవ్ కాదు." },
+  other_owner: { en: "This phone's diary belongs to another account. Log in to that account, or delete the diary first.", hi: "Is phone ki diary doosre account ki hai. Usi account se login kijiye.", mr: "या फोनवरची वही दुसऱ्या खात्याची आहे. त्या खात्याने लॉग इन करा.", kn: "ಈ ಫೋನಿನ ಡೈರಿ ಬೇರೆ ಖಾತೆಯದು. ಆ ಖಾತೆಗೆ ಲಾಗಿನ್ ಮಾಡಿ.", ta: "இந்த போனின் டைரி வேறு கணக்கைச் சேர்ந்தது. அந்தக் கணக்கில் உள்நுழையுங்கள்.", te: "ఈ ఫోన్ డైరీ వేరే ఖాతాది. ఆ ఖాతాతో లాగిన్ అవ్వండి." },
+  offline: ERR.network,
+  server: ERR.server,
+};
+
+/** Create an account or log in. */
+export function AccountForm({ onDone, startWith = "signup" }: { onDone: (s: Session) => void; startWith?: "signup" | "login" }) {
+  const [mode, setMode] = useState<"signup" | "login">(startWith);
+  const [phone, setPhone] = useState("");
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string>("");
+  const signup = mode === "signup";
+
+  const go = async () => {
+    if (busy) return;
+    if (signup && pin !== pin2) {
+      setErr(tr({ en: "The two PINs are not the same.", hi: "Dono PIN alag hain.", mr: "दोन्ही PIN वेगळे आहेत.", kn: "ಎರಡೂ PIN ಬೇರೆ ಇವೆ.", ta: "இரண்டு PIN-களும் வேறு.", te: "రెండు PINలు వేరుగా ఉన్నాయి." }));
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    const r = await pinAuth(mode, phone, pin);
+    setBusy(false);
+    if (r.ok) { onDone(r.session); return; }
+    let msg = tr(ERR[r.error]);
+    if (r.error === "wrong_pin" && r.triesLeft) msg += ` ${tr({ en: `${r.triesLeft} tries left.`, hi: `${r.triesLeft} koshish baaki.`, mr: `${r.triesLeft} प्रयत्न बाकी.`, kn: `${r.triesLeft} ಪ್ರಯತ್ನ ಬಾಕಿ.`, ta: `${r.triesLeft} முயற்சிகள் மீதம்.`, te: `${r.triesLeft} ప్రయత్నాలు మిగిలాయి.` })}`;
+    if (r.error === "locked" && r.retryAfter) msg += ` (${Math.ceil(r.retryAfter / 60)} min)`;
+    setErr(msg);
+    if (r.error === "exists") setMode("login");
+  };
+
+  return (
+    <form className="v4-account-form" onSubmit={(e) => { e.preventDefault(); void go(); }} data-testid="account-form">
+      <div className="v4-seg" role="tablist">
+        <button type="button" role="tab" aria-selected={signup} className={signup ? "on" : ""} onClick={() => { setMode("signup"); setErr(""); }} data-testid="acct-signup">
+          {tr({ en: "New account", hi: "Naya account", mr: "नवीन खाते", kn: "ಹೊಸ ಖಾತೆ", ta: "புதிய கணக்கு", te: "కొత్త ఖాతా" })}</button>
+        <button type="button" role="tab" aria-selected={!signup} className={!signup ? "on" : ""} onClick={() => { setMode("login"); setErr(""); }} data-testid="acct-login">
+          {tr({ en: "I have an account", hi: "Mera account hai", mr: "माझे खाते आहे", kn: "ನನ್ನ ಖಾತೆ ಇದೆ", ta: "எனக்குக் கணக்கு உள்ளது", te: "నాకు ఖాతా ఉంది" })}</button>
+      </div>
+      <label className="house-field">
+        <span><Icon name="phone" size={18} /> {tr({ en: "Mobile number", hi: "Mobile number", mr: "मोबाईल नंबर", kn: "ಮೊಬೈಲ್ ನಂಬರ್", ta: "மொபைல் எண்", te: "మొబైల్ నంబర్" })}</span>
+        <span className="v4-phone"><b>+91</b><input type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98765 43210" maxLength={14} data-testid="acct-phone" /></span>
+      </label>
+      <label className="house-field">
+        <span><Icon name="lock" size={18} /> {signup ? tr({ en: "Choose a 6-digit PIN", hi: "6 ank ka PIN chuniye", mr: "६ अंकी PIN निवडा", kn: "6 ಅಂಕಿಯ PIN ಆರಿಸಿ", ta: "6 இலக்க PIN தேர்ந்தெடுங்கள்", te: "6 అంకెల PIN ఎంచుకోండి" }) : tr({ en: "Your 6-digit PIN", hi: "Aapka 6 ank ka PIN", mr: "तुमचा ६ अंकी PIN", kn: "ನಿಮ್ಮ 6 ಅಂಕಿಯ PIN", ta: "உங்கள் 6 இலக்க PIN", te: "మీ 6 అంకెల PIN" })}</span>
+        <input type="password" inputMode="numeric" autoComplete={signup ? "new-password" : "current-password"} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))} maxLength={6} className="v4-pin" data-testid="acct-pin" />
+      </label>
+      {signup && (
+        <label className="house-field">
+          <span>{tr({ en: "PIN again", hi: "PIN dobara", mr: "PIN पुन्हा", kn: "PIN ಮತ್ತೊಮ್ಮೆ", ta: "PIN மீண்டும்", te: "PIN మళ్ళీ" })}</span>
+          <input type="password" inputMode="numeric" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, "").slice(0, 6))} maxLength={6} className="v4-pin" data-testid="acct-pin2" />
+        </label>
+      )}
+      {err && <p className="v4-note" role="alert" data-testid="acct-error"><Icon name="info" size={18} />{err}</p>}
+      <button className="v4-btn primary block" type="submit" disabled={busy || phone.replace(/\D/g, "").length < 10 || pin.length !== 6} data-testid="acct-go">
+        {busy ? "…" : signup ? tr({ en: "Create account", hi: "Account banaiye", mr: "खाते तयार करा", kn: "ಖಾತೆ ಮಾಡಿ", ta: "கணக்கை உருவாக்கு", te: "ఖాతా సృష్టించు" }) : tr({ en: "Log in", hi: "Login", mr: "लॉग इन", kn: "ಲಾಗಿನ್", ta: "உள்நுழை", te: "లాగిన్" })}
+      </button>
+      {signup && <p className="v4-fine">{tr({ en: "Remember your PIN. If you forget it, a helper can reset it; your diary on this phone is never lost.", hi: "PIN yaad rakhiye. Bhool gayi to madadgaar reset kar sakta hai; phone ki diary kabhi nahi khoti.", mr: "PIN लक्षात ठेवा. विसरलात तर मदतनीस तो बदलू शकतो; फोनवरची वही कधीच हरवत नाही.", kn: "PIN ನೆನಪಿಡಿ. ಮರೆತರೆ ಸಹಾಯಕರು ಬದಲಿಸಬಹುದು; ಫೋನಿನ ಡೈರಿ ಎಂದಿಗೂ ಕಳೆಯುವುದಿಲ್ಲ.", ta: "PIN-ஐ நினைவில் வையுங்கள். மறந்தால் உதவியாளர் மாற்றலாம்; போனில் உள்ள டைரி தொலையாது.", te: "PIN గుర్తుంచుకోండి. మర్చిపోతే సహాయకులు మార్చగలరు; ఫోన్‌లోని డైరీ ఎప్పుడూ పోదు." })}</p>}
+    </form>
+  );
+}
+
+/** More → Account: who is logged in, the last cloud copy, sync now, log out, delete the cloud copy. */
+export function AccountPage() {
+  const [s, setS] = useState<Session | null>(getSession());
+  const [at, setAt] = useState<string | null>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [askDelete, setAskDelete] = useState(false);
+  useEffect(() => onSession(setS), []);
+  useEffect(() => { void lastSyncAt().then(setAt); }, [s]);
+
+  const sync = async () => {
+    setBusy(true);
+    const r = await syncNow();
+    setBusy(false);
+    if (r.ok) { setAt(r.at); setMsg(tr({ en: "Saved to the cloud.", hi: "Cloud mein save ho gaya.", mr: "क्लाउडवर जतन झाले.", kn: "ಕ್ಲೌಡ್‌ಗೆ ಉಳಿಸಲಾಗಿದೆ.", ta: "கிளவுடில் சேமிக்கப்பட்டது.", te: "క్లౌడ్‌లో సేవ్ అయింది." })); }
+    else setMsg(tr(SYNC_ERR[r.reason]));
+  };
+
+  return (
+    <div className="v4-page" data-testid="account-page">
+      <a className="v4-back" href="#/menu"><Icon name="left" size={20} />{tr({ en: "Back", hi: "Peeche", mr: "मागे", kn: "ಹಿಂದೆ", ta: "பின்", te: "వెనుకకు" })}</a>
+      <h1><Icon name="cloud" size={26} /> {tr({ en: "Account and online copy", hi: "Account aur online copy", mr: "खाते आणि ऑनलाइन प्रत", kn: "ಖಾತೆ ಮತ್ತು ಆನ್‌ಲೈನ್ ಪ್ರತಿ", ta: "கணக்கு மற்றும் ஆன்லைன் நகல்", te: "ఖాతా మరియు ఆన్‌లైన్ కాపీ" })}</h1>
+      {!s ? (
+        <section className="v4-card">
+          <p className="v4-fine">{tr({ en: "Keep a safe copy of your diary. If the phone is lost or changed, log in on the new phone and everything comes back.", hi: "Diary ki surakshit copy rakhiye. Phone kho jaye ya badle, naye phone par login kijiye, sab wapas aa jayega.", mr: "वहीची सुरक्षित प्रत ठेवा. फोन हरवला किंवा बदलला तर नवीन फोनवर लॉग इन करा, सगळं परत येईल.", kn: "ಡೈರಿಯ ಸುರಕ್ಷಿತ ಪ್ರತಿ ಇಡಿ. ಫೋನ್ ಕಳೆದರೆ ಅಥವಾ ಬದಲಾದರೆ, ಹೊಸ ಫೋನಿನಲ್ಲಿ ಲಾಗಿನ್ ಮಾಡಿ, ಎಲ್ಲಾ ಮರಳಿ ಬರುತ್ತದೆ.", ta: "டைரியின் பாதுகாப்பான நகலை வையுங்கள். போன் தொலைந்தால் அல்லது மாறினால், புதிய போனில் உள்நுழையுங்கள், எல்லாம் திரும்ப வரும்.", te: "డైరీ సురక్షిత కాపీ ఉంచుకోండి. ఫోన్ పోయినా మారినా, కొత్త ఫోన్‌లో లాగిన్ అవ్వండి, అన్నీ తిరిగి వస్తాయి." })}</p>
+          <AccountForm startWith="login" onDone={() => void sync()} />
+        </section>
+      ) : (
+        <>
+          <section className="v4-card" data-testid="account-on">
+            <div className="v4-row">
+              <span className="kind-badge tone-in" style={{ width: 44, height: 44 }} aria-hidden="true"><Icon name="cloud" size={22} /></span>
+              <span className="v4-row-main">
+                <span className="v4-row-title">{maskPhone(s.phone)}</span>
+                <span className="v4-row-sub">{at ? `${tr({ en: "Last saved to cloud", hi: "Cloud mein aakhri save", mr: "शेवटचे क्लाउड जतन", kn: "ಕೊನೆಯ ಕ್ಲೌಡ್ ಉಳಿಕೆ", ta: "கடைசி கிளவுட் சேமிப்பு", te: "చివరి క్లౌడ్ సేవ్" })}: ${new Date(at).toLocaleString()}` : tr({ en: "Not saved to cloud yet", hi: "Abhi cloud mein save nahi", mr: "अजून क्लाउडवर जतन नाही", kn: "ಇನ್ನೂ ಕ್ಲೌಡ್‌ಗೆ ಉಳಿಸಿಲ್ಲ", ta: "இன்னும் கிளவுடில் சேமிக்கவில்லை", te: "ఇంకా క్లౌడ్‌లో సేవ్ కాలేదు" })}</span>
+              </span>
+            </div>
+            <div className="v4-btn-row">
+              <button className="v4-btn primary" onClick={() => void sync()} disabled={busy} data-testid="sync-now"><Icon name="backup" size={18} />{tr({ en: "Save to cloud now", hi: "Abhi cloud mein save", mr: "आत्ता क्लाउडवर जतन", kn: "ಈಗ ಕ್ಲೌಡ್‌ಗೆ ಉಳಿಸಿ", ta: "இப்போது கிளவுடில் சேமி", te: "ఇప్పుడు క్లౌడ్‌లో సేవ్" })}</button>
+              <button className="v4-btn" onClick={() => void logout().then(forgetSync)} data-testid="logout"><Icon name="logout" size={18} />{tr({ en: "Log out", hi: "Logout", mr: "लॉग आउट", kn: "ಲಾಗ್ ಔಟ್", ta: "வெளியேறு", te: "లాగ్ అవుట్" })}</button>
+            </div>
+            {msg && <p className="v4-fine" role="status" data-testid="sync-msg">{msg}</p>}
+          </section>
+          <p className="v4-fine">{tr({ en: "Your diary stays on this phone and works without internet. The cloud copy is kept in India, locked to your number: other users cannot see it.", hi: "Diary isi phone par rehti hai aur bina internet chalti hai. Cloud copy Bharat mein rehti hai, aapke number se bandh: doosre log nahi dekh sakte.", mr: "वही याच फोनवर राहते आणि इंटरनेटशिवाय चालते. क्लाउड प्रत भारतात असते, तुमच्या नंबरशी बांधलेली: इतर लोक पाहू शकत नाहीत.", kn: "ಡೈರಿ ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತದೆ, ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಕ್ಲೌಡ್ ಪ್ರತಿ ಭಾರತದಲ್ಲಿದೆ, ನಿಮ್ಮ ನಂಬರಿಗೆ ಮಾತ್ರ: ಬೇರೆಯವರು ನೋಡಲಾಗದು.", ta: "டைரி இந்த போனிலேயே இருக்கும், இணையம் இல்லாமல் வேலை செய்யும். கிளவுட் நகல் இந்தியாவில் உள்ளது, உங்கள் எண்ணுக்கு மட்டும்: மற்றவர்கள் பார்க்க முடியாது.", te: "డైరీ ఈ ఫోన్‌లోనే ఉంటుంది, ఇంటర్నెట్ లేకుండా పని చేస్తుంది. క్లౌడ్ కాపీ భారతదేశంలో ఉంటుంది, మీ నంబర్‌కే: ఇతరులు చూడలేరు." })}</p>
+          <details className="v4-fold">
+            <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="trash" size={19} /></span>{tr({ en: "Delete my account", hi: "Mera account mitao", mr: "माझे खाते पुसा", kn: "ನನ್ನ ಖಾತೆ ಅಳಿಸಿ", ta: "என் கணக்கை நீக்கு", te: "నా ఖాతా తొలగించు" })}<Icon name="down" className="chev" /></summary>
+            <div className="v4-fold-body">
+              <p>{tr({ en: "This deletes the account and the cloud copy for ever. The diary on this phone is kept.", hi: "Isse account aur cloud copy hamesha ke liye mit jayegi. Phone ki diary rahegi.", mr: "यामुळे खाते आणि क्लाउड प्रत कायमची पुसली जाईल. फोनवरची वही राहील.", kn: "ಇದು ಖಾತೆ ಮತ್ತು ಕ್ಲೌಡ್ ಪ್ರತಿಯನ್ನು ಶಾಶ್ವತವಾಗಿ ಅಳಿಸುತ್ತದೆ. ಫೋನಿನ ಡೈರಿ ಉಳಿಯುತ್ತದೆ.", ta: "இது கணக்கையும் கிளவுட் நகலையும் நிரந்தரமாக நீக்கும். போனில் உள்ள டைரி இருக்கும்.", te: "ఇది ఖాతాను, క్లౌడ్ కాపీని శాశ్వతంగా తొలగిస్తుంది. ఫోన్‌లోని డైరీ ఉంటుంది." })}</p>
+              {!askDelete
+                ? <button className="v4-btn danger" onClick={() => setAskDelete(true)} data-testid="delete-account">{tr({ en: "Delete account", hi: "Account mitao", mr: "खाते पुसा", kn: "ಖಾತೆ ಅಳಿಸಿ", ta: "கணக்கை நீக்கு", te: "ఖాతా తొలగించు" })}</button>
+                : <div className="v4-btn-row">
+                    <button className="v4-btn danger" disabled={busy} data-testid="delete-account-yes" onClick={async () => {
+                      setBusy(true);
+                      const ok = await deleteAccount();
+                      setBusy(false);
+                      if (ok) await forgetSync();
+                      setMsg(ok ? tr({ en: "Account deleted.", hi: "Account mit gaya.", mr: "खाते पुसले.", kn: "ಖಾತೆ ಅಳಿಸಲಾಗಿದೆ.", ta: "கணக்கு நீக்கப்பட்டது.", te: "ఖాతా తొలగించబడింది." }) : tr(ERR.server));
+                    }}>{tr({ en: "Yes, delete for ever", hi: "Haan, hamesha ke liye mitao", mr: "हो, कायमचे पुसा", kn: "ಹೌದು, ಶಾಶ್ವತವಾಗಿ ಅಳಿಸಿ", ta: "ஆம், நிரந்தரமாக நீக்கு", te: "అవును, శాశ్వతంగా తొలగించు" })}</button>
+                    <button className="v4-btn" onClick={() => setAskDelete(false)}>{tr({ en: "Cancel", hi: "Rehne do", mr: "रद्द", kn: "ರದ್ದು", ta: "ரத்து", te: "రద్దు" })}</button>
+                  </div>}
+            </div>
+          </details>
+        </>
+      )}
+    </div>
+  );
+}

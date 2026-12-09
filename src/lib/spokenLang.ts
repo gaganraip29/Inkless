@@ -4,6 +4,10 @@
 // (Devanagari Hindi vs Marathi, Latin English vs Hinglish vs Marathi in English letters). The words win when
 // they are clear: Sarvam may call Hinglish "en-IN", but "Sharma ji ke yahan jhaadu ho gaya" is Hindi.
 // A bare "haan" / "ok" / "nahi" says nothing about the language: the previous one is kept.
+//
+// The language is STICKY: once she speaks Kannada, the app keeps answering in Kannada until she clearly speaks
+// another language. English loanwords in a Kannada / Tamil / Telugu sentence ("advance", "received", "ok",
+// a name or a number) never switch it to English; only a clearly English (or Hinglish) sentence does.
 import type { ScreenLang } from "./types";
 import { southernScript } from "./langs";
 
@@ -14,7 +18,7 @@ const MR_DEV_SUFFIX = ["कडे", "कडून", "च्या", "ांच�
 const EN = new Set("the i my he she they is was were are did does do done gave give given got paid pay received how much many what when where which today yesterday tomorrow owe owes owed salary leave work worked and from to of for at show tell please this that month week day days has have had will not sweeping mopping dishes cleaning cooking washing house money took taken came come".split(" "));
 const HG = new Set("ka ki ke ko se ne mein hai hain tha thi ho gaya gayi gaye hua hui huye kiya kitna kitne kitni mila mile mili diya diye diyi nahi nahin kaam chutti chhutti jhaadu jhadu pocha pochha bartan khana kapde yahan wahan aur bhi wala wali batao bataiye dikhao kya paise paisa rupaye rupay tankhwah mahina mahine din abhi mujhe mera meri mere unka unke unki aaya aayi liya liye".split(" "));
 const MR_LAT = new Set("ahe aahe zala zali zale jhala jhali jhale kela keli kele milale milala milali kiti kay majhe maza mazi majha mala kade kadun kaku dila dile ghetla ghetle sanga dakhva pahije ani pan hota hoti nako".split(" "));
-const YESNO = new Set("haan haa ha han hanji ho nahi nahin nako yes no ok okay theek thik hmm ji bas sahi galat chhodo हाँ हां हा हो नहीं नाही नको ठीक बस सही गलत".split(" "));
+const YESNO = new Set("haan haa ha han hanji ho nahi nahin nako yes no ok okay theek thik hmm ji bas sahi galat chhodo हाँ हां हा हो नहीं नाही नको ठीक बस सही गलत houdu howdu haudu hoon illa beda sari saari aama aamaa amaa illai venda seri sari avunu avnu kaadu ledu vaddu sare".split(" "));
 
 const SARVAM_TO_LANG: Record<string, ScreenLang> = { "hi-IN": "hi", "mr-IN": "mr", "en-IN": "en", "kn-IN": "kn", "ta-IN": "ta", "te-IN": "te" };
 
@@ -25,11 +29,18 @@ export function fromSarvamLang(code: string | null | undefined): ScreenLang | un
 
 export function spokenLanguage(text: string, detected: ScreenLang | undefined, prev: ScreenLang): ScreenLang {
   const tokens = text.toLowerCase().normalize("NFC").match(/[\p{L}\p{M}]+/gu) ?? [];
-  if (!tokens.length) return detected ?? prev;
+  if (!tokens.length) return prev === "kn" || prev === "ta" || prev === "te" ? prev : detected ?? prev;
   if (tokens.every((t) => YESNO.has(t))) return prev;
   // Kannada, Tamil and Telugu each have their own script: the letters say the language outright.
   const south = southernScript(text);
   if (south) return south;
+  // Kannada / Tamil / Telugu letters with English words in Latin letters ("Sharma ಮನೆ advance ಕೊಟ್ಟರು"):
+  // the Latin words are loanwords and names, the sentence is in the southern language.
+  if (!/[ऀ-ॿ]/.test(text)) {
+    const indic = southernScript(text.replace(/[A-Za-z]/g, ""));
+    if (indic) return indic;
+  }
+  const southernPrev = prev === "kn" || prev === "ta" || prev === "te";
   // Southern speech that came back in Latin letters ("tumba", "romba"): trust Sarvam's ear for it.
   if (detected === "kn" || detected === "ta" || detected === "te") {
     if (!/[ऀ-ॿ]/.test(text)) return detected;
@@ -58,8 +69,12 @@ export function spokenLanguage(text: string, detected: ScreenLang | undefined, p
     if (HG.has(t)) hg++;
     if (MR_LAT.has(t)) mr++;
   }
-  if (mr > hg && mr >= en && mr > 0) return "mr";
-  if (hg > en) return "hi";
-  if (en > hg) return "en";
-  return detected ?? prev;
+  // After Kannada / Tamil / Telugu, Latin words switch the language only when the sentence is clearly in it:
+  // at least three of its words, and at least half of all the words (names and loanwords do not count as English).
+  const clear = (n: number) => !southernPrev || (n >= 3 && n * 2 >= tokens.length);
+  if (mr > hg && mr >= en && mr > 0 && clear(mr)) return "mr";
+  if (hg > en && clear(hg)) return "hi";
+  if (en > hg && clear(en)) return "en";
+  // Nothing clear in the words: Sarvam's ear decides, except that it never moves her off a southern language.
+  return southernPrev ? prev : detected ?? prev;
 }

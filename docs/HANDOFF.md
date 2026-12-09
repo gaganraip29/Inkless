@@ -1,6 +1,6 @@
 # Hand-over: continue Mera Hisaab in a new Claude session
 
-*Written 8 Dec 2026. Paste the prompt at the bottom into the new session.*
+*Updated 9 Dec 2026 (first written 8 Dec). Paste the prompt at the bottom into the new session.*
 
 ## Where everything is
 
@@ -32,85 +32,81 @@
 - **Offline:** Android's own recogniser (needs the Google offline language pack) and Android TTS. Saved Sarvam clips play offline.
 - **Entered in:** the Scaler × Wispr Flow hackathon. Judges: Pratik Poddar (Nexus), Chandra Ranganathan (Moneycontrol), Dhruv Jain (Peak XV), Gajendra Jangid (CARS24), Kaushik Srinivasan (Together Fund), Suhas Motwani (The Product Folks), Kiran Bangalore (Microsoft), Amar Srivastava (Scaler). The win plan says gaps must close before **13 Dec**.
 
-## Done in the last session (all in the commit that carries this file)
+## Done on 9 Dec (the commit that carries this update)
 
-- **Six languages**, fully added (en, hi, mr, kn, ta, te). Translations still need a native-speaker review, Kannada first.
-- **Redesign** of every screen (`src/v4/*`). Answers come in the language she speaks.
-- **Offline improvements:**
-  - Android offline listening;
-  - saved Sarvam clips play offline;
-  - a "Save for offline" button (`src/lib/offlinevoice.ts`);
-  - a Settings section "Without internet" (`src/v4/OfflineVoice.tsx`).
-- **Offline voice benchmark**, run on a Redmi Note 9 Pro Max (Snapdragon 720G, Android 12). Full numbers are in `docs/offline-voice-benchmark.md`.
-  - Speaking:
-    - The phone's own Google voice is the clearest and fastest offline voice: CER 0.3–2.3%, RTF 0.12. On this phone only hi, kn and ta voice data are installed; mr and te must be downloaded.
-    - Piper is the only open model fast enough on the phone (RTF 0.2).
-    - Mithi is clear but slow in the web engine (RTF 2–4.4).
-    - MMS is rejected: non-commercial licence, and it skips digits.
-    - Numbers and English-letter names cause most offline-voice errors. Convert them to words in the reply's own script first.
-  - Listening:
-    - IndicConformer is the best offline recogniser. WER: hi 10%, mr 18%, kn 20%, ta 30%, te 20%; 659 MB per language.
-    - Sarvam online is better still. On the same 10 clips: hi 2%, mr 13%, kn 12%, ta 33%, te 17%.
-    - Whisper (small and turbo) and Dolphin are unusable for these languages.
-  - Sarvam spend for the benchmark: about ₹10.17.
-- **Research documents:** the hackathon research and the customer profiling (`docs/hackathon/`). The customer top 10:
-  1. part-time domestic worker;
-  2. part-time cook;
-  3. ASHA worker;
-  4. home tuition teacher;
-  5. domestic-worker unions and NGOs (channel and payer);
-  6. full-time live-out domestic worker;
-  7. two-wheeler mechanic;
-  8. electrician or plumber;
-  9. construction daily-wage worker;
-  10. small landlord.
+- **Front UI cleaned up, and 16 kinds of work.** At onboarding she picks her work (PG rent, house help, tuition, school van, gym, garage, kirana, electrician, laundry, personal expenses…). The 16 kinds map to 5 engines (salary, fees, jobs, credit, spend), and the screens show only what those need. Code: `src/lib/categories.ts`, `src/v4/Work.tsx`, `src/components/Onboarding.tsx`.
+- **11 screen languages.** Bengali, Gujarati, Punjabi, Malayalam and Odia were added as screen-only languages (`src/lib/i18n-extra/*.ts`, 334 lines each, loaded lazily by `src/lib/extraLang.ts`). They are machine-made and **need a native-speaker review**.
+- **Account, login and online copy (Supabase, Mumbai).** Guide: `docs/server-setup.md`.
+  - Live project ref `wwjnthlkdlqwkeidnxdi` (ap-south-1). The migration is applied, and sign-ups and email confirmation are off.
+  - Functions: `pin-auth` (phone + 6-digit PIN; lockout after 5 wrong PINs), `sarvam` (proxy, 300 calls per person per day), `sarvam-rt` (live listening relay, see below) and `delete-account`.
+  - Server secrets are set: `PIN_PEPPER`, `PIN_ADMIN_SECRET`, `SARVAM_API_KEY`, `SARVAM_API_KEY_2` (a backup key, tried when the first is refused) and `SARVAM_DAILY_LIMIT`. They live in the git-ignored `supabase/.env`.
+  - The app's public URL and anon key are in the git-ignored `.env.local`.
+  - Sync is phone-first: pull, then push, the phone wins, every 60 s while logged in (`src/lib/sync.ts`).
+- **Sarvam through the server.** A logged-in phone without its own key uses the server's key (`CLOUD_KEY` in `src/lib/cloud.ts`).
+  - **`sarvam-rt`** (`supabase/functions/sarvam-rt/index.ts`, deployed with `--no-verify-jwt`) relays Sarvam's realtime stream. The app sends the login token in the WebSocket subprotocol (`["mh-relay", "jwt.<token>"]`).
+  - The function checks the token with the auth server, takes one call from the daily limit, and caps each session at 30 s.
+  - Before the relay, logged-in turns were about 1.5 s slower (record, wait 2 s, upload). The relay was measured live: it opens in 0.55 s, and the final text arrives 0.93 s after the speech ends.
+  - The Echo Pod's native code cannot use the server route, so it uses the phone recogniser when logged in.
+- **Send on WhatsApp in two taps** (`src/lib/whatsapp.ts`, `WaNumberForm` in `src/v4/HousePage.tsx`).
+  - The person's number is asked once (typed, or **Pick from contacts**) and saved as `Household.wa`. After that, one tap opens WhatsApp in their chat with the month's record typed in.
+  - Native methods `openWhatsApp` and `pickContact` are in `EchoPlugin.kt`, with `<queries>` for `com.whatsapp`, `com.whatsapp.w4b` and the contact picker. No contacts permission is needed.
+- **The spoken language is sticky** (`src/lib/spokenLang.ts`). Once she speaks Kannada, Tamil or Telugu, English loanwords, names, numbers or "ok" never switch the reply to English. Only a clearly different sentence switches it. Every reply now uses the one language chosen per turn (`heardRef`), so the old per-reply `languageOf()` re-guess is gone from `useConversation.ts`. Kannada/Tamil/Telugu yes/no words in Latin letters ("houdu", "illa", "aama", "avunu"…) are recognised.
+- **Tests:** 796 pass. Two live tests are skipped unless `LIVE_CLOUD=1`; each creates and deletes a throwaway account and spends a few paise:
+  - `src/lib/cloud.live.test.ts`: signup, sync, new-phone restore, Sarvam via the server, delete.
+  - `src/lib/relay.live.test.ts`: the live-stream relay. Run it with `NODE_OPTIONS=--experimental-websocket`.
 
-  The user has not yet chosen a target segment.
-- **Fixes from debugging "the app never replies on the Redmi"** (built and installed on the phone; type check and 742 tests pass):
-  - `src/lib/upgrades.ts`: an empty recording (e.g. a quick second tap) is no longer sent to Sarvam, which answered `400 "Audio duration is 0"` and showed "voice service is slow".
-  - `src/useConversation.ts`, `src/lib/i18n.ts` and `src/v4/Shell.tsx`: when the phone recogniser reports `language-unavailable` (offline, with the pack not downloaded), a new message `micOfflinePack` appears with a **Download** button.
-  - `EchoPlugin.kt` and `AndroidManifest.xml`: `openVoiceSetup("voice-input")` now opens Speech Services by Google's "Add offline languages" screen (`com.google.android.tts/...languagepack.settings.AddLanguagesActivity`), falling back to Android's voice-input settings.
+  `scripts/test-v4.mjs`: 297 browser checks pass.
 
-## Open issue: the Redmi's microphone hears nothing
+## Earlier (8 Dec)
 
-The investigation is done; the user's check is pending. These were measured live through Chrome DevTools on the app's web view (adb forward to `webview_devtools_remote_<pid>`):
+Six full languages and the redesign (`src/v4/*`), offline improvements (Android offline listening, saved Sarvam clips, "Save for offline"), the offline voice benchmark (`docs/offline-voice-benchmark.md`), and the hackathon research (`docs/hackathon/`). The customer top 10 is in `customer-segments.md`. The user has not chosen a target segment yet.
 
-- **The app's pipeline works:**
-  - the mic opens and audio arrives at 16 kHz;
-  - the Sarvam live stream opens in about 0.5 s with the saved key;
-  - Sarvam's events (`session.begin`, `vad.speech_start`, `transcript.partial` / `.final`) match what `src/lib/realtime.ts` expects.
-- **But while the user talked, there was no voice signal:**
-  - the app's mic with filters measured RMS exactly 0;
-  - without filters, 0.003 (the noise floor);
-  - **Google's own recogniser also returned "no-speech"**.
-- **Ruled out:**
-  - Android silencing the recording ("not silenced");
-  - the mic-mute and sensor-privacy switches (both off);
-  - Bluetooth (off) and a headset (only the built-in bottom mic is listed).
+## Open items
 
-  So it is most likely physical: the mic hole next to the USB port is blocked by a case, dust or the cable plug, or the mic is faulty.
-- **Next:** the user records a WhatsApp or Sound Recorder voice note.
-  - If that is silent: clean the hole, remove the case, or test on another phone.
-  - If it works: debug further with the DevTools method above. The helper script and hooks are described in the prompt.
-- **Also seen once:** a 10-second stall on a plain web request to api.sarvam.ai from the phone. It was fine later (0.1–0.3 s). The upload timeout is 10 s (`STT_TIMEOUT_MS`).
-- **Offline listening on this phone:** the Hindi offline pack for Speech Services by Google is not installed, and `isOnDeviceRecognitionAvailable` is false (Android 12). Download Hindi via the new button, or via Settings → "Listening without internet".
+- **Translations:** native-speaker review for kn/ta/te and the five new screen languages (Kannada first).
+- **Not yet verified on a phone:**
+  - a real spoken turn through the relay (timing). It was tested from the PC with Sarvam's own voice.
+  - WhatsApp send to a real number, and saving a number. Only a dummy number and a cancelled contact picker were tested on the phone.
+- **Phone voice start is slow** (measured on the vivo 1915): 0.6–3.4 s before the first word. `Speaker.kt` re-reads all 473 TTS voices before every sentence (about 0.3–0.5 s), and switching languages reloads the voice. The fix: cache the voice list and the chosen voice per language. The Kannada phone voice isn't downloaded on that phone.
+- **Security housekeeping:**
+  - Two Sarvam keys were pasted in a chat on 9 Dec. Rotate both at Sarvam after the finale, then update `supabase/.env` and run `npx supabase secrets set --env-file supabase/.env`.
+  - Make sure `PIN_PEPPER` and `PIN_ADMIN_SECRET` are backed up in a password manager. If the pepper is lost, nobody can log in.
+- **Pending decision:** the user asked to "start fresh" on the phone. Clearing the app's data deletes its diary (1 house, 3 entries), and it was not done.
+- **Older:**
+  - the Redmi's microphone heard nothing on 8 Dec (likely blocked or faulty hardware); not re-checked, as testing moved to the vivo;
+  - the classic layout's large-text overflow at 360 px is flaky; it was there before this work.
 
 ## Toolchain (Windows PC)
 
-- **Node 20:** `export PATH="/c/Users/User/AppData/Roaming/nvm/v20.17.0:$PATH"` (Git Bash).
-- **Checks:** `npx tsc --noEmit -p .` and `npx vitest run` (742 tests). The UI QA script is `scripts/test-v4.mjs`.
-- **Build the Android debug app:**
+The Claude session may run as Windows user **flow2**, which cannot read user **User**'s nvm Node or SDK home. What works as flow2:
+
+- **Node 20 (portable):** `export PATH="/c/Users/flow2/tools/node20/node-v20.20.2-win-x64:$PATH"`. In PowerShell: `$env:Path = "C:\Users\flow2\tools\node20\node-v20.20.2-win-x64;" + $env:Path`.
+- **Git:** `git -c "safe.directory=G:/PROJECTS/mera hisab" …` (the repo is owned by User).
+- **Checks:** `npx tsc --noEmit -p .` and `npx vitest run`. For browser scripts, run `node --experimental-websocket scripts/test-v4.mjs` with `V4_SCREENS` set to a scratch folder.
+- **Supabase CLI:** `npx supabase …`, already linked. `db push` needs `--remote`. Changes to the live project need `--yes` in agent runs, and only after the user agrees.
+- **Android build as flow2:**
+  - A copy of the needed SDK parts is at `C:\Users\flow2\tools\android-sdk`: build-tools 35, platform 36 and platform-tools with adb. flow2 can also read User's SDK, but Gradle fails there with AccessDenied.
+  - flow2's `~/.android/debug.keystore` is a copy of User's debug key, so updates install over the app on the phone and keep its data. flow2's own key is `debug.keystore.flow2-own`.
+  - `android/local.properties` belongs to User. Point it at the copy only for the build, then put it back:
   ```
   npm run build && npx cap sync android
-  cd android && JAVA_HOME="/c/Program Files/Java/jdk-21" ANDROID_HOME="$LOCALAPPDATA/Android/Sdk" ./gradlew assembleDebug
+  cd android && echo 'sdk.dir=C:/Users/flow2/tools/android-sdk' > local.properties
+  JAVA_HOME="/c/Program Files/Java/jdk-21" ./gradlew assembleDebug
+  printf 'sdk.dir=C\\:\\\\Users\\\\User\\\\AppData\\\\Local\\\\Android\\\\Sdk\n' > local.properties   # restore
   ```
-- **Install on the phone:** `adb -s fe1f5f97 install -r android/app/build/outputs/apk/debug/app-debug.apk`. adb is at `$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe`. In Git Bash, prefix `MSYS_NO_PATHCONV=1` for `/sdcard` or `/data` paths.
+  - If Gradle still uses the old SDK path, run `./gradlew --stop` first.
+- **Phone:** `/c/Users/flow2/tools/android-sdk/platform-tools/adb.exe install -r android/app/build/outputs/apk/debug/app-debug.apk`. The current test phone is a vivo 1915 (Android 12) with WhatsApp.
+  - To inspect the app's web view: `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` (the pid comes from `adb shell pidof com.inkless.merahisaab`), then use Chrome DevTools Protocol.
+  - Don't drive the app while the user has another app in front: background web views pause, and it is their phone.
+- **Release build (Play Store):** `android\build-release.ps1`, run by the user in their own account. The keystore is theirs.
 - **Benchmark Python:** `G:/voicebench/venv/Scripts/python`, with `PYTHONIOENCODING=utf-8`.
 
 ## Rules to keep
 
 - **Secrets:**
-  - Never read, print or commit secrets. `.env` (with `SARVAM_API_KEY`) is gitignored. The key must never go into a build: only `npm run dev` injects it.
+  - Never read, print or commit secrets. `.env` (with `SARVAM_API_KEY`), `supabase/.env` (server secrets) and `.env.local` are gitignored. The Sarvam key must never go into a build: only `npm run dev` injects it.
+  - The user types database passwords, `PIN_PEPPER`, `PIN_ADMIN_SECRET` and Sarvam keys themselves, never into the chat. Upload server secrets with `secrets set --env-file` without printing them.
+  - Never put the service-role or secret key in the app or `.env.local`.
   - Never type the user's real Sarvam key into the app.
   - Never handle the keystore password.
 - **Privacy:** don't put the user's email or personal details in public files or web requests.
@@ -120,6 +116,8 @@ The investigation is done; the user's check is pending. These were measured live
   - before commits and pushes.
 - **Phone screenshots:** don't take any while the user is using the phone.
 - **Translations:** tell the user they need a native-speaker review.
+- **Customer segments file:** only add, never remove.
+- **Microphone work on the Redmi** was dropped by the user; don't pick it up unless asked.
 
 ## Prompt to paste into the new session
 
@@ -134,12 +132,9 @@ The investigation is done; the user's check is pending. These were measured live
 > - `docs/hackathon/customer-segments.md`;
 > - `docs/offline-voice-benchmark.md`.
 >
-> Current state and what I want next:
-> 1. **Microphone on my Redmi Note 9 Pro Max:** the app never replies because the phone's microphone delivers silence. Google's own recogniser also hears nothing. I'm checking with a voice note. Help me finish this. If the voice note works, debug the app's web view audio through Chrome DevTools over adb, using the method in HANDOFF.md, and verify the fixes already installed (offline-pack Download button, empty-recording guard).
-> 2. **Hackathon:** help me pick the target customer segment from `customer-segments.md`. Then work through the top-10 "things to do to win" in `win-plan.md` before the 13 Dec deadline: pitch, demo script, proof wall of decisions and metrics, Q&A prep, and the deck update.
-> 3. **Product follow-ups from the benchmark:**
->    - speak numbers and names as words in each language's script before offline TTS;
->    - prefer the phone's Google voice offline, with Piper as the fallback;
->    - consider IndicConformer for offline listening.
+> Current state and what I want next (deadline 13 Dec):
+> 1. **Check on my phone:** a spoken Kannada turn through the new live relay (words should appear while I speak), and "Send on WhatsApp" to a real number. Then fix the slow phone voice start (cache the TTS voices in `Speaker.kt`).
+> 2. **Hackathon:** help me pick the target customer segment from `customer-segments.md`, then work through the top-10 "things to do to win" in `win-plan.md`: pitch, demo script (account, kinds of work, 11 languages, WhatsApp send, live Sarvam), proof wall, Q&A prep and the deck update.
+> 3. **Housekeeping:** rotate the two Sarvam keys after the finale; get native-speaker reviews of the translations.
 >
 > Rules: never read or print secrets (`.env`, keystore); ask before spending Sarvam credits, driving apps on my phone, committing or pushing; remind me that translations need a native-speaker review. Keep a short task list and tell me plainly what is verified and what isn't.

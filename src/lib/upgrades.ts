@@ -22,6 +22,7 @@ import { getMeta } from "./db";
 import { iso } from "./dates";
 import { DOMESTIC } from "../vocab/domestic";
 import { parseHouseholdAnswer } from "./parser";
+import { CLOUD_KEY, cloudConfigured, getSession, isCloudKey, sarvamViaCloud } from "./cloud";
 
 export interface Keys {
   sarvam: string;
@@ -87,13 +88,20 @@ export function devSarvamKey(): string {
 export async function getKeys(): Promise<Keys> {
   const local = await getMeta<Partial<Keys>>("keys", {});
   return {
-    sarvam: local.sarvam || devSarvamKey(),
+    // A key on this phone wins; otherwise, when she is logged in, Sarvam is reached through our server.
+    sarvam: local.sarvam || devSarvamKey() || (cloudConfigured() && getSession() ? CLOUD_KEY : ""),
     sarvamModel: local.sarvamModel || env.VITE_SARVAM_STT_MODEL || SARVAM_STT_MODEL,
     anthropic: local.anthropic || "",
     anthropicModel: local.anthropicModel || env.VITE_ANTHROPIC_MODEL || ANTHROPIC_MODEL,
     sarvamTtsModel: local.sarvamTtsModel || env.VITE_SARVAM_TTS_MODEL || SARVAM_TTS_MODEL,
     sarvamSpeaker: local.sarvamSpeaker || env.VITE_SARVAM_SPEAKER || "",
   };
+}
+
+/** One Sarvam call: straight to api.sarvam.ai with the key on this phone, or through our server (key kept there). */
+export function sarvamFetch(path: "speech-to-text" | "text-to-speech" | "v1/chat/completions", keys: Keys, init: RequestInit): Promise<Response> {
+  if (isCloudKey(keys.sarvam)) return sarvamViaCloud(path, init);
+  return fetch(`https://api.sarvam.ai/${path}`, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), "api-subscription-key": keys.sarvam } });
 }
 
 // ------------------------------------------------------------------ Sarvam STT
@@ -139,9 +147,8 @@ export async function sarvamTranscribeFull(audio: Blob, lang: SttLang, keys: Key
   if (keyterms.length && keys.sarvamModel.startsWith("saaras:v4")) fd.append("keyterms", JSON.stringify(keyterms.slice(0, 50)));
   const timer = setTimeout(() => ctl.abort(), STT_TIMEOUT_MS);
   try {
-    const res = await fetch("https://api.sarvam.ai/speech-to-text", {
+    const res = await sarvamFetch("speech-to-text", keys, {
       method: "POST",
-      headers: { "api-subscription-key": keys.sarvam },
       body: fd,
       signal: ctl.signal,
     });
@@ -319,9 +326,9 @@ export async function sarvamParse(text: string, households: Household[], today: 
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), LLM_TIMEOUT_MS);
   try {
-    const res = await fetch("https://api.sarvam.ai/v1/chat/completions", {
+    const res = await sarvamFetch("v1/chat/completions", keys, {
       method: "POST",
-      headers: { "api-subscription-key": keys.sarvam, "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         model: SARVAM_LLM_MODEL,
         messages: [
@@ -411,9 +418,9 @@ export async function sarvamAudio(text: string, lang: ScreenLang, keys: Keys, si
     if (opts.keep) void saveClip(key, saved, true);
     return saved;
   }
-  const res = await fetch("https://api.sarvam.ai/text-to-speech", {
+  const res = await sarvamFetch("text-to-speech", keys, {
     method: "POST",
-    headers: { "api-subscription-key": keys.sarvam, "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       text,
       language_code: SARVAM_LANG[lang],

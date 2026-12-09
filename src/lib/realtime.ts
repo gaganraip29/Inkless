@@ -8,6 +8,7 @@
 import { encodeWav } from "./audio";
 import { SARVAM_LANG, sarvamTranscribeFull, type Keys, type Recorder, type SttLang } from "./upgrades";
 import { fromSarvamLang } from "./spokenLang";
+import { accessToken, isCloudKey, SUPABASE_URL } from "./cloud";
 import type { ScreenLang } from "./types";
 
 export const REALTIME_URL = "wss://api.sarvam.ai/speech-to-text-realtime/ws";
@@ -32,6 +33,11 @@ export interface RealtimeOptions {
   keyterms?: string[];
 }
 
+/** Logged in without her own key: the same stream through our server's relay (supabase/functions/sarvam-rt). */
+export function relayBase(): string {
+  return `${SUPABASE_URL.replace(/^http/, "ws")}/functions/v1/sarvam-rt`;
+}
+
 /** The connection URL (keys go in the subprotocol, never in the URL). */
 export function realtimeUrl(lang: SttLang, keys: Keys, endMs: number, keyterms: string[]): string {
   const q = new URLSearchParams({
@@ -42,7 +48,7 @@ export function realtimeUrl(lang: SttLang, keys: Keys, endMs: number, keyterms: 
     silence_duration_ms: String(endMs),
   });
   if (keyterms.length) q.set("keyterms", JSON.stringify(keyterms.slice(0, 50)));
-  return `${REALTIME_URL}?${q}`;
+  return `${isCloudKey(keys.sarvam) ? relayBase() : REALTIME_URL}?${q}`;
 }
 
 /** Joins the final pieces of one turn (she may pause mid-sentence) plus the words still coming. */
@@ -122,7 +128,10 @@ export async function recordWithSarvamRealtime(
 
   let ws: WebSocket | null = null;
   try {
-    ws = new WebSocket(realtimeUrl(lang, keys, endMs, keyterms), [`api-subscription-key.${keys.sarvam}`]);
+    // Her own key goes straight to Sarvam; through our server her log-in token opens the relay instead.
+    const token = isCloudKey(keys.sarvam) ? await accessToken() : null;
+    if (isCloudKey(keys.sarvam) && !token) failed = true;
+    else ws = new WebSocket(realtimeUrl(lang, keys, endMs, keyterms), token ? ["mh-relay", `jwt.${token}`] : [`api-subscription-key.${keys.sarvam}`]);
   } catch {
     failed = true;
   }

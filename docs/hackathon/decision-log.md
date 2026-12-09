@@ -303,6 +303,31 @@ The interface went through four versions:
 
 ---
 
+### U-14 · Cleaner front screens, shaped by the kind of work (9 Dec, uncommitted)
+- **Decided:**
+  - **Sign-up picks the kind of work.** There are 16 kinds:
+    - PG / room rent, personal expenses, household worker, garage, mechanic (salaried), small business, shop owner;
+    - house help, tuition teacher, school van / auto, NGO worker, electrician / plumber;
+    - laundry, kirana store, hobby class, gym.
+  - **Each kind maps to one of 5 layouts:**
+    - salary: houses, days and advances;
+    - fees: tenants, students or members who pay monthly, with advances and fines;
+    - jobs: charged and received per job;
+    - credit book: who owes how much;
+    - spending: where the money went.
+  - The second tab is named after the people involved: Houses, Tenants, Students, Customers… It can be changed under More → My work.
+  - **Today shows one card per layout, with no repeated numbers:**
+    - the month tiles and the date line were removed from Today;
+    - Money keeps a single headline figure and two tiles;
+    - each house or person row shows a name and one figure;
+    - the house page lost the repeated advance tile and the formula sentence.
+  - Language moved to its own page (the top-bar button and More → Language). Account and My work have their own pages under More.
+  - Nothing saved is ever hidden when the kind of work changes.
+- **Why:** the user said the front pages showed "a lot of information", and the same data repeated "multiple times at the same time and the same place". The app had to fit PG owners and other segments, not only domestic workers ([customer-segments.md](customer-segments.md)).
+- **Instead of:** one screen for everyone, or a separate app per segment.
+- **Measured by:** `tsc` clean; 775 unit tests pass (33 new: categories, the layout split, the credit book, fee reminders, phone and PIN rules, sync, the five dictionaries); `scripts/test-v4.mjs` 297 responsive checks pass (360 to 1440 px, 100% and 130% text, six languages, a long name); a manual pass through sign-up as a PG owner in Bengali and Odia.
+- **Result:** built. **Not yet tried with real workers.**
+
 ## 3. Languages
 
 ### L-01 · Hindi/Hinglish and Marathi first, in both scripts (28 Nov)
@@ -378,6 +403,21 @@ The interface went through four versions:
 - **Result:** shipped.
 
 ---
+
+### L-08 · Five more screen languages: Bengali, Gujarati, Punjabi, Malayalam, Odia (9 Dec, uncommitted)
+- **Decided:**
+  - These are **screen-only** languages. The app still listens and speaks in the six full languages.
+  - Each one is a dictionary keyed by the English line, loaded only when picked.
+  - A line not translated yet shows in English instead of breaking.
+  - Lines with numbers or names use `{placeholder}` templates. The most specific template wins, and a word filled into a template is translated too.
+  - A "Beta" note on the language page says a native speaker has not checked them.
+- **Why:** the user asked to "add more languages in the UI itself". Together with the six full languages, these cover every language Sarvam supports.
+- **Instead of:** writing all 11 languages inline next to every label, which would double the size of every screen file.
+- **Measured by:**
+  - all five dictionaries have the same 325 lines (`extraLang.test.ts` checks the lines and their placeholders);
+  - a coverage check against every English line on the main screens (sign-up, Today, the second tab, Money, More, the house page, account, the talking area and the mic) finds 2 not translated: the reminder message sent to the other person, and the Echo Pod device name;
+  - the helper pages (Settings, All entries, Offline voice) still show partly in English, and spoken replies stay in her spoken language.
+- **Result:** built. **All five need a native-speaker review.**
 
 ## 4. Voice input and output
 
@@ -650,6 +690,7 @@ The interface went through four versions:
   - entries survive a reload, closing the tab and airplane mode;
   - an entry is written the moment it is confirmed.
 - **Result:** shipped. The only things that leave the phone are the speech audio and the summary she chooses to share.
+- **Update (9 Dec):** an optional account and online copy now exist (O-09). With no server set up, this decision holds unchanged.
 
 ### O-02 · The app opens offline: precache everything (v2)
 - **Decided:**
@@ -751,6 +792,29 @@ The interface went through four versions:
 - **Result:** the online-versus-offline comparison is still missing.
 
 ---
+
+### O-09 · An optional account and online copy: Supabase in Mumbai, phone number + PIN (9 Dec, uncommitted)
+- **Decided:**
+  - **Server:** Supabase, Mumbai region. One `records` table under forced Row Level Security, so only the owner can read her rows.
+  - **Log-in:** a phone number and a 6-digit PIN, with no SMS. The real password is an HMAC of the PIN with a server secret. 5 wrong PINs lock the number, for longer each time. Public sign-up is off. A helper can reset a forgotten PIN using a separate admin secret.
+  - **The phone stays the main copy.** It syncs on log-in, every 60 seconds, when back online and when the app is hidden. The phone wins a conflict.
+  - **Sarvam goes through the server** for logged-in phones without their own key, with a daily limit per person.
+  - **Delete my account** removes the account and the online copy; the diary on the phone is kept.
+- **Why:**
+  - The user asked for "a complete working app… proper secure app, with login etc, database".
+  - The user chose Supabase in Mumbai, phone + PIN, and phone-first sync (9 Dec).
+- **Instead of:**
+  - Firebase: SMS log-in costs money and needs DLT registration, and the data would be NoSQL locked to Google.
+  - Our own VPS: too much to make safe before 13 Dec.
+  - SMS log-in.
+  - A server-first design.
+- **Measured by:** `tsc` clean; unit tests for phone and PIN checks and the sync helpers.
+- **Result:**
+  - Built, and **not yet run on a live project.**
+  - Without the two `VITE_SUPABASE_…` build values, nothing changes: keyless mode (FR-15) still holds.
+  - Setup guide: [server-setup.md](../server-setup.md).
+  - Known gap: the PIN log-in does not prove she owns the number.
+  - This changes O-01 for people who choose an account.
 
 ## 7. Android build, release and hosting
 
@@ -920,3 +984,6 @@ The interface went through four versions:
 5. **Hardware:** the physical Echo Pod has never been scanned or connected end to end.
 6. **Offline next steps:** O-07 (numbers to words, Mithi clips, Piper, IndicConformer) are recommended, not built.
 7. **Wispr Flow proof:** no screenshots or usage stats in `docs/flow/`.
+8. **Server live test:** the Supabase project has not been created yet, so log-in, sync and the Sarvam proxy have not run end to end (O-09).
+9. **Number ownership:** the PIN log-in does not prove she owns the number. Decide whether an SMS code at sign-up is worth its cost (O-09).
+10. **Native review of the five new screen languages** (L-08) and of the 16 kinds-of-work names.

@@ -10,3 +10,9 @@ coverage
 # local only
 .claude/
 Mera Hisaab — Product Requirements Document.pdf
+
+# Supabase CLI: secrets and local state (see docs/server-setup.md)
+supabase/.env
+supabase/.temp
+supabase/.branches
+backup.sql

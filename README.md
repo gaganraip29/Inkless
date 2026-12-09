@@ -4,6 +4,13 @@
 
 **A voice-first work diary for domestic workers.** After each job, the worker says one short sentence in Hindi, Hinglish, Marathi, Kannada, Tamil, Telugu or English. The app keeps a dated record of work, leave, advances and extra tasks for each household. On payday she asks *"Sharma ji ka kitna hua?"*, hears the total read aloud, and sends the employer a clear summary on WhatsApp.
 
+**New in December:**
+
+* **For 16 kinds of work.** At sign-up she picks her work: house help, PG / room rent, tuition, school van, gym, garage, kirana, electrician, laundry, personal expenses and more. The screens then show only what that work needs: houses and salary, monthly fees with advances and fines, jobs, a credit book, or spending.
+* **Screen text in 11 languages.** Bengali, Gujarati, Punjabi, Malayalam and Odia were added as screen-only languages. They are machine-made and **need a native-speaker review**.
+* **An optional account and online copy.** Log in with a phone number and a PIN. A private copy is kept in Mumbai, and a new phone gets everything back. Server guide: **[docs/server-setup.md](docs/server-setup.md)**. Without it, the app works exactly as before, with no keys.
+* **Send on WhatsApp in two taps.** On a house, tenant or student page, "Send" opens WhatsApp in that person's chat with the month's record already typed; she only taps Send. The number is asked once (typed, or picked from the phone's contacts) and saved. WhatsApp never lets an app press Send itself.
+
 > Team **Inkless** · *India Runs on Voice* (Scaler × Wispr Flow), Round 2
 > **Pitch deck (28 slides, with app screenshots): [docs/Mera-Hisaab-Pitch-Deck.pdf](docs/Mera-Hisaab-Pitch-Deck.pdf)** · full pitch text: **[PITCH.md](PITCH.md)** · how to test: **[TESTING.md](TESTING.md)** · the product requirements are in **[docs/PRD.pdf](docs/PRD.pdf)** · the build notes are in **[BUILD_LOG.md](BUILD_LOG.md)**
 
@@ -24,7 +31,7 @@
 ## 📱 Android app (Play Store) + Echo Pod
 
 The same app is also a native Android app (Capacitor), with Android's own speech recognition and voices, plus a **Scan for Echo Pod** button. The Echo Pod is a Bluetooth LE microphone: hold its button, speak, and let go, and the sentence goes into the diary in any of the six languages.
-Build, test and publish: **[android/PLAY_STORE.md](android/PLAY_STORE.md)** · one command: `powershell -ExecutionPolicy Bypass -File androiduild-release.ps1`
+Build, test and publish: **[android/PLAY_STORE.md](android/PLAY_STORE.md)** · one command: `powershell -ExecutionPolicy Bypass -File android\build-release.ps1`
 
 ---
 
@@ -114,12 +121,15 @@ Every P0 requirement is implemented and has a test or a visible check. The P1 ro
 | FR-21 | Offline voice queue | P2 | ⏳ later | — |
 | FR-22 | Month close | P2 | ➖ partly | the month switcher lets you view any month; formal archiving comes later |
 | FR-23 | App lock (PIN) | P2 | ⏳ later | — |
+| New | Kinds of work: 16 at sign-up, mapped to 5 screen layouts (salary, fees, jobs, credit book, spending) | — | ✅ | `src/lib/categories.ts`, `src/v4/Work.tsx`, `src/v4/Today.tsx` |
+| New | 11 screen languages: the 6 full ones plus Bengali, Gujarati, Punjabi, Malayalam and Odia (screen only) | — | ✅ needs native review | `src/lib/extraLang.ts`, `src/lib/i18n-extra/` |
+| New | Optional account (phone + PIN) and a private online copy that syncs, with Sarvam through the server | — | ✅ built, **not yet run on a live project** | `supabase/`, `src/lib/cloud.ts`, `src/lib/sync.ts`, [docs/server-setup.md](docs/server-setup.md) |
 
 **Non-functional requirements**
 
 * **Keyless start:** `npm install && npm run dev` and `docker run` both work with no keys.
 * **Honest offline wording:** the app says *"entries are saved on your phone"*. It does not say "works offline", because browser speech recognition may need a connection.
-* **Privacy:** there is no backend. Nothing leaves the phone except two things: the speech audio that goes to the recogniser, and the summary she chooses to share.
+* **Privacy:** by default there is no backend. Nothing leaves the phone except two things: the speech audio that goes to the recogniser, and the summary she chooses to share. If the optional server is set up and she makes an account, a private copy of her diary is also kept in Mumbai. Row Level Security means only her account can read it, and **Delete my account** removes it.
 * **Performance:** the rule-based parser runs locally in under 1 ms, so the read-back starts as soon as she stops speaking.
 * **Devices:** the layout works at 360 px wide.
 * **Accessibility:** the mic button is 132 px. Text is at least 18 px. Every state has an icon, a colour and a tone. The core flow needs no reading.
@@ -174,8 +184,16 @@ leave deduction = max(0, leave days − allowed leave) × round(monthly pay / wo
 │                                       entries with raw_text + edit history)     │
 │  📤 Web Share API / wa.me link  →  employer's WhatsApp                          │
 └─────────────────────────────────────────────────────────────────────────────────┘
-          No backend. No account. Nothing is stored on a server.
+          By default: no backend, no account, nothing stored on a server.
 ```
+
+**Optional server** ([docs/server-setup.md](docs/server-setup.md)): Supabase in Mumbai, with three parts:
+
+* a phone + PIN account (the `pin-auth` function);
+* a private online copy that the phone syncs to (one `records` table under Row Level Security, `src/lib/sync.ts`);
+* a Sarvam proxy, so the Sarvam key stays on the server (the `sarvam` function, with a daily limit per person).
+
+The phone stays the main copy.
 
 | Layer | Default (no key) | Optional upgrade |
 |---|---|---|
@@ -257,7 +275,7 @@ If the realtime connection fails, the same recording is sent the ordinary way, s
 
 **Sarvam cost (pay-as-you-go, Dec 2026, before GST):** speech-to-text ₹0.49/min billed per second, voice ₹2 per 1,000 characters, `sarvam-105b-conversations` ₹10 / ₹25 per million tokens in / out. To keep it low the app cuts the silence before and after each recording (the 2 s end-of-sentence pause is not sent) and keeps every spoken reply on the phone as a small MP3, so "Likh liya.", the greeting and daily repeats are paid for once. Without keys, Chrome's own recogniser is used, which sends audio to Google.
 
-**Team-funded cloud speech** needs a separately deployed backend (a small proxy that holds the provider key and forwards audio/text). That backend is not part of this repository; the keyless release does not depend on it.
+**Team-funded cloud speech** needs a backend that holds the provider key and forwards audio and text. This is now in the repository as the `sarvam` server function ([docs/server-setup.md](docs/server-setup.md)). A logged-in phone with no key of its own uses it automatically, up to `SARVAM_DAILY_LIMIT` calls a day. The keyless release still does not depend on it. Realtime listening still needs a key on the phone.
 
 Without keys, the app behaves exactly the same, minus the upgrade. If an upgrade call fails (network, quota, refusal), the app falls back silently to the keyless path.
 
@@ -273,6 +291,8 @@ Without keys, the app behaves exactly the same, minus the upgrade. If an upgrade
   cannot read these scripts, so without one the app shows the text and plays a tone.
 * **Read-back voice:** many phones have a Hindi TTS voice, and fewer have Marathi. When Marathi is missing, the app uses a Hindi voice to read the Devanagari text. When no Indic voice exists at all, the app shows the text and plays a tone.
 * **Payday figures are the worker's record.** The app does not rule on who is right.
+* **Bengali, Gujarati, Punjabi, Malayalam and Odia** (added 9 Dec) are screen text only: the app does not listen or speak in them. The words were machine-made and need a native-speaker review. A line not translated yet shows in English.
+* **The optional server has not been run on a live Supabase project yet.** Its SQL, functions and sync code are written and type-checked. **The PIN log-in does not prove she owns the phone number**: that needs an SMS code. See [docs/server-setup.md §6](docs/server-setup.md).
 * The **interviews and the pilot** described in the pitch are plans and hypotheses. They are not results.
 
 ---

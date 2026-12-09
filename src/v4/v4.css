@@ -61,7 +61,8 @@ html { font-size: 106.25%; -webkit-text-size-adjust: 100%; }
 * { box-sizing: border-box; }
 body {
   margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
-  font-family: "Inter Variable", "Noto Sans Devanagari Variable", "Noto Sans Kannada Variable", "Noto Sans Tamil Variable", "Noto Sans Telugu Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter Variable", "Noto Sans Devanagari Variable", "Noto Sans Kannada Variable", "Noto Sans Tamil Variable", "Noto Sans Telugu Variable",
+    "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Malayalam", "Noto Sans Oriya", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 1rem; line-height: 1.5; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
 }
@@ -91,6 +92,11 @@ button { cursor: pointer; }
 .v4-lang { flex: none; position: relative; display: inline-flex; align-items: center; color: var(--accent); }
 .v4-lang .ic { position: absolute; left: 11px; pointer-events: none; }
 .v4-lang .caret { position: absolute; right: 9px; pointer-events: none; }
+a.v4-lang, .v4 a.v4-lang {
+  min-height: 42px; padding: 0 30px 0 36px; border-radius: 999px; border: 1.5px solid var(--accent); background: var(--surface);
+  color: var(--accent); font-size: .9375rem; font-weight: 650; text-decoration: none; max-width: 46vw;
+}
+a.v4-lang span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v4-lang select, .v4 .v4-lang select {
   appearance: none; -webkit-appearance: none; min-height: 42px; padding: 0 30px 0 36px; border-radius: 999px;
   border: 1.5px solid var(--accent); background: var(--surface); color: var(--accent); font-size: .9375rem; font-weight: 650; cursor: pointer;
@@ -216,9 +222,15 @@ button { cursor: pointer; }
 .tone-in { background: var(--in-soft); color: var(--in); }
 .tone-out { background: var(--out-soft); color: var(--out); }
 .tone-owed { background: var(--owed-soft); color: var(--owed); }
+/* WhatsApp green, darkened for contrast on the pale badge */
+.tone-wa { background: #dcf8e6; color: #0b7a3e; }
+@media (prefers-color-scheme: dark) { .tone-wa { background: #12391f; color: #5fe08f; } }
+.v4-fine.error { color: var(--owed); font-weight: 600; }
 .tone-muted { background: var(--surface-2); color: var(--ink-2); }
 .v4-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: .8125rem; font-weight: 700; white-space: nowrap; max-width: 100%; }
 .v4-row-pills .v4-pill { white-space: normal; }
+/* A row's one figure ("₹2,700 ಸಿಗಬೇಕು") wraps under itself instead of pushing the row off a small screen with large text. */
+.v4-row > .v4-pill { white-space: normal; min-width: 0; max-width: 45%; text-align: right; justify-content: flex-end; flex-wrap: wrap; }
 .v4-pill.in { background: var(--in-soft); color: var(--in); }
 .v4-pill.out { background: var(--out-soft); color: var(--out); }
 .v4-pill.owed { background: var(--owed-soft); color: var(--owed); }
@@ -652,3 +664,48 @@ button.v4-cal-day:disabled { cursor: default; }
 .v4-offline-langs { list-style: none; margin: 6px 0 12px; padding: 0; display: grid; gap: 2px; }
 .v4-offline-langs li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 2px; border-bottom: 1px solid var(--hairline); font-size: .9375rem; }
 .v4-offline-langs li:last-child { border-bottom: 0; }
+
+
+/* Language grid: every language in its own script, big enough to find without reading English. */
+.v4-lang-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0 4px; }
+.v4 .v4-lang-btn { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 76px; padding: 10px 14px;
+  border-radius: 18px; border: 1.5px solid var(--hairline); background: var(--surface); color: var(--ink); text-align: left; box-shadow: var(--shadow); cursor: pointer; }
+.v4 .v4-lang-btn.on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.v4-lang-big { font-size: 1.35rem; font-weight: 800; line-height: 1.2; }
+.v4-lang-small { font-size: .85rem; opacity: .8; }
+.v4-lang-tick { position: absolute; top: 8px; right: 10px; }
+
+/* Kinds of work: sixteen picture buttons, more than one can be on. */
+.v4-cat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 4px; }
+.v4 .v4-cat-btn { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left;
+  min-height: 84px; padding: 12px; border-radius: 18px; border: 1.5px solid var(--hairline); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); cursor: pointer; }
+.v4 .v4-cat-btn.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent) inset; }
+.v4-cat-ic { grid-row: 1 / span 2; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); }
+.v4-cat-btn.on .v4-cat-ic { background: var(--accent); color: var(--accent-ink); }
+.v4-cat-name { font-weight: 750; font-size: 1rem; line-height: 1.2; }
+.v4-cat-hint { font-size: .8rem; color: var(--ink-2); line-height: 1.25; }
+.v4-cat-tick { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+
+/* Account: phone and PIN */
+.v4-account-form { display: grid; gap: 12px; margin: 8px 0; }
+.v4-phone { display: flex; align-items: center; gap: 8px; }
+.v4-phone > b { flex: none; min-height: 54px; display: grid; place-items: center; padding: 0 12px; border-radius: 14px; background: var(--surface-2); font-weight: 700; }
+.v4-phone input, .v4-pin input { flex: 1; min-width: 0; width: 100%; min-height: 54px; font-size: 1.2rem; letter-spacing: .06em; }
+.v4-pin input { letter-spacing: .4em; font-weight: 700; }
+.v4 .v4-account-form label { display: grid; gap: 6px; font-weight: 650; color: var(--ink-2); }
+
+/* A "Got" / "Spent" amount box that opens in place of its button. */
+.v4-quick { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.v4-quick-rs { font-weight: 800; color: var(--ink-2); }
+.v4-quick input, .v4 .v4-quick input { width: 6.5em; min-height: 46px; font-size: 1.05rem; font-weight: 700; padding: 0 10px; }
+
+/* Personal expenses: one big button per head */
+.v4-heads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0; }
+.v4 .v4-head { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 74px; padding: 8px 4px; border-radius: 16px;
+  border: 1.5px solid var(--hairline); background: var(--surface); color: var(--ink); font-size: .85rem; font-weight: 650; cursor: pointer; text-align: center; }
+.v4 .v4-head.on { border-color: var(--out); background: var(--out-soft); color: var(--out); }
+.v4-spend-amt { display: flex; justify-content: center; margin: 10px 0 2px; }
+@container (max-width: 21rem) {
+  .v4-heads { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .v4-cat-grid, .v4-lang-grid { grid-template-columns: 1fr; }
+}

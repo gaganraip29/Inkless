@@ -49,6 +49,8 @@
 | 9 | Construction daily-wage worker (C1) |
 | 10 | Small landlord/room-rent collector (E10) |
 
+> **Second pass (added 8 Dec 2026): see [§10](#10-second-pass-owners-who-collect-from-many-people-pg-owners-and-similar).** It adds 15 segments of people who collect a monthly amount from many others: **PG owners**, home PGs, PG caretakers, coaching-hub hostels, student messes, self-study libraries, school vans, daycares, hobby classes and more. It names a sixth product shape ("many payers, one collector") and scores each segment on the same scale. Nothing in this section or the ones below it was changed.
+
 ---
 
 ## 1. What the app does today (the yardstick for "fit")
@@ -1631,3 +1633,323 @@ Fact tags in the text ([F Sn]) point here. Links were found during this research
 * **No reliable national counts** were found for household drivers, cooks, car cleaners, mechanics, electricians and plumbers, tutors, landlords, or blind and low-vision people. Those sizes are marked [E].
 * **Whether the labour codes cover domestic workers in private homes.**
 * **All "in their words" lines and all willingness-to-pay figures** are hypotheses until interviews.
+
+---
+
+## 10. Second pass: owners who collect from many people (PG owners and similar)
+
+*Added 8 Dec 2026, after review. Nothing above was changed; this section only adds.*
+
+**Why this section exists.** The first pass missed a whole family of users: **one person who collects a monthly amount from 10–100 people** and has to remember, for each of them, the fee, the deposit, advances, fines, extras, part-payments, and who joined or left mid-month. The clearest example is the **PG (paying guest) owner**. Several first-pass segments already belong to this family (tiffin E8, tuition E9, landlord E10, car cleaner A9, newspaper and water-can A10, milk vendor E3), but they were scored one by one, and the family as a whole was never named.
+
+Same tags as above: **[F]** is a sourced fact (sources S41 onward, in §10.8), **[E]** is our estimate. Scores use the same 1–5 scales as §3.
+
+### 10.1 A sixth product shape: "many payers, one collector"
+
+| | |
+|---|---|
+| **How the money works** | Each person owes a monthly fee (rent, mess, seat, van, class). On top: a **security deposit** held and returned at exit minus deductions; **extras** (electricity by sub-meter, guest meals, laundry); **fines** (late payment, rule breaks, late pick-up); **advances** (rent paid ahead) and **part-payments**; people **joining or leaving mid-month** (pro-rata); and often **staff the collector pays** (cook, cleaner, driver's helper), with their own advances. |
+| **Who it covers** | New: I1–I15 below. Already in the first pass: E8, E9, E10, A9, A10, E3. |
+| **What the app already has** (checked in `src/lib/types.ts`) | One record per counterparty with a monthly amount and dated terms (`Household`, `PayTerms`); extras and advances (`Entry`); part-payments (`SalaryPayment`); the leave rule with an optional per-day cut (`deduct_leave`), which is exactly a "mess cut" or "holiday month" rule; "people I pay" for staff (`LedgerEntry`, role `person`); raw words kept and edit history. |
+| **What is missing** | (1) **Collector wording**: "Rahul ne 5,000 diya" instead of "Sharma ji se mila"; "tenant / student / member" instead of "ghar". (2) A **deposit** type: held money, refunded at exit with deductions. (3) A **fine** label (works as an "extra" today, but should say so). (4) **Pro-rata** for a mid-month join or exit, and a billing day per person (15th to 15th). (5) Room or bed numbers as names ("room 4", "B-12"). (6) A **"who hasn't paid" list** and adding many people at once. (7) Domain words in a vocabulary file (kiraya, deposit, bijli, fine, mess cut, seat), as `src/vocab/garage.ts` already does for mechanics. |
+| **Effort** [E] | **M** for the bundle ("collector mode"). Items 1, 3, 5 and 7 are S; deposit, pro-rata and the unpaid list are the real work. |
+
+**[E] The insight.** One feature bundle, "collector mode", moves about **20 segments** to a working fit: the 15 below plus the six first-pass segments of the same shape. That is the same "one engine, every monthly relationship" argument as E9, but much bigger, and this side of the market **can pay**.
+
+**[E] The tension.** Most collectors are the **stronger party** (owner vs tenant), as E10's entry already says. The brand promise "the worker's own record" does not fit them directly. The clean answer is P-06's "pro tier for small businesses": the same engine under a separate owner-side name, paid for by owners, while workers stay free.
+
+### 10.2 New segments at a glance
+
+Side: **S** = self-employed collector (people owe her); **E** = also pays staff; **W** = worker.
+
+| ID | Segment | Side | P | F | S | R | A | Sum | Wtd | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **I** | **Collectors: many people pay one person monthly** | | | | | | | | | |
+| I1 | PG or hostel owner, owner-run, 10–60 beds | S/E | 4 | 3 | 2 | 3 | 4 | 16 | 23 | 🟡 (top end crowded) |
+| I2 | Home PG: a family renting 2–8 beds in its own house | S | 3 | 4 | 2 | 2 | 3 | 14 | 21 | ✅ |
+| I3 | PG caretaker, warden or manager collecting cash for an absent owner | W | 4 | 3 | 2 | 2 | 3 | 14 | 21 | 🟡 |
+| I4 | Hostel or PG owner in a coaching hub (Kota, Prayagraj, Patna, Indore) | S/E | 4 | 3 | 2 | 4 | 3 | 16 | 23 | 🟡 |
+| I5 | Private student mess (khanaval) owner | S/E | 4 | 4 | 3 | 3 | 3 | 17 | **25** | ✅ |
+| I6 | Self-study library (reading room) owner | S | 3 | 4 | 3 | 3 | 3 | 16 | 23 | ✅ |
+| I7 | Private school van or auto operator paid by parents | S | 4 | 4 | 3 | 3 | 3 | 17 | **25** | ✅ |
+| I8 | Home daycare or creche | S | 3 | 4 | 2 | 2 | 4 | 15 | 22 | ✅ |
+| I9 | Hobby class teacher or coach (music, dance, yoga, art, cricket) | S | 3 | 4 | 3 | 3 | 3 | 16 | 23 | ✅ |
+| I10 | Small gym owner | S | 3 | 3 | 2 | 3 | 4 | 15 | 21 | 🟡 (crowded) |
+| I11 | Coaching centre owner with batches and instalments | S/E | 4 | 2 | 3 | 4 | 4 | 17 | 23 | 🔴 (crowded) |
+| I12 | Door-to-door waste collector who collects the monthly user fee | W | 4 | 3 | 2 | 4 | 1 | 14 | 21 | 🟡 |
+| I13 | Local cable or broadband operator collecting door to door | S | 3 | 2 | 2 | 4 | 3 | 14 | 19 | 🔴 |
+| I14 | BC, kitty or committee organiser | S | 4 | 1 | 4 | 2 | 2 | 13 | 18 | 🔴 (legal risk) |
+| I15 | Working women's hostel or worker dormitory operator | S/E | 3 | 3 | 2 | 2 | 4 | 14 | 20 | 🟡 |
+
+### 10.3 Segment details
+
+#### I1 · PG or hostel owner, owner-run, 10–60 beds: 🟡 · P4 F3 S2 R3 A4 · Wtd 23
+
+* **Who:**
+  * Men and women aged about 35–65 [E], often owning or leasing one or two buildings near offices or colleges. Many are older, regional-language speakers; the bigger operators have managers.
+  * Bengaluru alone has **more than 20,000 PGs** by the PG Owners' Association's count [F S42]; only about **2,500 were registered** with the city against an estimated 10,000 by another count [F S43]. Sources disagree by 2×.
+  * Average PG rents are about **₹11,700 single, ₹7,800 double and ₹6,600 triple sharing** a month (national average, Sep 2023) [F S45].
+* **Today:**
+  * A notebook, an Excel sheet kept by a child, WhatsApp, or a PG app.
+  * **Much rent is still cash.** A viral Bengaluru case (Aug 2025) had a PG demanding cash-only rent and threatening 12% GST on digital payment [F S49]; tenants report "pay in cash or vacate" demands [F S49, an anecdote]. Long stays up to ₹20,000 a month per person are GST-exempt since July 2024 [F S49, secondary], so the cash push is partly a misunderstanding [E].
+* **In their words** (hypotheses to test):
+  * *"Room 4 wali ne aadha rent diya, baaki kab dene ka bola tha, yaad nahi."* (Room 4 paid half; I can't remember when she said she'd pay the rest.)
+  * *"Deposit mein se bijli ka kaatna hai, kitna bana tha?"* (I have to cut the electricity from the deposit; how much was it?)
+  * *"Cook ko is mahine do hazaar advance diya, kaatna hai."* (I gave the cook ₹2,000 advance this month; it has to be deducted.)
+  * *"Late fee lagayi thi, maaf ki ya nahi?"* (I charged a late fee; did I waive it or not?)
+* **Pain:** every month, with every tenant.
+  * The **security deposit is the most common money dispute** between PG tenants and owners: deductions for damage, unpaid electricity, notice periods [F S48].
+  * Unpaid electricity: a tenant pays the rent, assumes the account is clear, and disputes the extra charge later [F S48].
+  * Non-payment and tenants leaving without paying [F S48].
+  * High churn: people join and leave all month, so the owner tracks pro-rata amounts and deposits constantly [E].
+  * Regulation adds pressure: Bengaluru sealed 21 PGs for non-compliance in Oct 2024 [F S44].
+* **Now → needs:** monthly rent, extras, advances and part-payments work today; staff advances work through "people I pay". Needs collector mode (§10.1), above all the **deposit** and **pro-rata**.
+* **Competition: real.** PG management apps exist and are growing:
+  * **RentOk** says it has **20,000+ property owners, 5 lakh+ active tenants and ₹400 crore+ rent collected** (vendor claims) [F S46], with about $629K raised [F S46, PitchBook summary].
+  * Others: PG Master, MyPGManager, TrackMyPG, EasyAavaas [F S47].
+  * [E] These are form-and-dashboard tools aimed at online rent collection. **Our wedge** is the owner who will not fill forms: an older owner, a home PG (I2), a caretaker (I3), cash rent, and a spoken question ("room 4 ka kitna baaki?").
+* **Who pays:** the owner. [E] ₹99–499 a month is plausible, given that owners already pay for PG software (test it).
+* **Size:**
+  * Supply of about **77 lakh PG beds** nationally (a market-research summary; the report was not opened) [F S41].
+  * [E] At 20–40 beds each, that is roughly **2–4 lakh PGs**, so S = 2 on our scale (1–5 lakh).
+* **Reach:** PG owners' associations (Bengaluru's is active and quoted in the press [F S42, S43]); the communities PG software firms run (RentOk sponsors meet-ups of "500+ PG owners" [F S46]); property portals; and the cooks and cleaners PGs employ, who are our A1/A4 users.
+* **Why it matters beyond its score:**
+  * **Judges will recognise it instantly.** Most founders and investors have lived in a PG.
+  * **It links both sides of the product.** A PG owner pays a cook and a cleaner, and their advances are the same entries A1/A4 workers keep. One building holds an owner who can pay and workers who can't.
+  * **The finale is in Bengaluru**, the PG capital.
+
+#### I2 · Home PG: a family renting 2–8 beds in its own house: ✅ · P3 F4 S2 R2 A3 · Wtd 21
+
+* **Who:** [E] a homemaker or a retired couple letting rooms to students or working women, often with meals. Regional language first. No PG software.
+* **Today:** memory and a notebook; rent in cash or UPI to a family member's account.
+* **In their words:** *"Do ladkiyon ka khana bhi hai, ek ne is mahine ghar gayi thi, kitna kaatun?"* (Two girls also eat here; one went home this month; how much do I cut?)
+* **Pain:** monthly; small sums but awkward to ask for, as with E9.
+* **Now → needs:** few people and few changes, so today's monthly model fits after a vocabulary file. Deposit still missing.
+* **Who pays:** the family, a little; or a free tier.
+* **Size:** no count found. [E] lakhs of households.
+* **Reach:** weak and local: listing sites, college notice boards, word of mouth.
+* **Why it matters:** the **most voice-shaped** PG user. Older, often low-literacy with apps, and not served by dashboards.
+
+#### I3 · PG caretaker, warden or manager collecting cash for an absent owner: 🟡 · P4 F3 S2 R2 A3 · Wtd 21
+
+* **Who:** [E] usually a man, often a migrant, living on site, collecting rent and deposits, buying supplies, paying the cook, and reporting to an owner who lives elsewhere.
+* **Today:** a diary and phone calls to the owner. Cash passes through his hands.
+* **In their words:** *"Malik bolta hai paise kam diye, maine sab likha tha, diary kho gayi."* (The owner says I handed over less; I wrote it all down, but the diary is lost.)
+* **Pain:** monthly and personal: he can be accused of pocketing cash.
+* **Now → needs:** this is the **worker-side** version of I1, close to Mera Hisaab's own promise. Needs collector wording plus a **"handed to owner"** entry, so that collected minus spent minus handed over is shown.
+* **Who pays:** the owner (for the summary), or nobody.
+* **Size:** [E] roughly one per larger PG: tens of thousands to lakhs.
+* **Reach:** through owners (I1) and PG software firms.
+
+#### I4 · Hostel or PG owner in a coaching hub: 🟡 · P4 F3 S2 R4 A3 · Wtd 23
+
+* **Who:** owners of student hostels and PGs in Kota, Prayagraj, Patna, Indore and Delhi's coaching districts. Hindi-speaking.
+* **Size and state of the market:**
+  * The Kota Hostel Association's president told PTI in Jan 2023 that Kota had about **3,500 hostels and 25,000 PGs** [F S50, secondary; the PTI original was not opened].
+  * Kota's coaching students fell from about **2.5 lakh to 85,000–1 lakh**; rents fell from about ₹15,000 to ₹9,000 a month, and many hostels stand empty [F S50].
+* **Today:** a register, parents paying by UPI from home, a mess on site.
+* **In their words:** *"Parents ne do mahine ka diya, bachcha beech mein chala gaya, refund kitna?"* (Parents paid two months; the child left midway; how much do I refund?)
+* **Pain:** pro-rata refunds, parents paying from far away, mess charges, and the downturn making every rupee count.
+* **Now → needs:** collector mode; parents as the payer for each student; the mess as an extra; refunds.
+* **Who pays:** owners, though the downturn squeezes them.
+* **Reach:** **strong and concentrated**: city hostel associations.
+
+#### I5 · Private student mess (khanaval) owner: ✅ · P4 F4 S3 R3 A3 · Wtd 25
+
+* **Who:** [E] often a woman or a family near colleges and coaching areas, feeding 20–150 students on a monthly card, Marathi "khanaval" style. Regional language first.
+* **Today:** a card or register per student, a "mess cut" for days away, credit until the parents send money.
+* **Prices:** a college mess notice prices a month of meals at **₹3,675** [F S58]; college "mess cut" rules show how days away are deducted [F S58].
+* **In their words:** *"Diwali mein das din mess cut, phir bhi poora nahi diya."* (Ten days' mess cut at Diwali, and still he didn't pay in full.)
+* **Pain:** monthly with every student; students leave town owing money.
+* **Now → needs:** **the closest fit of all.** Mess cut = leave with `deduct_leave` on; extra meals and guests = extras; prepayment = advance; part-payment works. Needs collector wording, student names or roll numbers, and adding many people at once.
+* **Who pays:** [E] the owner, ₹50–150 a month (test it).
+* **Size:** no count found. [E] lakhs of messes.
+* **Reach:** college areas, student WhatsApp groups, food-supply dealers.
+
+#### I6 · Self-study library (reading room) owner: ✅ · P3 F4 S3 R3 A3 · Wtd 23
+
+* **Who:** owners of paid study halls with 30–150 seats, booming in Bihar, Rajasthan, UP and Delhi among exam aspirants.
+* **Evidence:**
+  * One directory lists **1,449+ libraries and study rooms in Rajasthan** alone, with fees from about ₹500 a month [F S51, a directory's claim].
+  * In Delhi, fees for libraries on upper floors rose from ₹3,000 to ₹6,000 a month [F S51].
+* **Today:** a register by seat and shift; cash and UPI.
+* **In their words:** *"Seat 23 wala teen hafte se nahi aaya, fees bhi nahi di."* (Seat 23 hasn't come for three weeks and hasn't paid.)
+* **Pain:** monthly; shift changes, half-months, students vanishing.
+* **Now → needs:** monthly fee per seat works; needs seat numbers as names, collector wording, an unpaid list.
+* **Who pays:** the owner, a little.
+* **Size:** [E] tens of thousands of libraries.
+* **Reach:** concentrated in coaching districts; library listing sites.
+
+#### I7 · Private school van or auto operator paid by parents: ✅ · P4 F4 S3 R3 A3 · Wtd 25
+
+* **Who:** [E] men who own one van or auto and carry 8–20 children, charging each family monthly.
+* **Prices:** about **₹500–2,500 a month** by distance [F S52]; a Pune parent reported ₹3,500, up from ₹3,200 [F S52].
+* **Today:** memory and a diary; cash and UPI.
+* **In their words:** *"Chhuttiyon ka paisa nahi denge bolte hain, gaadi ki EMI to deni hai."* (They say they won't pay for the holidays, but I still have the van's EMI.)
+* **Pain:** monthly with every family: holiday months, siblings, late payers, fee increases [F S52].
+* **Now → needs:** monthly fee per child works; a holiday month is the leave rule. Needs collector wording and child names. **Voice is necessary:** he is driving.
+* **Who pays:** the operator, ₹50–100 a month [E].
+* **Size:** no count found. Mumbai's school-bus owners' association alleged that **more than 5,000 vans in Mumbai** run without permits [F S52, secondary], which hints at scale. [E] lakhs nationally.
+* **Reach:** school gates, van and bus owners' associations.
+
+#### I8 · Home daycare or creche: ✅ · P3 F4 S2 R2 A4 · Wtd 22
+
+* **Who:** [E] women running daycare for 5–25 children from home or a small space.
+* **Today:** a register and WhatsApp with parents.
+* **In their words:** *"Late pick-up ka fine bola tha, teen baar hua."* (We agreed a fine for late pick-up; it happened three times.)
+* **Pain:** monthly fees, late fines, extra hours.
+* **Now → needs:** fees, fines as extras and holidays as leave all fit. Child names in the vocabulary.
+* **Who pays:** the owner; parents earn well.
+* **Size and reach:** no count found; scattered. Large preschool chains run hundreds of centres [F S53, chain claims], so franchise networks could be a channel.
+
+#### I9 · Hobby class teacher or coach: ✅ · P3 F4 S3 R3 A3 · Wtd 23
+
+* **Who:** music, dance, yoga, art and sports teachers with 10–60 students.
+* **Prices:** yoga monthly packages of **₹3,000–6,000** for private clients (one teacher-pricing guide) [F S53].
+* **Now → needs:** identical to E9 (tuition): monthly fee, missed classes as leave, extra sessions as extras.
+* **Who pays:** the teacher.
+* **Reach:** academies, studios, parents' groups.
+
+#### I10 · Small gym owner: 🟡 · P3 F3 S2 R3 A4 · Wtd 21
+
+* **Who:** owners of neighbourhood gyms. Low-cost gyms charge about **₹500–1,500 a month** [F S53, an industry report summary]. Counts are unreliable: one estimate is 25,000–30,000 gyms [F S53, weak].
+* **Needs:** memberships of 1, 3 or 12 months, freezes, personal-training add-ons. Gym software already exists [E]. A weak fit for voice.
+
+#### I11 · Coaching centre owner with batches and instalments: 🔴 · P4 F2 S3 R4 A4 · Wtd 23
+
+* **Who:** owners of coaching classes with 50–500 students.
+* **Competition:** Classplus and Teachmint sell fee collection with reminders and receipts inside their class apps [F S54].
+* **Verdict:** crowded, and instalments per course are a different shape. Not a target.
+
+#### I12 · Door-to-door waste collector who collects the monthly user fee: 🟡 · P4 F3 S2 R4 A1 · Wtd 21
+
+* **Who:** waste pickers or collectors serving 100–300 homes, where the city lets the collector take the fee directly.
+* **Evidence:** one city scheme charged each household **₹25 a month, collected by the ragpickers themselves** [F S56]; Delhi's corporation has proposed fees of up to ₹300 a month [F S56].
+* **In their words:** *"Teesri manzil wale ne teen mahine se nahi diya."* (The third-floor flat hasn't paid for three months.)
+* **Needs:** collector mode with flat numbers, many small payers, and a handover to a cooperative or contractor.
+* **Who pays:** nobody directly; waste-picker cooperatives and city programmes could.
+* **Reach:** strong through waste-picker unions and cooperatives (see E15).
+* **Why it matters:** worker-side, like A1, with a strong social story.
+
+#### I13 · Local cable or broadband operator collecting door to door: 🔴 · P3 F2 S2 R4 A3 · Wtd 19
+
+* **Who:** about **85,000 local cable operators**, by a TRAI estimate cited by EY [F S55].
+* **Verdict:** billing is tied to the distributor's (MSO's) systems. A different product.
+
+#### I14 · BC, kitty or committee organiser: 🔴 · P4 F1 S4 R2 A2 · Wtd 18
+
+* **Who:** usually women running a monthly savings pool (BC, kameti, kitty) among 10–30 people [F S57].
+* **Pain:** real. A Bengaluru organiser was arrested over a ₹5 crore kitty fraud [F S57].
+* **Verdict:** a group ledger with a draw, not a monthly fee. Its legal status is unclear outside the Chit Funds Act, 1982 [F S57]. **Do not build** for it.
+
+#### I15 · Working women's hostel or worker dormitory operator: 🟡 · P3 F3 S2 R2 A4 · Wtd 20
+
+* **Who:** [E] operators housing factory, hospital or office workers, sometimes paid by the employer.
+* **Needs:** as I1, with the employer as a second payer.
+* **Evidence:** none gathered in this pass. Every field is [E].
+
+### 10.4 Where the new segments land
+
+On the report's own weights (Wtd = 2P + 2F + S + R + A), **no new segment passes A1 (31)**. The best new ones, the **mess owner (I5)** and the **school van operator (I7)**, score 25, level with E8 and B1. The **PG owner (I1)** scores 23, held down by size (owners, not beds) and by fit (deposit and pro-rata are missing).
+
+**[E] With investor weights** (ability to pay doubled: 2P + 2F + S + R + 2A):
+
+| Segment | Report weights | Investor weights |
+|---|---|---|
+| A1 Part-time domestic worker | 31 | 33 |
+| A4 Part-time cook | 28 | 31 |
+| F1 ASHA worker | 28 | 31 |
+| E9 Home tuition teacher | 27 | 30 |
+| E10 Small landlord | 26 | 30 |
+| I5 Mess owner | 25 | 28 |
+| I7 School van operator | 25 | 28 |
+| I1 PG owner | 23 | 27 |
+| I11 Coaching centre owner | 23 | 27 |
+| I4 Coaching-hub hostel owner | 23 | 26 |
+
+**[E] What this means:**
+
+1. **As individual segments**, PG owners and their neighbours do not replace A1 as the lead.
+2. **As a family**, they are the strongest addition in this report. "Collector mode" (§10.1) turns about 20 segments into working fits with one feature bundle, and these are users who **can pay**.
+3. **The best story combines both sides:** *"Free for the worker. Paid by the owner."* A PG owner pays for the pro tier; the cook and cleaner in the same building keep their own free record.
+4. **For the finale**, keep A1 as the live demo. Add one slide: "the same engine, owner side", with the PG owner as the example, since judges have lived in PGs and the finale is in Bengaluru, the city with 20,000+ PGs [F S42].
+
+### 10.5 Persona (composite, not a real person)
+
+#### Lakshmi Reddy, 58: owner of a 22-bed ladies' PG, Marathahalli, Bengaluru (I1, with I2 traits)
+
+* **Life:** a widow who turned the upper floors of her house into a PG ten years ago. Telugu at home, Kannada locally, Hindi and English with tenants. Studied to Class 10.
+* **The PG:** 22 beds in 9 rooms; about ₹7,000–9,000 a bed a month with meals [E, close to S45's averages]; one month's deposit; electricity from a sub-meter per room.
+* **Staff:** a cook and a cleaner, both part-time domestic workers (A4 and A1). She gives them advances.
+* **Phone:** her own Android. Her son built an Excel sheet; she doesn't open it. She keeps a notebook.
+* **Money:** most tenants pay by UPI, some in cash; three or four join or leave every month; a ₹100-a-day late fee she often waives [E].
+* **A bad month (illustrative):** a tenant leaves mid-month and disputes ₹1,800 of electricity taken from her deposit. Another says she paid half the rent in cash; Lakshmi can't find it in the notebook. She forgets she already cut the cook's ₹2,000 advance and cuts it again.
+* **With Mera Hisaab (after collector mode):**
+  * *"Room 4 ki Priya ne 4,000 cash diya, baaki 15 tarikh ko."* (Priya in room 4 paid ₹4,000 in cash; the rest on the 15th.) It reads it back; she says "haan".
+  * *"Priya ka deposit kitna bacha?"* (How much of Priya's deposit is left?) She hears the deposit minus the electricity, and shares the breakdown on WhatsApp.
+  * *"Cook ko kitna dena hai?"* (How much do I owe the cook?) The advance is already counted.
+* **What would make her stop:** setting up 22 people by hand; one wrong deposit figure; Kannada or Telugu not understood.
+* **What she would pay:** [E] ₹199 a month if it ends deposit fights. **Test with a real price.**
+
+### 10.6 Interview questions for collectors (PG owners, mess owners, van operators; about 10 minutes)
+
+**1. Their set-up (2 min)**
+* How many people pay you each month? How many join or leave in a month?
+* What do you charge: rent, deposit, meals, electricity, fines? Who pays you staff wages from this?
+
+**2. How they keep track (2 min)**
+* Show me how you knew who had paid last month: notebook, Excel, an app, WhatsApp?
+* How much is cash and how much is UPI?
+
+**3. The last argument (2 min)**
+* Tell me about the **last** dispute over a deposit, electricity, a fine or a half-paid month. How much? How did it end?
+* Have you ever lost track of an advance you gave your cook or cleaner?
+
+**4. Tools (1 min)**
+* Have you tried a PG or fee app? Why did you stop, or why do you keep it?
+
+**5. Try it (2 min)**
+* "Tell the phone what one person paid today." Then: "Ask how much that person still owes."
+
+**6. Price (1 min)**
+* Would you pay ₹99 a month for this? ₹199? What would it have to do first?
+
+**Decision rules to add to §8.5:**
+
+| If we hear… | Then… |
+|---|---|
+| Deposits and pro-rata are the main fights | Build the deposit type and pro-rata first in collector mode |
+| Owners already use RentOk-type apps and are happy | Aim only at home PGs (I2), caretakers (I3), messes (I5) and van operators (I7) |
+| Owners will pay ₹99+ | Collector mode becomes the paid tier that funds the free worker app |
+| Owners want to send reminders to tenants | Add per-person WhatsApp summaries (the employer summary already exists, reworded) |
+
+### 10.7 Open questions this pass could not answer
+
+* **How many PG owners there are.** Only bed counts (77 lakh, a summary [F S41]) and city estimates (Bengaluru 10,000–20,000+ [F S42, S43]) were found. Owner counts are [E].
+* **How much PG rent is paid in cash.** Only anecdotes and one viral case [F S49].
+* **Counts of messes, school vans, home daycares, hobby teachers and libraries.** None found; all sizes are [E].
+* **Whether the Kota figures still hold** after the downturn [F S50].
+* **Whether owners will accept voice** over the dashboards they may already use.
+
+### 10.8 Sources for §10
+
+All found on 8 Dec 2026. Where only a search excerpt or a page summary was read, it says so.
+
+* **S41** · Research and Markets, *India – Stay – Market Sizing and Landscape*: about 7.7 million PG beds of supply. **Search excerpt only**; the report was not opened. [link](https://www.researchandmarkets.com/reports/5319463/india-stay-market-sizing-and-landscape)
+* **S42** · *Times of India*, "BBMP to bring PGs under regulations" (Nov 2023): more than 20,000 PGs in Bengaluru per the PG Owners' Association (page summary read). The search excerpt adds "over 17 lakh" occupants; not confirmed. [link](https://timesofindia.indiatimes.com/city/bengaluru/bbmp-to-bring-pgs-under-regulations/articleshow/105302332.cms)
+* **S43** · *Deccan Herald*, "BBMP mulls relaxing rules to boost registration of PGs": 2,500 registered against about 10,000 estimated (page summary read). [link](https://www.deccanherald.com/india/karnataka/bengaluru/bbmp-mulls-relaxing-rules-to-boost-registration-of-pgs-3181976)
+* **S44** · *The New Indian Express* (11 Oct 2024): 2,193 authorised PGs in BBMP limits; 21 sealed. Search excerpt. [link](https://www.newindianexpress.com/cities/bengaluru/2024/Oct/11/bbmp-seals-21-pg-centres-in-bengaluru-for-non-compliance-with-new-guidelines)
+* **S45** · Magicbricks, *PG Report* (Sep 2023): average rents by city and sharing type. Table read in the search excerpt. [PDF](http://property.magicbricks.com/microsite/research-insights/src/pdf/PG_Report_Sep_2023.pdf)
+* **S46** · RentOk: 20,000+ owners, 5 lakh+ active tenants, ₹400 crore+ rent collected (vendor claims) [link](https://rentok.com/features/10k-features); "500+ PG owners" meet-up [link](https://www.facebook.com/rentokofficial/posts/500-pg-owners-one-growing-communityrentok-proudly-sponsored-the-2nd-it-corridor-/1749412703853661/); PitchBook profile, $629K raised (summary) [link](https://pitchbook.com/profiles/company/464329-72).
+* **S47** · Other PG tools: [PG Master](https://www.pgmaster.in/blog/what-to-do-when-pg-tenant-does-not-pay-rent), [MyPGManager](https://mypgmanager.com/blog/tenant-not-paying-rent-pg-what-to-do), [TrackMyPG](https://trackmypg.com/blog/pg-tenant-verification-india-guide-2026), [EasyAavaas](https://easyaavaas.com/role-based-access-control).
+* **S48** · PG money disputes: deposits as "the most common money dispute" ([Ondrilla](https://www.ondrilla.in/guides/pg-deposit-and-rent-agreement)); electricity-bill disputes ([RentOk blog](https://rentok.com/blogs/property-management/tenant-not-paying-the-electricity-bill-what-pg-owners-can-do)); non-payment ([MyPGManager](https://mypgmanager.com/blog/tenant-not-paying-rent-pg-what-to-do)). Industry blogs; search excerpts.
+* **S49** · GST and cash: [TaxTMI](https://www.taxtmi.com/article/detailed?id=14966) (Entry 12AA exemption; Aug 2025 Bengaluru cash-only case); [MyPGManager](https://mypgmanager.com/blog/gst-on-pg-hostel-rent-india) (₹20,000 a month exemption since July 2024); a tenant's "pay in cash or vacate" post ([Reddit](https://www.reddit.com/r/LegalAdviceIndia/comments/1lsfva2/my_pg_wants_me_to_pay_the_rent_through_cash_or/), anecdote). Search excerpts; check the GST rule against CBIC notifications before quoting it.
+* **S50** · Kota: *Times of India* on the downturn (students 2.5 lakh → 85,000–1 lakh; revenue ₹6,500–7,000 crore → ₹3,500 crore; rents ₹15,000 → ₹9,000; page summary read) [link](https://timesofindia.indiatimes.com/education/news/kota-coaching-and-hostel-industry-struggles-as-student-numbers-plummet-amid-regulations-and-negative-publicity/articleshow/116126079.cms). 3,500 hostels and 25,000 PGs: the Kota Hostel Association's president to PTI (Jan 2023), as quoted by [HexaHome](https://www.hexahome.in/blog/guides/pg-in-kota-coaching-students-guide/) in a search excerpt; the page summary did not repeat it.
+* **S51** · Self-study libraries: [Findstudyroom](https://findstudyroom.com/libraries/state/rajasthan) (1,449+ listed in Rajasthan, from ₹500 a month; directory claim); [Hindustan Times](https://www.hindustantimes.com/cities/delhi-news/the-struggle-for-study-spaces-in-indian-cities-101724004922023.html) (Delhi fees ₹3,000 → ₹6,000). Search excerpts.
+* **S52** · School vans: ₹500–2,500 a month ([SchoolTrack guide](https://dvmtechno.in/solutions/school-van-fare-per-month)); a Pune parent paying ₹3,500 ([Hindustan Times](https://www.hindustantimes.com/cities/pune-news/school-bus-van-operators-raise-transport-fees-101780424877436.html)); 5,000+ Mumbai vans allegedly without permits, as cited by [Credence Research](https://www.credenceresearch.com/report/india-school-bus-services-market) (secondary). Search excerpts.
+* **S53** · Daycare, hobby classes and gyms: preschool chains' own centre counts (social posts); yoga pricing ([Yogaboomi](https://yogaboomi.com/blog/how-much-should-a-yoga-teacher-charge-in-india)); low-cost gym fees ([report on Scribd](https://www.scribd.com/document/1061501395/Gym-Industry-in-India-Report)); gym counts from a social post (weak). Search excerpts.
+* **S54** · Coaching fee tools: [Classplus](https://classplusapp.com/growth/coaching-fee-management-software/), [Teachmint](https://www.teachmint.com/en-us/fee-management).
+* **S55** · EY, *State of cable TV distribution in India*: about 85,000 local cable operators, per TRAI's estimate. Search excerpt. [PDF](https://www.ey.com/content/dam/ey-unified-site/ey-com/en-in/insights/media-entertainment/documents/ey-state-of-cable-tv-distribution-in-india.pdf)
+* **S56** · Waste user fees: ₹25 a month collected by ragpickers ([Clean India Journal](https://cleanindiajournal.com/door-to-door-garbage-collection/)); MCD proposal of up to ₹300 ([Hindustan Times via Magzter](https://www.magzter.com/stories/newspaper/Hindustan-Times-Gurugram/MCD-PROPOSES-UP-TO-300-AS-MONTHLY-WASTE-COLLECTION-FEE)). Search excerpts.
+* **S57** · Committees and kitties: how a BC works ([Treasure](https://treasuremoney.in/blog/how-does-committee-work)); ₹5 crore Bengaluru kitty fraud ([Economic Times](https://m.economictimes.com/news/bengaluru-news/gold-gossip-and-web-of-lies-how-a-bengaluru-woman-turned-kitty-parties-into-a-rs-5-crore-scam/articleshow/122384745.cms)); legal ambiguity ([LBLO](https://lokeshbhardwajlawoffices.com/is-it-legal-chit-funds-kitty)). Search excerpts.
+* **S58** · Mess charges: a college notice of ₹3,675 a month ([FAMT PDF](https://famt.ac.in/wp-content/uploads/2026/07/5.-Hostel-Mess-Monthly-Charges-Notice.pdf)); mess-cut rules ([Scribd](https://www.scribd.com/document/797220847/Mess-cut-Rules-English23-03-18)). College messes, not private ones; a proxy for prices only.

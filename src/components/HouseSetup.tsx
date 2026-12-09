@@ -4,6 +4,13 @@ import { useRef, useState } from "react";
 import { db, newHousehold } from "../lib/db";
 import { tr } from "../lib/i18n";
 import type { Household } from "../lib/types";
+import { amountLabel, PARTY, type Category } from "../lib/categories";
+
+/** A tenant's or student's name as typed, tidied, without "ji". */
+export function plainName(raw: string): string {
+  const s = raw.replace(/[^\p{L}\p{M}\s.'-]/gu, " ").replace(/\s+/g, " ").trim();
+  return s.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+}
 
 /** "sharma" -> "Sharma ji"; a name that already has ji / madam / bhai / a second word is kept. */
 export function houseName(raw: string): string {
@@ -13,18 +20,24 @@ export function houseName(raw: string): string {
   return t.includes(" ") || /(ji|jee|जी)$/iu.test(t) ? t : `${t} ji`;
 }
 
-export function HouseSetup({ houses, onAdded, compact = false }: { houses: Household[]; onAdded?: (h: Household) => void; compact?: boolean }) {
+export function HouseSetup({ houses, onAdded, compact = false, category }: { houses: Household[]; onAdded?: (h: Household) => void; compact?: boolean; category?: Category }) {
   const [name, setName] = useState("");
   const [pay, setPay] = useState("");
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const display = houseName(name);
+  // A house help says "Sharma ji"; a PG owner's tenant is just "Rahul".
+  const collector = category?.engine === "fees";
+  const houseWords = !category || category.party === "house";
+  const display = collector ? plainName(name) : houseName(name);
 
   const add = async () => {
     if (!display || busy) return;
     setBusy(true);
     try {
-      const h = newHousehold(display, Number(pay.replace(/[^\d]/g, "")) || 0);
+      const amount = Number(pay.replace(/[^\d]/g, "")) || 0;
+      const h = collector
+        ? newHousehold(display, amount, { agreed_tasks: [], allowed_leave_days: 0, deduct_leave: false, collect: true })
+        : newHousehold(display, amount, houseWords ? {} : { agreed_tasks: [] });
       await db.households.put(h);
       setName("");
       setPay("");
@@ -53,16 +66,19 @@ export function HouseSetup({ houses, onAdded, compact = false }: { houses: House
       )}
       <form className="house-form" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <label className="house-field">
-          <span>{houses.length ? tr({ en: "Another house", hi: "Aur ek ghar", mr: "आणखी एक घर", kn: "ಇನ್ನೊಂದು ಮನೆ", ta: "இன்னொரு வீடு", te: "ఇంకో ఇల్లు" }) : tr({ en: "House name", hi: "Ghar ka naam", mr: "घराचे नाव", kn: "ಮನೆಯ ಹೆಸರು", ta: "வீட்டின் பெயர்", te: "ఇంటి పేరు" })}</span>
-          <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr({ en: "e.g. Sharma", hi: "jaise Sharma", mr: "उदा. शर्मा", kn: "ಉದಾ. ಶರ್ಮಾ", ta: "எ.கா. சர்மா", te: "ఉదా. శర్మ" })}
+          <span>{!houseWords ? `${tr(PARTY[category!.party].one)} · ${tr({ en: "Name", hi: "Naam", mr: "नाव", kn: "ಹೆಸರು", ta: "பெயர்", te: "పేరు" })}`
+            : houses.length ? tr({ en: "Another house", hi: "Aur ek ghar", mr: "आणखी एक घर", kn: "ಇನ್ನೊಂದು ಮನೆ", ta: "இன்னொரு வீடு", te: "ఇంకో ఇల్లు" }) : tr({ en: "House name", hi: "Ghar ka naam", mr: "घराचे नाव", kn: "ಮನೆಯ ಹೆಸರು", ta: "வீட்டின் பெயர்", te: "ఇంటి పేరు" })}</span>
+          <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={collector ? tr({ en: "e.g. Rahul", hi: "jaise Rahul", mr: "उदा. राहुल", kn: "ಉದಾ. ರಾಹುಲ್", ta: "எ.கா. ராகுல்", te: "ఉదా. రాహుల్" }) : tr({ en: "e.g. Sharma", hi: "jaise Sharma", mr: "उदा. शर्मा", kn: "ಉದಾ. ಶರ್ಮಾ", ta: "எ.கா. சர்மா", te: "ఉదా. శర్మ" })}
             autoComplete="off" autoCapitalize="words" enterKeyHint="next" data-testid="house-name" />
         </label>
         <label className="house-field">
-          <span>{tr({ en: "Monthly pay ₹ (optional)", hi: "Mahine ki tankhwah ₹ (zaroori nahi)", mr: "महिन्याचा पगार ₹ (ऐच्छिक)", kn: "ತಿಂಗಳ ಸಂಬಳ ₹ (ಬೇಕಾದರೆ)", ta: "மாதச் சம்பளம் ₹ (விருப்பம்)", te: "నెల జీతం ₹ (ఐచ్ఛికం)" })}</span>
-          <input value={pay} onChange={(e) => setPay(e.target.value)} inputMode="numeric" placeholder="4000" autoComplete="off" enterKeyHint="done" data-testid="house-pay" />
+          <span>{tr(category ? amountLabel(category) : { en: "Monthly pay ₹ (optional)", hi: "Mahine ki tankhwah ₹ (zaroori nahi)", mr: "महिन्याचा पगार ₹ (ऐच्छिक)", kn: "ತಿಂಗಳ ಸಂಬಳ ₹ (ಬೇಕಾದರೆ)", ta: "மாதச் சம்பளம் ₹ (விருப்பம்)", te: "నెల జీతం ₹ (ఐచ్ఛికం)" })}</span>
+          <input value={pay} onChange={(e) => setPay(e.target.value)} inputMode="numeric" placeholder={collector ? "5000" : "4000"} autoComplete="off" enterKeyHint="done" data-testid="house-pay" />
         </label>
         <button className="house-add" type="submit" disabled={!display || busy} data-testid="house-add">
-          {display ? tr({ en: `Add ${display}`, hi: `${display} jodo`, mr: `${display} जोडा`, kn: `${display} ಸೇರಿಸಿ`, ta: `${display} சேர்`, te: `${display} చేర్చు` }) : tr({ en: "Add house", hi: "Ghar jodo", mr: "घर जोडा", kn: "ಮನೆ ಸೇರಿಸಿ", ta: "வீட்டைச் சேர்", te: "ఇల్లు చేర్చు" })}
+          {display ? tr({ en: `Add ${display}`, hi: `${display} jodo`, mr: `${display} जोडा`, kn: `${display} ಸೇರಿಸಿ`, ta: `${display} சேர்`, te: `${display} చేర్చు` })
+            : !houseWords ? tr({ en: "Add", hi: "Jodo", mr: "जोडा", kn: "ಸೇರಿಸಿ", ta: "சேர்", te: "చేర్చు" })
+              : tr({ en: "Add house", hi: "Ghar jodo", mr: "घर जोडा", kn: "ಮನೆ ಸೇರಿಸಿ", ta: "வீட்டைச் சேர்", te: "ఇల్లు చేర్చు" })}
         </button>
       </form>
     </div>

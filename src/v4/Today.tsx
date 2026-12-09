@@ -1,20 +1,21 @@
-// Today: what she needs every day, with the fewest words. Her houses with a one-tap "Done" for today's work,
-// this month's money in three tiles, two things to try saying, and entries still waiting for her OK.
+// Today: what she needs every day, with the fewest words. One card per kind of work she picked (houses with a
+// one-tap "Done", fees with a one-tap "Got", jobs, credit, expenses), entries still waiting for her OK, and two
+// things to try saying. Money totals live on the Money tab only, and the date only in the top bar.
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Entry, Household, ScreenLang, Worker } from "../lib/types";
-import { dateLocale } from "../lib/langs";
-import { isEmployer } from "../lib/types";
 import { tr, getUi } from "../lib/i18n";
-import { addEntries, deleteEntry, editEntry, entriesBetween, entriesForMonth, paymentsForMonth, uid } from "../lib/db";
-import { addDays, iso, monthKey } from "../lib/dates";
-import { computePayday } from "../lib/payday";
+import { addEntries, deleteEntry, editEntry, entriesBetween, uid } from "../lib/db";
+import { addDays, iso } from "../lib/dates";
 import { householdLabel, taskLabelUi } from "../lib/phrases";
 import { rupees } from "../lib/present";
+import { primaryOf } from "../lib/categories";
+import { enginesInOrder, FeesCard, JobsCard, partyFor, SpendCard, splitParties } from "./Work";
 import { tone, vibrate } from "../lib/speech";
 import { DEMO_QUESTIONS, type Mode } from "../lib/demo";
 import { HouseSetup } from "../components/HouseSetup";
 import { Avatar, Icon, KindBadge } from "./icons";
+import { PARTY } from "../lib/categories";
 
 
 /** What to say, with her own first house in every example. */
@@ -29,38 +30,44 @@ export function examples(l: ScreenLang, n: string): string[] {
   }[l];
 }
 
-export function Today({ worker, households, mode, switchMode, submit }: {
-  worker: Worker; households: Household[]; mode: Mode; switchMode: (m: Mode) => Promise<void>; submit: (text: string) => void;
+export function Today({ worker, households, mode, switchMode, submit, onAddJobs }: {
+  worker: Worker; households: Household[]; mode: Mode; switchMode: (m: Mode) => Promise<void>; submit: (text: string) => void; onAddJobs: () => void;
 }) {
   const l = getUi();
   const now = new Date();
   const today = iso(now);
-  const month = monthKey(now);
   const [flash, setFlash] = useState("");
-  const houses = households.filter((h) => isEmployer(h) && (mode === "demo" || !h.demo)).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const engines = enginesInOrder(worker);
+  const mine = households.filter((h) => mode === "demo" || !h.demo);
+  const split = splitParties(mine, engines);
+  const houses = split.salary.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const fees = split.fees.sort((a, b) => a.created_at.localeCompare(b.created_at));
   const todays = useLiveQuery(() => entriesBetween(today, today), [today], []);
-  const monthEntries = useLiveQuery(() => entriesForMonth(month), [month], []);
-  const monthPay = useLiveQuery(() => paymentsForMonth(month), [month], []);
   const recent = useLiveQuery(() => entriesBetween(iso(addDays(now, -62)), today), [today], []);
   const waiting = recent.filter((e) => !e.confirmed && !e.deleted);
 
   const note = (m: string) => { setFlash(m); setTimeout(() => setFlash(""), 2200); };
   const name = worker.name?.trim();
-  const dateLine = now.toLocaleDateString(dateLocale(l), { weekday: "long", day: "numeric", month: "long" });
+  const greet = <div className="v4-greet"><h1>{tr({ en: "Namaste", hi: "Namaste", mr: "नमस्कार", kn: "ನಮಸ್ಕಾರ", ta: "வணக்கம்", te: "నమస్కారం" })}{name ? `, ${name}` : ""}</h1></div>;
+  // Monthly pay or monthly fees with nobody added yet: adding them is the only thing to do.
+  const onlyMonthly = engines.every((e) => e === "salary" || e === "fees");
+  const primary = primaryOf(worker);
 
-  if (mode !== "demo" && !houses.length) {
+  if (mode !== "demo" && onlyMonthly && !houses.length && !fees.length) {
+    const houseWords = primary.party === "house";
     return (
       <div className="v4-page" data-testid="setup">
-        <div className="v4-greet"><h1>{tr({ en: "Namaste", hi: "Namaste", mr: "नमस्कार", kn: "ನಮಸ್ಕಾರ", ta: "வணக்கம்", te: "నమస్కారం" })}{name ? `, ${name}` : ""}</h1><p>{dateLine}</p></div>
+        {greet}
         <div className="v4-card">
           <div className="v4-empty" style={{ paddingBottom: 6 }}>
             <span className="v4-empty-ic"><Icon name="house" size={38} /></span>
             <p className="v4-label" style={{ margin: "6px 0 0" }}>{tr({ en: "First step", hi: "Pehla kadam", mr: "पहिली पायरी", kn: "ಮೊದಲ ಹೆಜ್ಜೆ", ta: "முதல் படி", te: "మొదటి అడుగు" })}</p>
-            <strong>{tr({ en: "Add the houses you work at", hi: "Jin gharon mein kaam karti hain, unhe jodiye", mr: "तुम्ही काम करता ती घरं जोडा", kn: "ನೀವು ಕೆಲಸ ಮಾಡುವ ಮನೆಗಳನ್ನು ಸೇರಿಸಿ", ta: "நீங்கள் வேலை செய்யும் வீடுகளைச் சேருங்கள்", te: "మీరు పని చేసే ఇళ్ళు చేర్చండి" })}</strong>
+            <strong>{houseWords
+              ? tr({ en: "Add the houses you work at", hi: "Jin gharon mein kaam karti hain, unhe jodiye", mr: "तुम्ही काम करता ती घरं जोडा", kn: "ನೀವು ಕೆಲಸ ಮಾಡುವ ಮನೆಗಳನ್ನು ಸೇರಿಸಿ", ta: "நீங்கள் வேலை செய்யும் வீடுகளைச் சேருங்கள்", te: "మీరు పని చేసే ఇళ్ళు చేర్చండి" })
+              : tr({ en: `Add your ${PARTY[primary.party].many.en.toLowerCase()}`, hi: `${PARTY[primary.party].many.hi} jodiye`, mr: `${PARTY[primary.party].many.mr} जोडा`, kn: `${PARTY[primary.party].many.kn} ಸೇರಿಸಿ`, ta: `${PARTY[primary.party].many.ta} சேருங்கள்`, te: `${PARTY[primary.party].many.te} చేర్చండి` })}</strong>
           </div>
-          <HouseSetup houses={houses} compact />
+          <HouseSetup houses={[]} compact category={primary} />
         </div>
-        <p className="v4-fine" style={{ textAlign: "center", margin: "12px auto" }}>{tr({ en: "Then tap the mic and say what work you did.", hi: "Phir mic dabaakar boliye kya kaam kiya.", mr: "मग माइक दाबून काय काम केलं ते सांगा.", kn: "ನಂತರ ಮೈಕ್ ಒತ್ತಿ ಯಾವ ಕೆಲಸ ಮಾಡಿದಿರಿ ಎಂದು ಹೇಳಿ.", ta: "பிறகு மைக்கைத் தொட்டு என்ன வேலை செய்தீர்கள் என்று சொல்லுங்கள்.", te: "తర్వాత మైక్ నొక్కి ఏ పని చేశారో చెప్పండి." })}</p>
         <p style={{ textAlign: "center" }}><button className="v4-link" onClick={() => void switchMode("demo")} data-testid="setup-demo"><Icon name="sparkle" size={20} />{tr({ en: "Or try the demo diary", hi: "Ya demo diary dekhiye", mr: "किंवा डेमो वही पाहा", kn: "ಅಥವಾ ಡೆಮೊ ಡೈರಿ ನೋಡಿ", ta: "அல்லது டெமோ டைரியைப் பாருங்கள்", te: "లేదా డెమో డైరీ చూడండి" })}</button></p>
       </div>
     );
@@ -78,18 +85,15 @@ export function Today({ worker, households, mode, switchMode, submit }: {
   };
   const undo = async (es: Entry[]) => { for (const e of es) await deleteEntry(e.id); };
 
-  const paydays = houses.map((h) => computePayday(h, monthEntries, month, monthPay));
-  const toGet = paydays.reduce((a, p) => a + p.pending, 0);
-  const got = paydays.reduce((a, p) => a + p.received + p.advances, 0);
-  const days = paydays.reduce((a, p) => a + p.days_worked, 0);
-  const tries = mode === "demo" ? DEMO_QUESTIONS.slice(0, 2) : examples(l, houses[0] ? householdLabel(houses[0], l) : "Sharma ji").slice(0, 2);
+  // Things to say: the voice understands houses and monthly money best, so examples are shown for those.
+  const first = houses[0] ?? fees[0];
+  const tries = mode === "demo" ? DEMO_QUESTIONS.slice(0, 2)
+    : houses.length ? examples(l, householdLabel(houses[0], l)).slice(0, 2)
+      : first ? examples(l, householdLabel(first, l)).slice(1, 3) : [];
+  const showSalary = engines.includes("salary") || mode === "demo";
 
-  return (
-    <div className="v4-page" data-testid="idle">
-      {flash && <div className="toast" role="status">{flash}</div>}
-      <div className="v4-greet"><h1>{tr({ en: "Namaste", hi: "Namaste", mr: "नमस्कार", kn: "ನಮಸ್ಕಾರ", ta: "வணக்கம்", te: "నమస్కారం" })}{name ? `, ${name}` : ""}</h1><p>{dateLine}</p></div>
-
-      <section className="v4-card" aria-labelledby="today-h">
+  const salaryCard = showSalary && houses.length > 0 && (
+      <section className="v4-card" aria-labelledby="today-h" key="salary">
         <div className="v4-sec-head">
           <h2 id="today-h">{tr({ en: "Today's work", hi: "Aaj ka kaam", mr: "आजचे काम", kn: "ಇವತ್ತಿನ ಕೆಲಸ", ta: "இன்றைய வேலை", te: "ఈరోజు పని" })}</h2>
           <span className="v4-pill brand">{todays.filter((e) => e.type === "work" && !e.deleted).length ? `${new Set(todays.filter((e) => e.type === "work" && !e.deleted).map((e) => e.household_id)).size}/${houses.length}` : `0/${houses.length}`}</span>
@@ -124,20 +128,19 @@ export function Today({ worker, households, mode, switchMode, submit }: {
             );
           })}
         </ul>
-        <p className="v4-fine" style={{ margin: "8px 0 0" }}>{tr({ en: "Tap Done after work. For leave or money, tap the mic and say it.", hi: "Kaam ke baad Hua dabaiye. Chhutti ya paise ke liye mic dabaakar boliye.", mr: "काम झाल्यावर झाले दाबा. सुट्टी किंवा पैशांसाठी माइक दाबून सांगा.", kn: "ಕೆಲಸದ ನಂತರ ಆಯ್ತು ಒತ್ತಿ. ರಜೆ ಅಥವಾ ಹಣಕ್ಕೆ, ಮೈಕ್ ಒತ್ತಿ ಹೇಳಿ.", ta: "வேலை முடிந்ததும் முடிந்தது தொடுங்கள். லீவு அல்லது பணத்திற்கு, மைக்கைத் தொட்டுச் சொல்லுங்கள்.", te: "పని తర్వాత అయింది నొక్కండి. సెలవు లేదా డబ్బు కోసం, మైక్ నొక్కి చెప్పండి." })}</p>
       </section>
+  );
 
-      <section className="v4-sec" aria-labelledby="month-h">
-        <div className="v4-sec-head">
-          <h2 id="month-h">{tr({ en: "This month", hi: "Is mahine", mr: "या महिन्यात", kn: "ಈ ತಿಂಗಳು", ta: "இந்த மாதம்", te: "ఈ నెల" })}</h2>
-          <a className="v4-link" href="#/overview">{tr({ en: "See all", hi: "Sab dekho", mr: "सर्व पाहा", kn: "ಎಲ್ಲಾ ನೋಡಿ", ta: "எல்லாம் பார்", te: "అన్నీ చూడు" })}<Icon name="right" size={18} /></a>
-        </div>
-        <div className="v4-tiles">
-          <a className="v4-tile" href="#/overview" data-testid="tile-toget"><KindBadge kind="owed" /><span className="v4-tile-label">{tr({ en: "Still to get", hi: "Milna baaki", mr: "मिळायचे बाकी", kn: "ಇನ್ನೂ ಸಿಗಬೇಕು", ta: "இன்னும் கிடைக்க வேண்டும்", te: "ఇంకా రావాలి" })}</span><span className="v4-tile-amt amt owed">{rupees(toGet)}</span></a>
-          <a className="v4-tile" href="#/overview" data-testid="tile-got"><KindBadge kind="in" /><span className="v4-tile-label">{tr({ en: "Received", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದ್ದು", ta: "கிடைத்தது", te: "వచ్చింది" })}</span><span className="v4-tile-amt amt in">{rupees(got)}</span></a>
-          <a className="v4-tile" href="#/people" data-testid="tile-days"><KindBadge kind="work" /><span className="v4-tile-label">{tr({ en: "Days worked", hi: "Kaam ke din", mr: "कामाचे दिवस", kn: "ಕೆಲಸ ಮಾಡಿದ ದಿನಗಳು", ta: "வேலை செய்த நாட்கள்", te: "పని చేసిన రోజులు" })}</span><span className="v4-tile-amt">{days}</span></a>
-        </div>
-      </section>
+  return (
+    <div className="v4-page" data-testid="idle">
+      {flash && <div className="toast" role="status">{flash}</div>}
+      {greet}
+
+      {engines.map((e) => e === "salary" ? salaryCard
+        : e === "fees" ? <FeesCard key="fees" parties={fees} party={partyFor(worker, "fees")} />
+          : e === "jobs" || e === "credit" ? <JobsCard key={e} engine={e} onAdd={onAddJobs} />
+            : <SpendCard key="spend" />)}
+      {mode === "demo" && !engines.includes("salary") && salaryCard}
 
       {waiting.length > 0 && (
         <section className="v4-card" aria-labelledby="wait-h" data-testid="waiting">
@@ -160,14 +163,14 @@ export function Today({ worker, households, mode, switchMode, submit }: {
         </section>
       )}
 
-      <section className="v4-sec" aria-labelledby="try-h">
+      {tries.length > 0 && <section className="v4-sec" aria-labelledby="try-h">
         <h2 id="try-h">{mode === "demo" ? tr({ en: "Try asking", hi: "Poochh kar dekhiye", mr: "विचारून पाहा", kn: "ಕೇಳಿ ನೋಡಿ", ta: "கேட்டுப் பாருங்கள்", te: "అడిగి చూడండి" }) : tr({ en: "Or tap the mic and say", hi: "Ya mic dabaakar boliye", mr: "किंवा माइक दाबून सांगा", kn: "ಅಥವಾ ಮೈಕ್ ಒತ್ತಿ ಹೇಳಿ", ta: "அல்லது மைக்கைத் தொட்டுச் சொல்லுங்கள்", te: "లేదా మైక్ నొక్కి చెప్పండి" })}</h2>
         <div className="v4-try">
           {tries.map((q) => (
             <button key={q} onClick={() => submit(q)} data-testid={mode === "demo" ? "demo-question" : "example"}><Icon name="mic" size={22} /><span>“{q}”</span></button>
           ))}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

@@ -76,14 +76,18 @@ try {
     Object.defineProperty(window,'SpeechRecognition',{value:Recognition});
   `});
   await call("Page.navigate", { url: url + "/?ui=v3" }); // the classic layout (the single-mic layout has scripts/test-v4.mjs)
-  await click(test("spoken-hi")); await click(test("ob-next-1")); await click(test("ob-skip")); await click(test("start")); await wait("!!" + sel(test("mic")));
+  await click(test("spoken-hi")); await click(test("ob-next-1"));
+  // Sign-up asks for an account only when a cloud project is set; then the kind of work; then the houses (skipped).
+  await wait("!!(" + sel(test("ob-next-account")) + "||" + sel(test("cat-house_help")) + ")");
+  if (await run("!!" + sel(test("ob-next-account")))) await click(test("ob-next-account"));
+  await click(test("cat-house_help")); await click(test("ob-next-work")); await click(test("ob-skip")); await click(test("start")); await wait("!!" + sel(test("mic")));
   const checkLarge = async () => {
     await run("document.documentElement.style.fontSize='26px'");
-    assert.ok(await run("document.documentElement.scrollWidth<=360"), "Large text must fit at 360px");
+    assert.ok(await run("document.documentElement.scrollWidth<=360"), "Large text must fit at 360px: " + JSON.stringify(await run("Array.from(document.querySelectorAll('body *')).filter(e=>e.getBoundingClientRect().right>361).slice(0,6).map(e=>[e.tagName,e.className,e.getAttribute('data-testid'),Math.round(e.getBoundingClientRect().right),(e.innerText||'').slice(0,40)])")));
     await run("document.documentElement.style.fontSize=''");
   };
   await screenshot("home"); await checkLarge();
-  await run(sel(".home details.card") + ".open=true");
+  await run("{ const d = " + sel(".home details.card") + "; if (d) d.open = true; }"); // the first-house card shows the form directly
   await fill(test("new-house-name"), "Sharma"); await fill(test("new-house-pay"), "3000"); await click(test("new-house-add"));
   await submit("Sharma ji, teen sau advance mila"); await click(test("confirm")); await reply("Saved");
   await submit("Sharma ji se kitna advance mila?"); await reply("₹300");

@@ -3,16 +3,19 @@
 //   spoken language   (Worker.language): what she speaks and what the voice replies in (hi / mr)
 //   employer language (Household.employer_language): the WhatsApp summary
 // Changing one never changes the others.
-import type { Lang, ScreenLang } from "./types";
-import { isScreenLang } from "./langs";
+// A fourth, screen-only layer: Bengali, Gujarati, Punjabi, Malayalam and Odia (extraLang.ts). Picking one sets
+// the screen language to English underneath, and every label below is looked up in that language's dictionary first.
+import type { Lang, ScreenLang, UiChoice } from "./types";
+import { baseOf, isUiChoice } from "./langs";
+import { extraText, getExtra, isExtraLang, loadExtra, setExtra } from "./extraLang";
 
 const KEY = "mera-hisaab-ui";
 
 /** Reads the cached screen language. Old installs stored "en" or "native" (= the spoken language). */
-function readCached(): ScreenLang | "native" | null {
+function readCached(): UiChoice | "native" | null {
   try {
     const v = localStorage.getItem(KEY);
-    return v === "native" || isScreenLang(v) ? v : null;
+    return v === "native" || isUiChoice(v) ? v : null;
   } catch {
     return null;
   }
@@ -20,25 +23,53 @@ function readCached(): ScreenLang | "native" | null {
 
 let ui: ScreenLang = (() => {
   const v = readCached();
-  return v && v !== "native" ? v : "en";
+  return v && v !== "native" ? baseOf(v) : "en";
 })();
+
+/** Before the first paint: a screen-only language picked earlier needs its dictionary loaded. */
+export async function initUi(): Promise<void> {
+  const v = readCached();
+  if (isExtraLang(v)) {
+    try { await loadExtra(v); setExtra(v); } catch { setExtra(null); }
+  }
+}
 
 /** Settles the screen language once the worker record is known (keeps what older installs showed). */
 export function resolveScreenLang(saved: ScreenLang | undefined, spoken: Lang): ScreenLang {
   if (saved) return saved;
   const v = readCached();
   if (v === "native") return spoken;
-  return v ?? "en"; // v1 default was English
+  return v ? baseOf(v) : "en"; // v1 default was English
 }
 
 export function getUi(): ScreenLang {
   return ui;
 }
 
+/** What the language picker shows as chosen: a screen-only language when one is active. */
+export function getUiChoice(): UiChoice {
+  return getExtra() ?? ui;
+}
+
 export function setUi(v: ScreenLang) {
   ui = v;
-  try { localStorage.setItem(KEY, v); } catch { /* private mode */ }
-  if (typeof document !== "undefined") document.documentElement.lang = v === "en" ? "en" : v;
+  setExtra(null);
+  remember(v);
+}
+
+/** Any picker choice. A screen-only language loads its dictionary first (so nothing shows half-translated). */
+export async function setUiChoice(c: UiChoice): Promise<void> {
+  if (isExtraLang(c)) {
+    await loadExtra(c);
+    ui = "en";
+    setExtra(c);
+    remember(c);
+  } else setUi(c);
+}
+
+function remember(c: UiChoice) {
+  try { localStorage.setItem(KEY, c); } catch { /* private mode */ }
+  if (typeof document !== "undefined") document.documentElement.lang = c;
 }
 
 export const SCREEN_LANG_LABEL: Record<ScreenLang, string> = { en: "English", hi: "Hinglish", mr: "मराठी", kn: "ಕನ್ನಡ", ta: "தமிழ்", te: "తెలుగు" };
@@ -47,6 +78,8 @@ export const SCREEN_LANG_LONG: Record<ScreenLang, string> = { en: "English", hi:
 
 /** "Screen ki bhasha · Language": the switch stays findable for someone who cannot read the current language. */
 export function screenLangLabel(): string {
+  const x = extraText(S.screenLang.en);
+  if (x) return `${x} · Language`;
   return ui === "en" ? "Screen language" : `${S.screenLang[ui]} · Language`;
 }
 
@@ -246,13 +279,17 @@ const S = {
 export type StrKey = keyof typeof S;
 /** Label in the current screen language. (The second argument is accepted for older call sites and ignored.) */
 export function t(key: StrKey, _spoken?: Lang): string {
-  return S[key][ui];
+  return extraText(S[key].en) ?? S[key][ui];
 }
 export function tIn(key: StrKey, l: ScreenLang): string {
   return S[key][l];
 }
 
-/** Inline label in the current screen language, for screen-specific strings: tr({ en, hi, mr }). */
+/** Inline label in the current screen language, for screen-specific strings: tr({ en, hi, mr, kn, ta, te }).
+ *  With a screen-only language chosen, its dictionary is tried first (English when a line is not translated yet). */
 export function tr(o: Record<ScreenLang, string>): string {
-  return o[ui];
+  return extraText(o.en) ?? o[ui];
 }
+
+/** Every English source line in the table above (for the translation tooling). */
+export const ALL_KEYS_EN = (): string[] => Object.values(S).map((v) => v.en);
