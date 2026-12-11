@@ -14,6 +14,8 @@ export interface ServiceRow {
   unspecified: number | null;
   /** What was taken, sold or done, item by item (2 × Bun maska, 1 × Chai). The amounts above stay the totals. */
   items?: LineItem[];
+  /** A payment back: the udhaar entries (ids) it was for, paid first. Others are paid oldest first. */
+  settles?: string[];
 }
 export interface ServiceBatch {
   id: string;
@@ -31,6 +33,24 @@ export interface ServiceBatch {
   sale?: boolean;
   /** A clock time she said ("shaam 5 baje"); otherwise the moment she confirms is used. */
   time?: string;
+  /** A payment back, looked up against what he owes: shown on the card and read back before saving. */
+  payback?: PaybackView;
+  /** "Sab chuka diya": no amount said; it is everything he owes. */
+  payAll?: boolean;
+}
+/** What a payment back does, for the read-back and the draft card. */
+export interface PaybackView {
+  before: number;
+  after: number;
+  cleared: { id: string; date: string; time?: string; charged: number; left: number; use: number; items?: LineItem[] }[];
+  /** She said more than he owed; the amount was brought down to what he owed. */
+  said?: number;
+  /** Several entries are open and she picked one (or "sab"): no need to ask again. */
+  picked?: boolean;
+  /** Waiting for her to say which entry the money is for: these are the open ones. */
+  choose?: { id: string; date: string; time?: string; charged: number; left: number; items?: LineItem[] }[];
+  /** He owed nothing (or is not in the book). */
+  none?: boolean;
 }
 export interface ServiceJob extends ServiceRow {
   id: string;

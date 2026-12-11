@@ -12,7 +12,39 @@ import { MoneyTable } from "../components/MoneyTable";
 import { householdLabel, taskLabelUi } from "../lib/phrases";
 import { stripIcons } from "../lib/shell";
 import { Icon, KindBadge, type IconName } from "./icons";
-import { completeRow } from "../lib/services";
+import { completeRow, type PaybackView } from "../lib/services";
+import { whenLabel } from "../lib/when";
+import { itemsLine } from "../lib/items";
+
+/** A payment back on the draft card: what he owed, what is left after, and the udhaar entries it pays. */
+function PaybackBox({ v, l }: { v: PaybackView; l: ScreenLang }) {
+  if (v.none) return <p className="v4-payback none" data-testid="payback">{tr({ en: "Owes nothing right now", hi: "Abhi kuch baaki nahi", mr: "आत्ता काही बाकी नाही", kn: "ಈಗ ಏನೂ ಬಾಕಿ ಇಲ್ಲ", ta: "இப்போது எதுவும் பாக்கி இல்லை", te: "ఇప్పుడు ఏమీ బాకీ లేదు" })}</p>;
+  const was = tr({ en: "Owed", hi: "Baaki tha", mr: "बाकी होते", kn: "ಬಾಕಿ ಇತ್ತು", ta: "பாக்கி இருந்தது", te: "బాకీ ఉంది" });
+  if (v.choose) return (
+    <div className="v4-payback" data-testid="payback">
+      <p className="v4-payback-sum"><span>{was}</span> <strong>{rupees(v.before)}</strong></p>
+      <p className="v4-fine">{tr({ en: "Which credit is this money for?", hi: "Ye paise kis udhaar ke liye?", mr: "हे पैसे कोणत्या उधारीसाठी?", kn: "ಈ ಹಣ ಯಾವ ಸಾಲಕ್ಕೆ?", ta: "இந்தப் பணம் எந்தக் கடனுக்கு?", te: "ఈ డబ్బు ఏ అప్పుకు?" })}</p>
+    </div>
+  );
+  const now = tr({ en: "Left after", hi: "Ab baaki", mr: "आता बाकी", kn: "ಈಗ ಬಾಕಿ", ta: "இனி பாக்கி", te: "ఇక బాకీ" });
+  return (
+    <div className="v4-payback" data-testid="payback">
+      <p className="v4-payback-sum" data-testid="payback-sum"><span>{was}</span> <strong>{rupees(v.before)}</strong> <span aria-hidden="true">→</span> <span>{now}</span> <strong className={v.after ? "" : "zero"}>{rupees(v.after)}</strong></p>
+      {v.said != null && <p className="v4-payback-warn" data-testid="payback-over">{tr({ en: `You said ${rupees(v.said)}; he owed only ${rupees(v.before)}.`, hi: `Aapne ${rupees(v.said)} bola; baaki sirf ${rupees(v.before)} tha.`, mr: `तुम्ही ${rupees(v.said)} सांगितले; बाकी फक्त ${rupees(v.before)} होते.`, kn: `ನೀವು ${rupees(v.said)} ಅಂದಿರಿ; ಬಾಕಿ ${rupees(v.before)} ಮಾತ್ರ ಇತ್ತು.`, ta: `நீங்கள் ${rupees(v.said)} சொன்னீர்கள்; பாக்கி ${rupees(v.before)} மட்டுமே.`, te: `మీరు ${rupees(v.said)} అన్నారు; బాకీ ${rupees(v.before)} మాత్రమే.` })}</p>}
+      {v.cleared.length > 0 && (
+        <ul className="v4-payback-list" data-testid="payback-list">
+          {v.cleared.map((c) => (
+            <li key={c.id}>
+              <span className="v4-payback-when">{whenLabel(c.date, c.time ?? null, l)}</span>
+              <span className="v4-payback-what">{c.items?.length ? itemsLine(c.items) : tr({ en: "Credit", hi: "Udhaar", mr: "उधार", kn: "ಸಾಲ", ta: "கடன்", te: "అప్పు" })}</span>
+              <span className="v4-payback-amt">{c.use >= c.left ? <><Icon name="check" size={16} />{rupees(c.left)}</> : `${rupees(c.use)} / ${rupees(c.left)}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 type Convo = ReturnType<typeof useConversation>;
 
@@ -145,6 +177,7 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
           </div>
           {dv.amount != null && <p className="v4-entry-amt" data-testid="figure" data-value={dv.amount}>{rupees(dv.amount)}</p>}
           {dv.tasks.length > 0 && <div className="v4-entry-tasks">{dv.tasks.map((tk) => <span key={tk} className="v4-pill brand">{taskLabelUi(tk, l)}</span>)}</div>}
+          {p.batch?.payback && <PaybackBox v={p.batch.payback} l={l} />}
           {p.batch && !p.batch.credit && <MoneyTable testid="draft-jobs" model={jobsTable(p.batch.rows.map((r, i) => ({ ...r, id: `${p.batch!.id}-${i}`, date: p.batch!.date, raw: "" })), l, tr({ en: "Jobs to save", hi: "Save hone wale kaam", mr: "जतन होणारी कामे", kn: "ಉಳಿಸಬೇಕಾದ ಕೆಲಸಗಳು", ta: "சேமிக்க வேண்டிய வேலைகள்", te: "సేవ్ చేయాల్సిన పనులు" }))} />}
           {lastApp && <p className="v4-entry-ask">{turnText(lastApp)}</p>}
           <div className="v4-entry-actions">

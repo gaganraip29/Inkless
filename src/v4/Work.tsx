@@ -7,6 +7,7 @@
 //   spend   One tap per head (Ration, Rent…) and an amount
 import { fmtTime, timeOf, whenLabel } from "../lib/when";
 import { itemsLine } from "../lib/items";
+import { openEntries, planPayback, type OpenEntry } from "../lib/payback";
 import { useState, type FormEvent } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Household, ScreenLang, Worker } from "../lib/types";
@@ -91,8 +92,15 @@ export function FeesCard({ parties, party }: { parties: Household[]; party: Part
   const rows = parties.map((h) => ({ h, p: computePayday(h, entries, month, payments) }))
     .sort((a, b) => (b.p.pending > 0 ? 1 : 0) - (a.p.pending > 0 ? 1 : 0) || a.h.created_at.localeCompare(b.h.created_at));
   const paid = rows.filter((r) => r.p.pending === 0 && r.p.due > 0).length;
-  const got = async (h: Household, n: number) => {
+  const got = async (h: Household, said: number, due: number) => {
+    // More than was due this month: what was due is saved, and she is told.
+    const n = due > 0 && said > due ? due : said;
     const p = await addPayment({ household_id: h.id, pay_month: month, date: iso(now), amount: n, note: "tap" });
+    if (n < said) {
+      say(tr({ en: `${h.display_name}: only ${inr(due)} was due, saved ${inr(due)}`, hi: `${h.display_name} ka sirf ${inr(due)} banta tha: ${inr(due)} likha`, mr: `${h.display_name}: फक्त ${inr(due)} बाकी होते, ${inr(due)} लिहिले`, kn: `${h.display_name}: ${inr(due)} ಮಾತ್ರ ಬಾಕಿ ಇತ್ತು, ${inr(due)} ಬರೆದೆ`, ta: `${h.display_name}: ${inr(due)} மட்டுமே பாக்கி, ${inr(due)} எழுதினேன்`, te: `${h.display_name}: ${inr(due)} మాత్రమే బాకీ, ${inr(due)} రాశాను` }));
+      setLast(p.id);
+      return;
+    }
     say(tr({ en: `Saved: got ${inr(n)} from ${h.display_name}`, hi: `Save hua: ${h.display_name} se ${inr(n)} mila`, mr: `जतन: ${h.display_name} कडून ${inr(n)} मिळाले`, kn: `ಉಳಿಸಲಾಗಿದೆ: ${h.display_name} ಅವರಿಂದ ${inr(n)} ಸಿಕ್ಕಿತು`, ta: `சேமிக்கப்பட்டது: ${h.display_name} இடமிருந்து ${inr(n)} கிடைத்தது`, te: `సేవ్ అయింది: ${h.display_name} నుండి ${inr(n)} వచ్చింది` }));
     setLast(p.id);
   };
@@ -115,7 +123,7 @@ export function FeesCard({ parties, party }: { parties: Household[]; party: Part
                   : tr({ en: "No monthly amount set", hi: "Mahine ki rakam nahi likhi", mr: "महिन्याची रक्कम नाही", kn: "ತಿಂಗಳ ಮೊತ್ತ ಇಲ್ಲ", ta: "மாதத் தொகை இல்லை", te: "నెల మొత్తం లేదు" })}</span>
             </div>
             {p.pending > 0
-              ? <QuickAmount label={tr({ en: "Got", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿತು", ta: "கிடைத்தது", te: "వచ్చింది" })} initial={p.pending} onSave={(n) => got(h, n)} testid="fee-got" icon="check" />
+              ? <QuickAmount label={tr({ en: "Got", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿತು", ta: "கிடைத்தது", te: "వచ్చింది" })} initial={p.pending} onSave={(n) => got(h, n, p.pending)} testid="fee-got" icon="check" />
               : p.due > 0 ? <span className="v4-done is-done"><Icon name="check" size={20} />{tr({ en: "Paid", hi: "Diya", mr: "दिले", kn: "ಕೊಟ್ಟರು", ta: "செலுத்தினர்", te: "చెల్లించారు" })}</span> : null}
           </li>
         ))}
@@ -144,9 +152,30 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
     return [j.items?.length ? itemsLine(j.items) : "", whenLabel(j.date, t, getUi())].filter(Boolean).join(" · ");
   };
   const credit = engine === "credit";
+  // Mila on the credit book works like saying it: more than he owes saves what he owes; part of it, with
+  // several udhaar open, asks which one it is for.
+  const [picking, setPicking] = useState<{ name: string; amount: number; open: OpenEntry[] } | null>(null);
+  const save = async (name: string, n: number, settles: string[]) => {
+    await saveServiceBatch({ id: uid("job"), date: today, raw: "(tap)", language: getUi(), ...(engine === "credit" ? { credit: true } : {}), rows: [{ name, charged: null, received: n, unspecified: null, ...(settles.length ? { settles } : {}) }] });
+  };
   const pay = async (name: string, n: number) => {
-    await saveServiceBatch({ id: uid("job"), date: today, raw: "(tap)", language: getUi(), ...(engine === "credit" ? { credit: true } : {}), rows: [{ name, charged: null, received: n, unspecified: null }] });
+    const open = credit ? openEntries(all, name) : [];
+    const before = open.reduce((a, e) => a + e.left, 0);
+    if (credit && before > 0 && n > before) {
+      await save(name, before, open.map((e) => e.id));
+      say(tr({ en: `${name} owed only ${inr(before)}: saved ${inr(before)}`, hi: `${name} pe sirf ${inr(before)} baaki tha: ${inr(before)} likha`, mr: `${name} यांच्याकडे फक्त ${inr(before)} बाकी होते: ${inr(before)} लिहिले`, kn: `${name} ಅವರಿಂದ ${inr(before)} ಮಾತ್ರ ಬಾಕಿ ಇತ್ತು: ${inr(before)} ಬರೆದೆ`, ta: `${name} இடம் ${inr(before)} மட்டுமே பாக்கி: ${inr(before)} எழுதினேன்`, te: `${name} నుండి ${inr(before)} మాత్రమే బాకీ: ${inr(before)} రాశాను` }));
+      return;
+    }
+    if (credit && open.length > 1 && n < before) { setPicking({ name, amount: n, open }); return; }
+    await save(name, n, planPayback(n, open).cleared.map((c) => c.id));
     say(tr({ en: `Saved: got ${inr(n)} from ${name}`, hi: `Save hua: ${name} se ${inr(n)} mila`, mr: `जतन: ${name} कडून ${inr(n)} मिळाले`, kn: `ಉಳಿಸಲಾಗಿದೆ: ${name} ಅವರಿಂದ ${inr(n)} ಸಿಕ್ಕಿತು`, ta: `சேமிக்கப்பட்டது: ${name} இடமிருந்து ${inr(n)} கிடைத்தது`, te: `సేవ్ అయింది: ${name} నుండి ${inr(n)} వచ్చింది` }));
+  };
+  const pick = async (i: number | "all") => {
+    if (!picking) return;
+    const { name, amount, open } = picking;
+    setPicking(null);
+    await save(name, amount, planPayback(amount, open, i === "all" ? [] : [open[i].id]).cleared.map((c) => c.id));
+    say(tr({ en: `Saved: got ${inr(amount)} from ${name}`, hi: `Save hua: ${name} se ${inr(amount)} mila`, mr: `जतन: ${name} कडून ${inr(amount)} मिळाले`, kn: `ಉಳಿಸಲಾಗಿದೆ: ${name} ಅವರಿಂದ ${inr(amount)} ಸಿಕ್ಕಿತು`, ta: `சேமிக்கப்பட்டது: ${name} இடமிருந்து ${inr(amount)} கிடைத்தது`, te: `సేవ్ అయింది: ${name} నుండి ${inr(amount)} వచ్చింది` }));
   };
   const head: Tr = credit
     ? { en: "Credit book", hi: "Udhaar khata", mr: "उधारी वही", kn: "ಸಾಲದ ಪುಸ್ತಕ", ta: "கடன் புத்தகம்", te: "అప్పుల పుస్తకం" }
@@ -173,6 +202,20 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
                   {lastLine(c.key) && <span className="v4-row-sub" data-testid="credit-items">{lastLine(c.key)}</span>}
                 </div>
                 <QuickAmount label={tr({ en: "Got", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿತು", ta: "கிடைத்தது", te: "వచ్చింది" })} initial={c.left} onSave={(n) => pay(c.name, n)} testid="credit-got" icon="check" />
+                {picking?.name === c.name && (
+                  <div className="v4-pick" role="group" data-testid="credit-pick" aria-label={tr({ en: "Which credit is it for?", hi: "Kis udhaar ke liye?", mr: "कोणत्या उधारीसाठी?", kn: "ಯಾವ ಸಾಲಕ್ಕೆ?", ta: "எந்தக் கடனுக்கு?", te: "ఏ అప్పుకు?" })}>
+                    <p className="v4-pick-q">{tr({ en: `${inr(picking.amount)}: which credit is it for?`, hi: `${inr(picking.amount)} kis udhaar ke liye?`, mr: `${inr(picking.amount)} कोणत्या उधारीसाठी?`, kn: `${inr(picking.amount)} ಯಾವ ಸಾಲಕ್ಕೆ?`, ta: `${inr(picking.amount)} எந்தக் கடனுக்கு?`, te: `${inr(picking.amount)} ఏ అప్పుకు?` })}</p>
+                    {picking.open.map((e, i) => (
+                      <button key={e.id} className="v4-btn" onClick={() => void pick(i)} data-testid="credit-pick-one">
+                        <span>{whenLabel(e.date, e.time ?? null, getUi())}</span>
+                        <span className="v4-pick-what">{e.items?.length ? itemsLine(e.items) : ""}</span>
+                        <strong>{inr(e.left)}</strong>
+                      </button>
+                    ))}
+                    <button className="v4-btn" onClick={() => void pick("all")} data-testid="credit-pick-all">{tr({ en: "All, oldest first", hi: "Sab, purane pehle", mr: "सगळे, जुने आधी", kn: "ಎಲ್ಲಾ, ಹಳೆಯದು ಮೊದಲು", ta: "எல்லாம், பழையது முதலில்", te: "అన్నీ, పాతవి ముందు" })}</button>
+                    <button className="v4-link" onClick={() => setPicking(null)}>{tr({ en: "Cancel", hi: "Rehne do", mr: "रद्द", kn: "ರದ್ದು", ta: "ரத்து", te: "రద్దు" })}</button>
+                  </div>
+                )}
               </li>
             ))}
             {!owe.length && <li className="v4-empty">{tr({ en: "Nobody owes you money.", hi: "Kisi ka udhaar baaki nahi.", mr: "कोणाची उधारी बाकी नाही.", kn: "ಯಾರೂ ಸಾಲ ಕೊಡಬೇಕಿಲ್ಲ.", ta: "யாரும் கடன் தர வேண்டியதில்லை.", te: "ఎవరూ అప్పు ఇవ్వాల్సింది లేదు." })}</li>}

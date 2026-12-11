@@ -309,6 +309,23 @@ a.v4-lang span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 .v4-entry-who { color: var(--ink-2); font-weight: 600; margin-top: 2px; }
 .v4-entry-amt { margin: 12px 0 0; font-size: 2.4rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .v4-entry-tasks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.v4-today-row:has(.v4-pick) { flex-wrap: wrap; }
+.v4-pick { flex: 1 1 100%; grid-column: 1 / -1; display: grid; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
+.v4-pick-q { margin: 0; font-weight: 650; }
+.v4-pick .v4-btn { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; text-align: left; justify-content: stretch; }
+.v4-pick .v4-btn strong { font-variant-numeric: tabular-nums; }
+.v4-pick-what { color: var(--ink-2); overflow-wrap: anywhere; }
+.v4-payback { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+.v4-payback.none { color: var(--ink-2); font-weight: 600; }
+.v4-payback-sum { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 1rem; color: var(--ink-2); }
+.v4-payback-sum strong { color: var(--ink); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.v4-payback-sum strong.zero { color: var(--in); }
+.v4-payback-warn { margin: 8px 0 0; font-weight: 600; color: var(--owed); }
+.v4-payback-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.v4-payback-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; font-size: .95rem; }
+.v4-payback-when { color: var(--ink-2); white-space: nowrap; }
+.v4-payback-what { overflow-wrap: anywhere; }
+.v4-payback-amt { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .v4-entry-ask { margin: 14px 0 12px; font-size: 1rem; color: var(--ink-2); }
 .v4-entry-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .v4-entry-actions .yes-btn { grid-column: 1 / -1; }

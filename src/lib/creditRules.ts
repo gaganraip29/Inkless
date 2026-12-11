@@ -3,6 +3,7 @@
 // Small and strict on purpose: it claims a sentence only when the words say clearly who owes whom, and leaves
 // everything else (her own udhaar at a shop, advances, salary, lists of jobs) to the rules it always went to.
 import { normalize, tokenize } from "./normalize";
+import { matchCustomer } from "./payback";
 import { amountOf, findParty } from "./assistant";
 import { resolveDate } from "./dates";
 import { isQuestion, mentions } from "./services";
@@ -90,7 +91,7 @@ export function creditRule(text: string, households: Household[], customers: { n
   const mismatch = read?.mismatch ?? undefined;
   const step = (charged: number | null, received: number | null, credit = true) => ({ kind: "credit" as const, name: who.name, charged, received, date, items, credit, ...(mismatch ? { mismatch } : {}) });
 
-  if (has(k, RETURNED) && !self) return step(null, amount);
+  if (has(k, RETURNED) && !self) return amount == null ? { ...step(null, null), payAll: true } : step(null, amount);
   if (has(k, CREDIT)) {
     if (mine) return null; // "mera udhaar", "mujhe udhaar dena hai": she owes
     if (self && has(k, TOOK)) return null; // "maine udhaar liya": she borrowed
@@ -109,6 +110,7 @@ export function creditRule(text: string, households: Household[], customers: { n
   if (items.length && shop && !self && !mine && has(k, TOOK)) return step(amount, null); // things taken, not paid: credit
   if (!shop || amount == null) return null;
   if (has(k, TOOK) && !self && !mine && !/(^|\s)(se|से|कडून)(\s|$)/.test(k)) return step(amount, null);
-  if (customers.some((c) => c.name === who.name) && !self && (has(k, CAME) || has(k, GAVE))) return step(null, amount);
+  // A customer she already has (or one sound off: "Rishikesh" for Rushikesh) gave money: paid back.
+  if (matchCustomer(who.name, customers).length && !self && (has(k, CAME) || has(k, GAVE))) return step(null, amount);
   return null;
 }

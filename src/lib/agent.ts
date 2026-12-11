@@ -287,7 +287,7 @@ export async function agentPlan(text: string, state: AgentState, keys: Keys, sig
 // ---------------------------------------------------------------- actions -> steps the app runs
 
 export type Step =
-  | { kind: "credit"; name: string | null; charged: number | null; received: number | null; date: string; items: LineItem[]; credit: boolean; mismatch?: number; /** a cash sale at a shop, not a repair job */ sale?: boolean }
+  | { kind: "credit"; name: string | null; charged: number | null; received: number | null; date: string; items: LineItem[]; credit: boolean; mismatch?: number; /** a cash sale at a shop, not a repair job */ sale?: boolean; /** paid back, no amount said: all he owes */ payAll?: boolean }
   | { kind: "entry"; householdId: string | null; guess: string | null; type: "work" | "leave" | "advance" | "extra"; amount: number | null; tasks: string[]; date: string }
   | { kind: "salary"; householdId: string; amount: number | null; date: string }
   | { kind: "ledger"; money: "obligation" | "payment_out"; partyId: string | null; partyName: string | null; amount: number | null; date: string; label: string; items?: LineItem[]; mismatch?: number }
@@ -364,7 +364,7 @@ export function planSteps(actions: AgentAction[], text: string, s: Pick<AgentSta
           else steps.push({ kind: "salary", householdId: h.id, amount: a.amount, date });
         } else {
           const name = findCustomer(a.party ?? s.lastParty, s.customers) ?? h?.display_name ?? tidy(a.party);
-          steps.push({ kind: "credit", name, charged: null, received: a.amount, date, items: [], credit: s.engines.has("credit") });
+          steps.push({ kind: "credit", name, charged: null, received: a.amount, date, items: [], credit: s.engines.has("credit"), ...(a.amount == null ? { payAll: true } : {}) });
         }
         break;
       }

@@ -456,7 +456,8 @@ export function parseBackup(text: string): BackupCheck {
       return {ok:false,error:"service"};
     const items = validItems(row.items);
     services.push({id:row.id,date:row.date,raw:row.raw,name:row.name,charged:row.charged,received:row.received,unspecified:null,...(items?{items}:{}),
-      ...(validTime(row.time)?{time:row.time}:{}), ...(isStr(row.created_at)?{created_at:row.created_at}:{}), ...(row.credit===true?{credit:true}:{}), ...(row.sale===true?{sale:true}:{})});
+      ...(validTime(row.time)?{time:row.time}:{}), ...(isStr(row.created_at)?{created_at:row.created_at}:{}), ...(row.credit===true?{credit:true}:{}), ...(row.sale===true?{sale:true}:{}),
+      ...(Array.isArray(row.settles)&&row.settles.length&&row.settles.every(isStr)?{settles:row.settles as string[]}:{})});
   }
   const ledger: LedgerEntry[] = [];
   const ls = version < 4 ? [] : raw.ledger ?? [];

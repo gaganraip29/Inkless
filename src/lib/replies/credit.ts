@@ -6,6 +6,17 @@ import type { PhraseFn } from "../phrases";
 import type { ScreenLang } from "../types";
 import { nameFor, reply, rs, sumNote, type Who } from "./index";
 import { itemsText, type LineItem } from "../items";
+import { whenLabel, whenSpeech } from "../when";
+import type { PaybackView } from "../services";
+
+/** One udhaar entry in a sentence: "2 bun maska aur 1 chai, Kal, 5:00 pm" / "₹70 udhaar, 8 Dec". */
+type EntryLike = { date: string; time?: string; charged: number; items?: LineItem[] };
+export function entryText(e: EntryLike, l: L, sp: boolean, now = new Date()): string {
+  const w = e.time && sp ? whenSpeech(e.date, e.time, l, now) : whenLabel(e.date, e.time ?? null, l, now);
+  if (e.items?.length) return `${itemsText(e.items, l, sp)}, ${w}`;
+  const u = { en: "credit", hi: sp ? "उधार" : "udhaar", mr: "उधार", kn: "ಸಾಲ", ta: "கடன்", te: "అప్పు" }[l];
+  return `${rs(e.charged, l, sp)} ${u}, ${w}`;
+}
 
 
 type L = ScreenLang;
@@ -37,6 +48,59 @@ export const credit = {
       const left = rs(price - got, l, sp);
       return { en: `${name} bought ${list} for ${a}, paid ${g}, ${left} still to come${note} — shall I save it?`, hi: sp ? `${name} ने ${list} लिए, ${a} के, ${g} दिए, ${left} बाकी${note}, लिख दूँ?` : `${name} ne ${list} liye, ${a} ke, ${g} diye, ${left} baaki${note} — likh doon?`, mr: `${name} यांनी ${list} घेतले, ${a}, ${g} दिले, ${left} बाकी${note}, लिहू का?`, kn: `${name} ${list} ಕೊಂಡರು, ${a}, ${g} ಕೊಟ್ಟರು, ${left} ಬಾಕಿ${note}, ಬರೆಯಲಾ?`, ta: `${name} ${list} வாங்கினார், ${a}, ${g} கொடுத்தார், ${left} பாக்கி${note}, எழுதட்டுமா?`, te: `${name} ${list} కొన్నారు, ${a}, ${g} ఇచ్చారు, ${left} బాకీ${note}, రాయనా?` }[l];
     }, lang);
+  },
+  /**
+   * A payment back, with what he owed: "Rushikesh pe ₹70 baaki tha: 2 bun maska aur 1 chai, kal 5 baje. ₹70 mile,
+   * ab kuch baaki nahi. Likh doon?" More than he owed: "Rushikesh pe sirf ₹70 baaki tha, ₹100 nahi. ₹70 likh doon?"
+   */
+  payback(name: string, amount: number, v: PaybackView, open: number, lang: L, now = new Date()): PhraseFn {
+    return reply((l, sp) => {
+      const a = rs(amount, l, sp), b = rs(v.before, l, sp), left = rs(v.after, l, sp);
+      if (v.none) return { en: `${name} owes you nothing right now. Save ${a} received anyway?`, hi: sp ? `${name} पर अभी कुछ बाकी नहीं है। फिर भी ${a} मिले, लिख दूँ?` : `${name} pe abhi kuch baaki nahi hai. Phir bhi ${a} mile, likh doon?`, mr: `${name} यांच्याकडे आत्ता काही बाकी नाही. तरीही ${a} मिळाले, लिहू का?`, kn: `${name} ಅವರಿಂದ ಈಗ ಏನೂ ಬಾಕಿ ಇಲ್ಲ. ಆದರೂ ${a} ಸಿಕ್ಕಿತು ಅಂತ ಬರೆಯಲಾ?`, ta: `${name} இடமிருந்து இப்போது எதுவும் பாக்கி இல்லை. இருந்தாலும் ${a} கிடைத்தது என்று எழுதட்டுமா?`, te: `${name} నుండి ఇప్పుడు ఏమీ బాకీ లేదు. అయినా ${a} వచ్చింది అని రాయనా?` }[l];
+      const one = open === 1 && v.cleared.length === 1 ? entryText(v.cleared[0], l, sp, now) : "";
+      const lead = one ? `: ${one}` : "";
+      if (v.said != null) {
+        const s = rs(v.said, l, sp);
+        return { en: `${name} owed only ${b}, not ${s}${lead}. Save ${b}?`, hi: sp ? `${name} पर सिर्फ ${b} बाकी था, ${s} नहीं${lead}। ${b} लिख दूँ?` : `${name} pe sirf ${b} baaki tha, ${s} nahi${lead}. ${b} likh doon?`, mr: `${name} यांच्याकडे फक्त ${b} बाकी होते, ${s} नाही${lead}. ${b} लिहू का?`, kn: `${name} ಅವರಿಂದ ${b} ಮಾತ್ರ ಬಾಕಿ ಇತ್ತು, ${s} ಅಲ್ಲ${lead}. ${b} ಬರೆಯಲಾ?`, ta: `${name} இடம் ${b} மட்டுமே பாக்கி இருந்தது, ${s} இல்லை${lead}. ${b} எழுதட்டுமா?`, te: `${name} నుండి ${b} మాత్రమే బాకీ ఉంది, ${s} కాదు${lead}. ${b} రాయనా?` }[l];
+      }
+      // Several open and she picked one: say which one it is for.
+      const forOne = !one && open > 1 && v.cleared.length === 1 ? entryText(v.cleared[0], l, sp, now) : "";
+      const owedN = !one && open > 1 ? open : 0;
+      const head = { en: `${name} owed ${b}${owedN ? ` (${owedN} credits)` : ""}${lead}.`, hi: sp ? `${name} पर ${b} बाकी था${owedN ? `, ${owedN} उधार` : ""}${lead}।` : `${name} pe ${b} baaki tha${owedN ? `, ${owedN} udhaar` : ""}${lead}.`, mr: `${name} यांच्याकडे ${b} बाकी होते${owedN ? `, ${owedN} उधाऱ्या` : ""}${lead}.`, kn: `${name} ಅವರಿಂದ ${b} ಬಾಕಿ ಇತ್ತು${owedN ? `, ${owedN} ಸಾಲ` : ""}${lead}.`, ta: `${name} இடம் ${b} பாக்கி இருந்தது${owedN ? `, ${owedN} கடன்கள்` : ""}${lead}.`, te: `${name} నుండి ${b} బాకీ ఉంది${owedN ? `, ${owedN} అప్పులు` : ""}${lead}.` }[l];
+      const got = forOne
+        ? { en: `${a} received, for ${forOne}`, hi: sp ? `${a} मिले, ${forOne} वाले के लिए` : `${a} mile, ${forOne} wale ke liye`, mr: `${a} मिळाले, ${forOne} साठी`, kn: `${a} ಸಿಕ್ಕಿತು, ${forOne} ಗಾಗಿ`, ta: `${a} கிடைத்தது, ${forOne} க்காக`, te: `${a} వచ్చింది, ${forOne} కోసం` }[l]
+        : { en: `${a} received`, hi: sp ? `${a} मिले` : `${a} mile`, mr: `${a} मिळाले`, kn: `${a} ಸಿಕ್ಕಿತು`, ta: `${a} கிடைத்தது`, te: `${a} వచ్చింది` }[l];
+      const extra = amount > v.before ? rs(amount - v.before, l, sp) : "";
+      const tail = extra
+        ? { en: `${extra} more than he owed`, hi: sp ? `${extra} ज़्यादा` : `${extra} zyada`, mr: `${extra} जास्त`, kn: `${extra} ಹೆಚ್ಚು`, ta: `${extra} அதிகம்`, te: `${extra} ఎక్కువ` }[l]
+        : v.after <= 0
+          ? { en: "nothing left to pay", hi: sp ? "अब कुछ बाकी नहीं" : "ab kuch baaki nahi", mr: "आता काही बाकी नाही", kn: "ಈಗ ಏನೂ ಬಾಕಿ ಇಲ್ಲ", ta: "இனி எதுவும் பாக்கி இல்லை", te: "ఇక ఏమీ బాకీ లేదు" }[l]
+          : { en: `${left} will still be due`, hi: sp ? `अब ${left} बाकी रहेंगे` : `ab ${left} baaki rahenge`, mr: `आता ${left} बाकी राहतील`, kn: `ಇನ್ನೂ ${left} ಬಾಕಿ ಉಳಿಯುತ್ತದೆ`, ta: `இன்னும் ${left} பாக்கி இருக்கும்`, te: `ఇంకా ${left} బాకీ ఉంటుంది` }[l];
+      const q = { en: "Shall I save it?", hi: sp ? "लिख दूँ?" : "Likh doon?", mr: "लिहू का?", kn: "ಬರೆಯಲಾ?", ta: "எழுதட்டுமா?", te: "రాయనా?" }[l];
+      return `${head} ${got}, ${tail}. ${q}`;
+    }, lang);
+  },
+  /** "Rushikesh ke 2 udhaar baaki hain: 1. 8 Dec, ₹40, vada pav. 2. … ₹50 kis ke liye?" */
+  whichEntry(name: string, amount: number, open: EntryLike[], lang: L, now = new Date()): PhraseFn {
+    return reply((l, sp) => {
+      const a = rs(amount, l, sp), n = open.length;
+      const shown = sp ? open.slice(0, 4) : open;
+      const list = shown.map((e, i) => `${i + 1}. ${entryText(e, l, sp, now)}${e.items?.length ? ` (${rs(e.charged, l, sp)})` : ""}`).join(sp ? ", " : "; ");
+      const more = sp && n > 4 ? { en: `, and ${n - 4} more`, hi: `, और ${n - 4}`, mr: `, आणि ${n - 4}`, kn: `, ಇನ್ನೂ ${n - 4}`, ta: `, இன்னும் ${n - 4}`, te: `, ఇంకా ${n - 4}` }[l] : "";
+      return { en: `${name} has ${n} credits open: ${list}${more}. Which one is ${a} for? Or say "all".`, hi: sp ? `${name} के ${n} उधार बाकी हैं: ${list}${more}। ${a} किसके लिए? या बोलिए "सब"।` : `${name} ke ${n} udhaar baaki hain: ${list}${more}. ${a} kiske liye? Ya boliye "sab".`, mr: `${name} यांच्या ${n} उधाऱ्या बाकी आहेत: ${list}${more}. ${a} कोणत्यासाठी? किंवा "सगळे" म्हणा.`, kn: `${name} ಅವರ ${n} ಸಾಲ ಬಾಕಿ ಇದೆ: ${list}${more}. ${a} ಯಾವುದಕ್ಕೆ? ಅಥವಾ "ಎಲ್ಲಾ" ಅನ್ನಿ.`, ta: `${name} க்கு ${n} கடன்கள் பாக்கி: ${list}${more}. ${a} எதற்கு? அல்லது "எல்லாம்" என்று சொல்லுங்கள்.`, te: `${name} కి ${n} అప్పులు బాకీ: ${list}${more}. ${a} దేనికి? లేదా "అన్నీ" అనండి.` }[l];
+    }, lang);
+  },
+  /** "Kaunse Rushikesh? Rushikesh ₹70, ya Rushikesh Patil ₹40?" */
+  whichPerson(people: { name: string; left: number }[], lang: L): PhraseFn {
+    return reply((l, sp) => {
+      const or = { en: " or ", hi: sp ? " या " : " ya ", mr: " की ", kn: " ಅಥವಾ ", ta: " அல்லது ", te: " లేదా " }[l];
+      const list = people.map((p) => `${p.name} ${rs(p.left, l, sp)}`).join(or);
+      return { en: `Which one: ${list}?`, hi: sp ? `कौन से: ${list}?` : `Kaunse: ${list}?`, mr: `कोणते: ${list}?`, kn: `ಯಾರು: ${list}?`, ta: `யார்: ${list}?`, te: `ఎవరు: ${list}?` }[l];
+    }, lang);
+  },
+  /** "Sab chuka diya" and he owed nothing: "Rushikesh pe abhi kuch baaki nahi." */
+  nothingDue(name: string, lang: L): PhraseFn {
+    return reply((l, sp) => ({ en: `${name} owes you nothing right now.`, hi: sp ? `${name} पर अभी कुछ बाकी नहीं।` : `${name} pe abhi kuch baaki nahi.`, mr: `${name} यांच्याकडे आत्ता काही बाकी नाही.`, kn: `${name} ಅವರಿಂದ ಈಗ ಏನೂ ಬಾಕಿ ಇಲ್ಲ.`, ta: `${name} இடமிருந்து இப்போது எதுவும் பாக்கி இல்லை.`, te: `${name} నుండి ఇప్పుడు ఏమీ బాకీ లేదు.` }[l]), lang);
   },
   /** "Total kitna hua?" — items were named but no total. */
   total(lang: L): PhraseFn {
@@ -92,6 +156,29 @@ export const agentSay = {
       return rent
         ? { en: `${n} paid ${a} rent/fee — shall I save it?`, hi: sp ? `${n} से ${a} किराया/फीस मिली, लिख दूँ?` : `${n} se ${a} kiraya/fees mili — likh doon?`, mr: `${n} यांच्याकडून ${a} भाडे/फी मिळाली, लिहू का?`, kn: `${n} ಅವರಿಂದ ${a} ಬಾಡಿಗೆ/ಫೀಸ್ ಸಿಕ್ಕಿತು, ಬರೆಯಲಾ?`, ta: `${n} இடமிருந்து ${a} வாடகை/கட்டணம் கிடைத்தது, எழுதட்டுமா?`, te: `${n} నుండి ${a} అద్దె/ఫీజు వచ్చింది, రాయనా?` }[l]
         : { en: `${n} paid you ${a} salary — shall I save it?`, hi: sp ? `${n} से ${a} तनख्वाह मिली, लिख दूँ?` : `${n} se ${a} tankhwah mili — likh doon?`, mr: `${n} यांच्याकडून ${a} पगार मिळाला, लिहू का?`, kn: `${n} ಅವರಿಂದ ${a} ಸಂಬಳ ಸಿಕ್ಕಿತು, ಬರೆಯಲಾ?`, ta: `${n} இடமிருந்து ${a} சம்பளம் கிடைத்தது, எழுதட்டுமா?`, te: `${n} నుండి ${a} జీతం వచ్చింది, రాయనా?` }[l];
+    }, lang);
+  },
+  /**
+   * Salary or fees with what was due this month: "Sharma ji ka is mahine ₹2,700 banta tha. ₹2,000 tankhwah mili,
+   * ab ₹700 baaki rahenge. Likh doon?" More than due: "… sirf ₹2,700 banta tha, ₹3,000 nahi. ₹2,700 likh doon?"
+   */
+  moneyDue(who: Who, due: number, amount: number, rent: boolean, said: number | null, lang: L): PhraseFn {
+    return reply((l, sp) => {
+      const n = nameFor(who, l, sp), d = rs(due, l, sp), a = rs(amount, l, sp), left = rs(Math.max(0, due - amount), l, sp);
+      const q = { en: "Shall I save it?", hi: sp ? "लिख दूँ?" : "Likh doon?", mr: "लिहू का?", kn: "ಬರೆಯಲಾ?", ta: "எழுதட்டுமா?", te: "రాయనా?" }[l];
+      const what = rent
+        ? { en: "rent/fee", hi: sp ? "किराया/फीस" : "kiraya/fees", mr: "भाडे/फी", kn: "ಬಾಡಿಗೆ/ಫೀಸ್", ta: "வாடகை/கட்டணம்", te: "అద్దె/ఫీజు" }[l]
+        : { en: "salary", hi: sp ? "तनख्वाह" : "tankhwah", mr: "पगार", kn: "ಸಂಬಳ", ta: "சம்பளம்", te: "జీతం" }[l];
+      if (due <= 0) return { en: `${n} has paid everything due this month. Save ${a} ${what} anyway?`, hi: sp ? `${n} का इस महीने का सब मिल चुका है। फिर भी ${a} ${what} मिली, लिख दूँ?` : `${n} ka is mahine ka sab mil chuka hai. Phir bhi ${a} ${what} mili, likh doon?`, mr: `${n} यांचे या महिन्याचे सगळे मिळाले आहे. तरीही ${a} ${what} मिळाले, लिहू का?`, kn: `${n} ಅವರಿಂದ ಈ ತಿಂಗಳದ್ದು ಎಲ್ಲಾ ಸಿಕ್ಕಿದೆ. ಆದರೂ ${a} ${what} ಸಿಕ್ಕಿತು ಅಂತ ಬರೆಯಲಾ?`, ta: `${n} இடமிருந்து இந்த மாதம் எல்லாம் கிடைத்துவிட்டது. இருந்தாலும் ${a} ${what} கிடைத்தது என்று எழுதட்டுமா?`, te: `${n} నుండి ఈ నెలది అంతా వచ్చేసింది. అయినా ${a} ${what} వచ్చింది అని రాయనా?` }[l];
+      if (said != null) {
+        const s = rs(said, l, sp);
+        return { en: `${n} owed only ${d} this month, not ${s}. Save ${d}?`, hi: sp ? `${n} का इस महीने सिर्फ ${d} बनता था, ${s} नहीं। ${d} लिख दूँ?` : `${n} ka is mahine sirf ${d} banta tha, ${s} nahi. ${d} likh doon?`, mr: `${n} यांचे या महिन्यात फक्त ${d} होते, ${s} नाही. ${d} लिहू का?`, kn: `${n} ಅವರಿಂದ ಈ ತಿಂಗಳು ${d} ಮಾತ್ರ ಬರಬೇಕಿತ್ತು, ${s} ಅಲ್ಲ. ${d} ಬರೆಯಲಾ?`, ta: `${n} இடமிருந்து இந்த மாதம் ${d} மட்டுமே வர வேண்டியிருந்தது, ${s} இல்லை. ${d} எழுதட்டுமா?`, te: `${n} నుండి ఈ నెల ${d} మాత్రమే రావాలి, ${s} కాదు. ${d} రాయనా?` }[l];
+      }
+      const tail = amount >= due
+        ? { en: "nothing left for this month", hi: sp ? "अब इस महीने का कुछ बाकी नहीं" : "ab is mahine ka kuch baaki nahi", mr: "आता या महिन्याचे काही बाकी नाही", kn: "ಈ ತಿಂಗಳದ್ದು ಏನೂ ಬಾಕಿ ಇಲ್ಲ", ta: "இந்த மாதத்துக்கு எதுவும் பாக்கி இல்லை", te: "ఈ నెలది ఏమీ బాకీ లేదు" }[l]
+        : { en: `${left} will still be due`, hi: sp ? `अब ${left} बाकी रहेंगे` : `ab ${left} baaki rahenge`, mr: `आता ${left} बाकी राहतील`, kn: `ಇನ್ನೂ ${left} ಬಾಕಿ ಉಳಿಯುತ್ತದೆ`, ta: `இன்னும் ${left} பாக்கி இருக்கும்`, te: `ఇంకా ${left} బాకీ ఉంటుంది` }[l];
+      const head = { en: `${n}: ${d} was due this month. ${a} ${what} received`, hi: sp ? `${n} का इस महीने ${d} बनता था। ${a} ${what} मिली` : `${n} ka is mahine ${d} banta tha. ${a} ${what} mili`, mr: `${n} यांचे या महिन्यात ${d} होते. ${a} ${what} मिळाले`, kn: `${n} ಅವರಿಂದ ಈ ತಿಂಗಳು ${d} ಬರಬೇಕಿತ್ತು. ${a} ${what} ಸಿಕ್ಕಿತು`, ta: `${n} இடமிருந்து இந்த மாதம் ${d} வர வேண்டியிருந்தது. ${a} ${what} கிடைத்தது`, te: `${n} నుండి ఈ నెల ${d} రావాలి. ${a} ${what} వచ్చింది` }[l];
+      return `${head}, ${tail}. ${q}`;
     }, lang);
   },
   /** "Sharma ji ke liye WhatsApp khol rahi hoon." */

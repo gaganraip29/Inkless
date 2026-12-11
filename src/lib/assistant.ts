@@ -38,6 +38,8 @@ export type Resolved =
   | { kind: "lookup"; measure: Measure; partyId: string | null; partyName: string | null; period: string; periodGiven: boolean; followup: boolean; candidates?: PartyHit[] }
   | { kind: "clarify"; partyId: string | null; partyName: string | null; amount: number | null }
   | { kind: "settle"; partyId: string | null; partyName: string | null; self: boolean }
+  /** Salary or fees received from a house she works for: "Sharma ji ne 2000 tankhwah di". */
+  | { kind: "salary_in"; partyId: string; amount: number | null; date: string }
   | { kind: "pass" };
 
 // ---------------------------------------------------------------- word lists (matched as whole tokens)
@@ -45,7 +47,7 @@ export type Resolved =
 const P = (s: string) => s.split("|").map((w) => normalize(w)).filter(Boolean);
 const OBLIGATION = P("dena hai|dena he|dena h|dene hai|dene hain|dene he|deni hai|dena baaki|dena baki|dene baaki|dene baki|dena hoga|dene honge|dena padega|chukana hai|chukane hai|lautana hai|wapas dena|owe|owes|owed|have to pay|has to pay|need to pay|needs to pay|left to pay|still to pay|to pay|to be paid|due to|देना है|देना हैं|देने है|देने हैं|देनी है|देना बाकी|देने बाकी|देना होगा|चुकाना है|लौटाना है|वापस देना|द्यायचे|द्यायचे आहेत|द्यायचा|द्यायची|द्यायचं|देणे आहे|देणं आहे|देणे बाकी|ಕೊಡಬೇಕು|ಕೊಡಬೇಕಿದೆ|ಕೊಡುವುದು ಬಾಕಿ|ಕೊಡಬೇಕಾಗಿದೆ|கொடுக்கணும்|குடுக்கணும்|கொடுக்க வேண்டும்|கொடுக்க வேண்டியது|ఇవ్వాలి|ఇవ్వాల్సి ఉంది|ఇవ్వాల్సింది|ఇవ్వాల్సిన");
 const PAID = P("diya|diye|diyе|di thi|de diya|de diye|de di|de chuka|de chuki|chukaya|chuka diya|chuka di|lauta diya|pay kiya|pay kar diya|paid|gave|have paid|already paid|sent|transferred|दिया|दिए|दिये|दे दिया|दे दिए|दे दी|चुकाया|चुका दिया|लौटा दिया|दिले|दिला|दिली|दिलेत|ಕೊಟ್ಟೆ|ಕೊಟ್ಟಿದ್ದೇನೆ|ಕೊಟ್ಟಿದ್ದೀನಿ|ಕೊಟ್ಟೆನು|ಕೊಟ್ಬಿಟ್ಟೆ|கொடுத்தேன்|குடுத்தேன்|கொடுத்துட்டேன்|குடுத்துட்டேன்|ఇచ్చాను|ఇచ్చా|ఇచ్చేశాను|ఇచ్చేసాను");
-const RECEIVED = P("mila|mile|mili|milaa|mil gaya|mil gaye|liya|liye|le liya|aaya|aaye|aya|received|receive|got|get|gave me|paid me|मिला|मिले|मिली|मिल गया|लिया|लिए|आया|आए|मिळाले|मिळाला|मिळाली|घेतले|घेतली|घेतला|ಸಿಕ್ಕಿತು|ಸಿಕ್ತು|ಸಿಕ್ಕಿದೆ|ಕೊಟ್ಟರು|ಕೊಟ್ರು|ಕೊಟ್ಟಿದ್ದಾರೆ|ಬಂತು|ತೆಗೆದುಕೊಂಡೆ|ತಗೊಂಡೆ|கிடைத்தது|கிடைச்சது|கொடுத்தாங்க|குடுத்தாங்க|கொடுத்தார்|வாங்கினேன்|வாங்குனேன்|வந்தது|వచ్చింది|ఇచ్చారు|ఇచ్చింది|ఇచ్చాడు|తీసుకున్నాను|తీసుకున్నా|దొరికింది");
+const RECEIVED = P("mila|mile|mili|milaa|mil gaya|mil gaye|mil gayi|mil gai|liya|liye|le liya|aaya|aaye|aya|received|receive|got|get|gave me|paid me|मिला|मिले|मिली|मिल गया|लिया|लिए|आया|आए|मिळाले|मिळाला|मिळाली|घेतले|घेतली|घेतला|ಸಿಕ್ಕಿತು|ಸಿಕ್ತು|ಸಿಕ್ಕಿದೆ|ಕೊಟ್ಟರು|ಕೊಟ್ರು|ಕೊಟ್ಟಿದ್ದಾರೆ|ಬಂತು|ತೆಗೆದುಕೊಂಡೆ|ತಗೊಂಡೆ|கிடைத்தது|கிடைச்சது|கொடுத்தாங்க|குடுத்தாங்க|கொடுத்தார்|வாங்கினேன்|வாங்குனேன்|வந்தது|వచ్చింది|ఇచ్చారు|ఇచ్చింది|ఇచ్చాడు|తీసుకున్నాను|తీసుకున్నా|దొరికింది");
 const SELF = P("maine|mene|main ne|maine bhi|i|i've|i have|mi|मैंने|मैने|मी|ನಾನು|நான்|நான்தான்|నేను");
 const FROM = P("se|from|kadun|kadoon|से|कडून|कडे|ಅವರಿಂದ|ಇಂದ|இடமிருந்து|கிட்டயிருந்து|கிட்ட|நுండி|నుండి|నుంచి|దగ్గర");
 const TO = P("ko|to|को|ಅವರಿಗೆ|அவங்களுக்கு|அவர்களுக்கு|గారికి|కి");
@@ -297,6 +299,11 @@ function resolveOne(text: string, parties: Household[], ctx: ConvContext, opts: 
 
   // Service jobs ("Activa ka kitna mila tha?") and salary/payday questions stay on their own paths.
   if (isJob && !party) return { kind: "pass" };
+  // Salary or fees received from a house she works for: checked against what was due before saving.
+  if (salary && party && !asks && !obligation && !advance && !self && (recvVerb || (neByOther && (paidVerb || tokens.some((t) => /^(di|diya|diye|दी|दिया|दिए|दिली|दिला|दिले)$/.test(t)))))) {
+    const h = parties.find((x) => x.id === party.id);
+    if (h && isEmployer(h)) return { kind: "salary_in", partyId: h.id, amount, date: resolveDate(raw, today).date };
+  }
   if (salary && !obligation && !paidVerb) return { kind: "pass" };
 
   // ---- money going OUT, planned: "Sharma ji ko (₹500) (advance) dena hai"

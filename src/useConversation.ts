@@ -17,7 +17,7 @@ import { saveServiceBatch, saveLedgerDraft, saveSalaryOnce, householdMonthEntrie
 import { resolve, withClarification, findParty, guessName, amountOf, type ConvContext, type Measure } from "./lib/assistant";
 import { answerMoney, ledgerReadBack, partyLabel, type Insight, type LedgerDraft } from "./lib/answers";
 import { openObligations, toPay as toPayFor } from "./lib/ledger";
-import { answers as R, detail, DETAIL_WORDS, entryReadBack, householdReadBack, salaryReadBack, saved as S, voice as V } from "./lib/replies";
+import { answers as R, detail, DETAIL_WORDS, entryReadBack, householdReadBack, saved as S, voice as V } from "./lib/replies";
 import { parseCommand, type Command } from "./lib/commands";
 import { localized, money as moneyText } from "./lib/services";
 import { normalize } from "./lib/normalize";
@@ -46,6 +46,8 @@ import { creditByCustomer, enginesOf, spendPartyId } from "./lib/categories";
 import { jobItems, spendItems } from "./lib/itemRules";
 import { getWorker } from "./lib/db";
 import { credit as CR, agentSay } from "./lib/replies/credit";
+import { matchCustomer, openEntries, pickEntry, planPayback, type OpenEntry } from "./lib/payback";
+import { itemsLine } from "./lib/items";
 import { requestSend } from "./lib/whatsapp";
 import { spokenLanguage } from "./lib/spokenLang";
 import { SPOKEN_LANGS } from "./lib/langs";
@@ -168,7 +170,11 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   const setInsight = (i: Insight | null) => { insightRef.current = i; setInsightState(i); };
   const [choices, setChoices] = useState<Choice[]>([]);
   const choicesRef = useRef<Choice[]>([]);
-  const offer = (options:Choice[]) => { choicesRef.current=options; setChoices(options); };
+  const offer = (options:Choice[]) => { choicesRef.current=options; setChoices(options); pickRef.current=null; };
+  /** While she is asked which udhaar a payment is for: the open entries, and what to do with her pick. */
+  const pickRef = useRef<{ open: OpenEntry[]; run: (i: number | "all") => Promise<void> } | null>(null);
+  /** The bigger amount she was told he did not owe; saying it again keeps it. */
+  const overRef = useRef<{ key: string; amount: number } | null>(null);
   const [micLang,setMicLang] = useState<ScreenLang>(spoken);
   const micLangRef = useRef<ScreenLang>(spoken);
   // The mic listens for HER language, never the screen's: an English screen does not make her speak English.
@@ -499,6 +505,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       return;
     }
     if (p.kind === "services" && p.batch) {
+      // Still asking which customer or which udhaar this payment is for: ask again, save nothing yet.
+      if (p.batch.payback?.choose || (!p.readBack && choicesRef.current.length)) { if (lastSaid.current) await say(lastSaid.current, "question"); return; }
       if (!p.batch.date || !p.batch.rows.every(completeRow)) return;
       saving.current=true;
       setSaveState("saving");
@@ -651,12 +659,113 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   }, [ask]);
 
   const reviewBatch = async (batch:ServiceBatch, read=true) => {
+    const one = batch.rows.length === 1 ? batch.rows[0] : null;
+    if (batch.credit && !batch.sale && one && one.name.trim() && one.charged == null && (one.received != null || batch.payAll)) return reviewPayback(batch, read);
     const fn=batchPhrase(batch);
     setPend({kind:"services",batch,readBack:fn});
     setAwait("confirm");
     lastSaid.current=fn;
     if(read) await ask(fn,"confirm");
   };
+  /**
+   * A payment back in the credit book. Looks up what he owes first: which customer it is (asks if two are
+   * close), his open udhaar entries, what this money clears and what is left. More than he owes: brought
+   * down to what he owes (saying the bigger amount again keeps it). Part of it, with several entries open:
+   * asks which one it is for. Then reads it all back before saving.
+   */
+  const reviewPayback = async (batch: ServiceBatch, read = true): Promise<void> => {
+    const lng = batch.language;
+    const row = batch.rows[0];
+    const jobs = await db.services.toArray();
+    const book = creditByCustomer(jobs);
+    const hits = matchCustomer(row.name.trim(), book);
+    if (hits.length > 1) {
+      const people = hits.map((c) => ({ name: c.name, left: c.left }));
+      const fn = CR.whichPerson(people, lng);
+      setPend({ kind: "services", batch: { ...batch, payback: undefined }, readBack: null });
+      offer(people.map((c) => ({ label: `${c.name} · ₹${c.left}`, phrase: fn, run: async () => { await reviewPayback({ ...batch, rows: [{ ...row, name: c.name }] }, true); } })));
+      setAwait("confirm");
+      lastSaid.current = fn;
+      await say(fn, "question");
+      return;
+    }
+    const name = hits[0]?.name ?? row.name.trim();
+    ctxRef.current = { ...ctxRef.current, partyId: null, partyName: name, at: Date.now() };
+    const open = openEntries(jobs, name);
+    const before = open.reduce((a, e) => a + e.left, 0);
+    const show = async (b: ServiceBatch, fn: PhraseFn) => {
+      setPend({ kind: "services", batch: b, readBack: fn });
+      setAwait("confirm");
+      lastSaid.current = fn;
+      confirmRetries.current = 0;
+      if (read) await ask(fn, "confirm");
+    };
+    if (before <= 0) {
+      if (row.received == null) { setPend(null); setAwait("command"); await say(CR.nothingDue(name, lng), "answer"); return; }
+      const v = { before: 0, after: 0, cleared: [], none: true };
+      return show({ ...batch, payAll: undefined, rows: [{ ...row, name, settles: undefined }], payback: v }, CR.payback(name, row.received, v, 0, lng));
+    }
+    let amount = row.received ?? before;
+    let said: number | undefined;
+    const key = nameKey(name);
+    if (amount > before && !(overRef.current?.key === key && overRef.current.amount === amount)) {
+      said = amount;
+      overRef.current = { key, amount };
+      amount = before;
+    }
+    const chosen = (row.settles ?? []).filter((id) => open.some((e) => e.id === id));
+    const picked = !!batch.payback?.picked || chosen.length > 0;
+    const base: ServiceBatch = { ...batch, payAll: undefined, rows: [{ ...row, name, received: amount, settles: undefined }] };
+    if (open.length > 1 && amount < before && !picked) {
+      const fn = CR.whichEntry(name, amount, open, lng);
+      const run = async (i: number | "all") => {
+        await reviewPayback({ ...base, rows: [{ ...base.rows[0], ...(i === "all" ? {} : { settles: [open[i].id] }) }], payback: { before, after: before - amount, cleared: [], picked: true } }, true);
+      };
+      setPend({ kind: "services", batch: { ...base, payback: { before, after: before - amount, cleared: [], choose: open } }, readBack: null });
+      offer([
+        ...open.map((e, i) => ({ label: `${i + 1}. ${whenLabel(e.date, e.time ?? null, lng)} · ₹${e.left}${e.items?.length ? " · " + itemsLine(e.items) : ""}`, phrase: fn, run: async () => { await run(i); } })),
+        { label: { en: "All, oldest first", hi: "Sab, purane pehle", mr: "सगळे, जुने आधी", kn: "ಎಲ್ಲಾ, ಹಳೆಯದು ಮೊದಲು", ta: "எல்லாம், பழையது முதலில்", te: "అన్నీ, పాతవి ముందు" }[lang()], phrase: fn, run: async () => { await run("all"); } },
+      ]);
+      pickRef.current = { open, run };
+      setAwait("confirm");
+      lastSaid.current = fn;
+      await say(fn, "question");
+      return;
+    }
+    const plan = planPayback(amount, open, chosen);
+    const v = { before, after: plan.after, cleared: plan.cleared, ...(said != null ? { said } : {}), ...(picked ? { picked: true } : {}) };
+    const settled: ServiceBatch = { ...base, rows: [{ ...base.rows[0], settles: plan.cleared.map((c) => c.id) }], payback: v };
+    return show(settled, CR.payback(name, amount, v, open.length, lng));
+  };
+
+  /**
+   * Salary or fees from a house she works for, checked against what was due this month: says what was due,
+   * what came and what is left. More than due: brought down to what was due (saying it again keeps it).
+   * No amount ("tankhwah de di"): what was due.
+   */
+  const reviewSalary = async (h: Household, said: number | null, date: string, id?: string): Promise<boolean> => {
+    const lng = heardRef.current;
+    const month = date.slice(0, 7);
+    const due = Math.max(0, computePayday(h, await householdMonthEntries(h.id, month), month, await householdMonthPayments(h.id, month)).pending);
+    let amount = said ?? due;
+    ctxRef.current = { ...ctxRef.current, partyId: h.id, partyName: h.display_name, at: Date.now() };
+    if (!amount) { await say(CR.nothingDue(h.display_name, lng), "answer"); return true; }
+    let over: number | null = null;
+    const key = "house:" + h.id;
+    if (due > 0 && amount > due && !(overRef.current?.key === key && overRef.current.amount === amount)) {
+      over = amount;
+      overRef.current = { key, amount };
+      amount = due;
+    }
+    const sd: SalaryDraft = { id: id ?? uid("s"), household_id: h.id, pay_month: month, amount, date };
+    const fn = agentSay.moneyDue({ h, name: h.display_name }, due, amount, !!h.collect, over, lng);
+    setPend({ kind: "salary", salary: sd, readBack: fn });
+    lastSaid.current = fn;
+    confirmRetries.current = 0;
+    await ask(fn, "confirm");
+    return true;
+  };
+
   /** "Mehta House is already in your diary." + an Open choice. Never creates a duplicate. */
   const exists = async (id: string, name: string) => {
     const h = hhRef.current.find((x) => x.id === id);
@@ -800,7 +909,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         const batch: ServiceBatch = {
           id: p?.batch?.id ?? uid("job"), date: st.date, raw: text, language: lng, credit: st.credit || undefined, ...(st.sale ? { sale: true } : {}), mismatch: st.mismatch,
           rows: [{ name: st.name ?? "", charged: st.charged, received: st.received, unspecified: null, ...(st.items.length ? { items: st.items } : {}) }],
-          ask: st.charged == null && st.received == null ? (st.credit ? "charged" : "received") : undefined,
+          ask: st.charged == null && st.received == null && !st.payAll ? (st.credit ? "charged" : "received") : undefined,
+          ...(st.payAll ? { payAll: true } : {}),
         };
         if (st.name) ctxRef.current = { ...ctxRef.current, partyId: null, partyName: st.name, at: Date.now() };
         await reviewBatch(batch);
@@ -814,19 +924,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       case "salary": {
         const h = hhRef.current.find((x) => x.id === st.householdId);
         if (!h) return false;
-        let amount = st.amount;
-        if (amount == null) { // "tankhwah mil gayi": what was due this month
-          const month = st.date.slice(0, 7);
-          amount = computePayday(h, await householdMonthEntries(h.id, month), month, await householdMonthPayments(h.id, month)).pending || null;
-        }
-        if (!amount) return false;
-        const sd: SalaryDraft = { id: p?.salary?.id ?? uid("s"), household_id: h.id, pay_month: st.date.slice(0, 7), amount, date: st.date };
-        const fn = agentSay.moneyIn({ h, name: h.display_name }, amount, !!h.collect, lng);
-        setPend({ kind: "salary", salary: sd, readBack: fn });
-        ctxRef.current = { ...ctxRef.current, partyId: h.id, partyName: h.display_name, at: Date.now() };
-        confirmRetries.current = 0;
-        await ask(fn, "confirm");
-        return true;
+        return reviewSalary(h, st.amount, st.date, p?.salary?.id);
       }
       case "ledger": {
         await completeLedger({ id: p?.ledger?.id ?? uid("l"), kind: st.money, party_id: st.partyId, party_name: st.partyName, amount: st.amount, date: st.date, label: st.label, settles: undefined as unknown as null, raw_text: text, language: lng, ...(st.items?.length ? { items: st.items } : {}), ...(st.mismatch ? { mismatch: st.mismatch } : {}) });
@@ -1067,6 +1165,11 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         await ask(localized((l) => ({ en: "Do you have to pay it, or did you receive it?", hi: "आपको देना है या आपको मिला था?", mr: "तुम्हाला द्यायचे आहे की तुम्हाला मिळाले?", kn: "ನೀವು ಕೊಡಬೇಕೋ, ಅಥವಾ ನಿಮಗೆ ಸಿಕ್ಕಿದೆಯೋ?", ta: "நீங்கள் கொடுக்க வேண்டுமா, அல்லது உங்களுக்குக் கிடைத்ததா?", te: "మీరు ఇవ్వాలా, లేక మీకు వచ్చిందా?" }[l]), lng), "direction");
         return true;
       }
+      case "salary_in": {
+        const h = hhRef.current.find((x) => x.id === r.partyId);
+        if (!h) return false;
+        return reviewSalary(h, r.amount, r.date);
+      }
       case "settle": {
         const h = hhRef.current.find((x) => x.id === r.partyId);
         if (!h) return false;
@@ -1078,13 +1181,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
           await completeLedger({ id: uid("l"), kind: "payment_out", party_id: h.id, party_name: h.display_name, amount: open.length === 1 ? open[0].left : left, date: iso(today), label: "", settles: open.length === 1 ? open[0].o.id : (undefined as unknown as null), raw_text: said, language: lng });
           return true;
         }
-        if (pending > 0) {
-          const sd: SalaryDraft = { id: uid("s"), household_id: h.id, pay_month: month, amount: pending, date: iso(today) };
-          const fn = salaryReadBack({ h, name: h.display_name }, pending, lng);
-          setPend({ kind: "salary", salary: sd, readBack: fn });
-          await ask(fn, "confirm");
-          return true;
-        }
+        if (pending > 0) return reviewSalary(h, null, iso(today));
         await say(localized((l) => ({ en: `Nothing is pending with ${partyLabel(h, l)} — already settled.`, hi: `${partyLabel(h, l)} के साथ कुछ बाकी नहीं — हिसाब पहले से बराबर है।`, mr: `${partyLabel(h, l)} सोबत काही बाकी नाही — हिशोब आधीच पूर्ण आहे.`, kn: `${partyLabel(h, l)} ಜೊತೆ ಏನೂ ಬಾಕಿ ಇಲ್ಲ — ಈಗಾಗಲೇ ತೀರಿದೆ.`, ta: `${partyLabel(h, l)} உடன் எதுவும் நிலுவையில் இல்லை — ஏற்கனவே தீர்ந்தது.`, te: `${partyLabel(h, l)} తో ఏమీ బాకీ లేదు — ఇప్పటికే తీరింది.` }[l]), lng), "answer");
         return true;
       }
@@ -1151,6 +1248,27 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (saving.current) {setPhase("idle");return;}
     const cmd = parseCommand(text, voiceHouseholds());
     if (cmd) { await runCommand(cmd, g); return; }
+    if (choicesRef.current.length && pickRef.current) {
+      const pick = pickRef.current;
+      const r = pickEntry(text, pick.open, today);
+      if (r != null) { offer([]); await pick.run(r); return; }
+      if (answerYesNo(text) === "yes" && lastSaid.current) { await say(lastSaid.current, "question"); return; }
+    }
+    // Salary on screen and a new amount ("nahi, 3000"): checked again against what was due.
+    if (p?.salary && !choicesRef.current.length) {
+      const n = parseAmountAnswer(text);
+      const h = hhRef.current.find((x) => x.id === p.salary!.household_id);
+      if (h && n != null && n !== p.salary.amount && text.trim().split(/\s+/).length <= 5) { await reviewSalary(h, n, p.salary.date, p.salary.id); return; }
+    }
+    // A payment on screen and a new amount ("nahi, 100 likho"): look it up again with that amount.
+    if (p?.batch?.payback && !p.batch.payback.choose && !choicesRef.current.length) {
+      const n = parseAmountAnswer(text);
+      const shown = p.batch.rows[0]?.received;
+      if (n != null && n !== shown && text.trim().split(/\s+/).length <= 5) {
+        await reviewPayback({ ...p.batch, rows: [{ ...p.batch.rows[0], received: n, settles: undefined }], payback: undefined });
+        return;
+      }
+    }
     if (choicesRef.current.length) {
       const options=choicesRef.current;
       const spokenOrdinal: Record<string, number> = { "ಮೊದಲನೆಯದು": 0, "ಮೊದಲ": 0, "ಎರಡನೆಯದು": 1, "ಮೂರನೆಯದು": 2, "முதல்": 0, "முதலாவது": 0, "இரண்டாவது": 1, "மூன்றாவது": 2, "మొదటిది": 0, "మొదటి": 0, "రెండవది": 1, "మూడవది": 2, pehla: 0, pahla: 0, pehle: 0, first: 0, "पहला": 0, "पहिला": 0, ek: 0, doosra: 1, dusra: 1, second: 1, "दूसरा": 1, "दुसरा": 1, teesra: 2, tisra: 2, third: 2, "तीसरा": 2, "तिसरा": 2 };

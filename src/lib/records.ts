@@ -1,6 +1,7 @@
 // One list of every saved record (household entries, salary received, money to pay / paid, service jobs),
 // so Records, People & jobs and Overview read the same rows and agree with the assistant's answers.
 import { timeOf, writtenLater } from "./when";
+import { creditLeft } from "./payback";
 import type { LineItem } from "./items";
 import { db, getWorker } from "./db";
 import { enginesOf, type Engine } from "./categories";
@@ -71,21 +72,8 @@ export async function loadAll(): Promise<AllData> {
 }
 
 /** What is still to come on each udhaar entry: everything a customer paid back settles their oldest udhaar first. */
-export function openCredit(rows: ServiceJob[]): Map<string, number> {
-  const out = new Map<string, number>();
-  const byName = new Map<string, ServiceJob[]>();
-  for (const j of rows) byName.set(nameKey(j.name), [...(byName.get(nameKey(j.name)) ?? []), j]);
-  for (const list of byName.values()) {
-    let paid = list.reduce((a, j) => a + (j.received ?? 0), 0);
-    const given = list.filter((j) => j.charged != null).sort((a, b) => a.date.localeCompare(b.date) || (timeOf(a) ?? "").localeCompare(timeOf(b) ?? "") || a.id.localeCompare(b.id));
-    for (const j of given) {
-      const use = Math.min(paid, j.charged ?? 0);
-      paid -= use;
-      out.set(j.id, (j.charged ?? 0) - use);
-    }
-  }
-  return out;
-}
+/** What is left on each udhaar entry: payments pay the entries they name first, then the oldest. */
+export const openCredit = creditLeft;
 
 /** Time fields of a record row. */
 function when(r: { date: string; time?: string; created_at?: string }): Pick<RecordRow, "time" | "createdAt" | "later"> {
@@ -118,7 +106,8 @@ export function buildRows(d: AllData): RecordRow[] {
     });
   }
   const isCredit = (j: ServiceJob) => !!j.credit || (!j.sale && !j.created_at && !!d.engines?.has("credit") && !d.engines.has("jobs"));
-  const creditLeft = openCredit(d.services.filter(isCredit));
+  // Balances run over every row with a price, as the credit book total does; only udhaar rows show it.
+  const creditLeft = openCredit(d.services);
   for (const j of d.services) {
     // Credit book rows say what they are: udhaar given (they owe her), paid back, or a cash sale.
     const creditBook = isCredit(j);
