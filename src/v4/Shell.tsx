@@ -1,11 +1,12 @@
-// The app frame (DESIGN.md): a top bar (name, date, screen language), one page at a time, and a bottom bar
-// that is always there: Today · Houses · (mic) · Money · More. The mic works from every page; what it hears
-// is answered on Today. Pages are routes, so voice navigation ("records dikhao") opens them too.
+// The app frame (UI/UX blueprint §7, §10): a header (the name, the screen language, More and settings behind the
+// profile button), one page at a time, and a floating white glass bar that is always there:
+// Aaj · Log · (Boliye) · Hisaab · Reports. The mic is an action, not a tab; it works from every page and what it
+// hears is answered on Today. Pages are routes, so voice navigation ("records dikhao") opens them too.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { useConversation } from "../useConversation";
 import type { Household, ScreenLang, UiChoice, Worker } from "../lib/types";
 import { getUi, screenLangLabel, t, tr } from "../lib/i18n";
-import { CHOICE_NATIVE, dateLocale, LANG_NAME_NATIVE, SPOKEN_LANGS } from "../lib/langs";
+import { CHOICE_NATIVE } from "../lib/langs";
 import { categoriesOf, categoryOf, partyWords, primaryOf } from "../lib/categories";
 import { cloudConfigured, getSession, maskPhone } from "../lib/cloud";
 import { LanguagePage, WorkPage } from "./Pickers";
@@ -22,27 +23,25 @@ import { stripIcons } from "../lib/shell";
 import { Mic, micLabel, type MicState } from "./Mic";
 import { useIconFilter } from "./iconFilter";
 import { Icon, KindBadge, type IconName } from "./icons";
+import { BackupPage, HelpPage } from "./MorePages";
 import { Conversation } from "./Conversation";
 import { Today } from "./Today";
 import { Echo, isNative, type PodState } from "../native/echo";
+import { MONEY, MORE, PEOPLE, REPORTS, TODAY } from "./labels";
+import { haptic, hapticsOn, setHaptics } from "../lib/haptics";
 
 type Convo = ReturnType<typeof useConversation>;
-type Tab = "today" | "houses" | "money" | "more";
+type Tab = "today" | "houses" | "money" | "reports" | "more";
 
 type TabDef = { id: Tab; href: string; icon: IconName; label: Record<ScreenLang, string> };
+/** Fixed destinations in a fixed order (blueprint §7.1). "Log" stays "Log" for every kind of work: one name for
+ *  one place, however many kinds of work she picked (UX problem 3). */
 const TABS: TabDef[] = [
-  { id: "today", href: "#/", icon: "home", label: { en: "Today", hi: "Aaj", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" } },
-  { id: "houses", href: "#/people", icon: "house", label: { en: "Houses", hi: "Ghar", mr: "घरं", kn: "ಮನೆಗಳು", ta: "வீடுகள்", te: "ఇళ్ళు" } },
-  { id: "money", href: "#/overview", icon: "wallet", label: { en: "Money", hi: "Hisaab", mr: "हिशोब", kn: "ಹಣ", ta: "பணம்", te: "డబ్బు" } },
-  { id: "more", href: "#/menu", icon: "grid", label: { en: "More", hi: "Aur", mr: "अधिक", kn: "ಇನ್ನಷ್ಟು", ta: "மேலும்", te: "మరిన్ని" } },
+  { id: "today", href: "#/", icon: "home", label: TODAY },
+  { id: "houses", href: "#/people", icon: "people", label: PEOPLE },
+  { id: "money", href: "#/overview", icon: "wallet", label: MONEY },
+  { id: "reports", href: "#/reports", icon: "chart", label: REPORTS },
 ];
-
-/** The second tab is named for her work: Houses, Tenants, Students, Customers, Expenses… */
-function tabsFor(w: Worker): TabDef[] {
-  const p = primaryOf(w);
-  const icon: IconName = p.party === "house" ? "house" : p.party === "expense" ? "receipt" : p.engine === "jobs" ? "wrench" : "user";
-  return TABS.map((x) => x.id === "houses" ? { ...x, icon, label: partyWords(w).many } : x);
-}
 
 export interface ShellProps {
   convo: Convo;
@@ -67,7 +66,8 @@ export interface ShellProps {
 function tabOf(path: string): Tab {
   if (path.startsWith("/people") || path.startsWith("/house/")) return "houses";
   if (path.startsWith("/overview") || path.startsWith("/records")) return "money";
-  if (["/menu", "/settings", "/pod", "/language", "/account", "/work"].some((x) => path.startsWith(x))) return "more";
+  if (path.startsWith("/reports")) return "reports";
+  if (["/menu", "/settings", "/helper", "/pod", "/language", "/account", "/work", "/backup", "/help"].some((x) => path.startsWith(x))) return "more";
   return "today";
 }
 
@@ -90,6 +90,7 @@ export function V4Shell(props: ShellProps) {
   const root = useRef<HTMLDivElement>(null);
   useIconFilter(root);
   const [typing, setTyping] = useState(false);
+  const voiceNow = useVoiceStatus();
   const [closedTurn, setClosedTurn] = useState<number | null>(null);
   const p = convo.pending;
   const tab = tabOf(path);
@@ -97,12 +98,14 @@ export function V4Shell(props: ShellProps) {
   let page: ReactNode = sheetPage;
   if (path === "/draft") page = p ? <DraftEditor convo={convo} households={households} /> : null;
   else if (path === "/menu") page = <More {...props} onType={() => { props.quietNav("#/"); setTyping(true); }} />;
-  else if (path === "/language") page = <LanguagePage value={props.choice} onPick={props.setChoice} />;
+  else if (path === "/language") page = <LanguagePage value={props.choice} onPick={props.setChoice} worker={props.worker} onWorker={props.onWorker} micLang={convo.micLang} micAuto={convo.micAuto} onMicLang={convo.chooseMicLang} households={households} natural={voiceNow.sarvam && voiceNow.best} />;
+  else if (path === "/backup") page = <BackupPage />;
+  else if (path === "/help") page = <HelpPage worker={props.worker} households={households} />;
   else if (path === "/account" && cloudConfigured()) page = <AccountPage />;
   else if (path === "/work") page = <WorkPage worker={props.worker} onSave={props.onWorker} />;
   // Jobs and credit are written in the same correction form the voice uses, starting with one empty row.
   const addJobs = () => { convo.editBatch({ id: uid("job"), date: iso(new Date()), raw: "", language: convo.micLang, rows: [emptyJob()] }); window.location.hash = "#/draft"; };
-  const tabs = tabsFor(props.worker);
+  const tabs = TABS;
   // After a save from the correction form, go back to Today without cutting off "Likh liya".
   useEffect(() => { if (path === "/draft" && !p) props.quietNav("#/"); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [path, p]);
 
@@ -125,7 +128,6 @@ export function V4Shell(props: ShellProps) {
   else if (!online) note = stripIcons(t("offline"));
   else if (p && failedVoice) note = convo.voice.status === "muted" ? stripIcons(t("voiceMuted")) : tr({ en: "Couldn't play the voice. Check the entry and tap Yes, save.", hi: "Awaaz nahi chali. Entry dekhkar Haan, save dabaiye.", mr: "आवाज वाजला नाही. नोंद पाहून हो, जतन करा दाबा.", kn: "ಧ್ವನಿ ಕೇಳಿಸಲಾಗಲಿಲ್ಲ. ನಮೂದು ನೋಡಿ ಹೌದು, ಉಳಿಸಿ ಒತ್ತಿ.", ta: "குரல் ஒலிக்கவில்லை. பதிவைப் பார்த்து ஆமா, சேமி தொடுங்கள்.", te: "గొంతు వినిపించలేదు. నమోదు చూసి అవును, సేవ్ చేయి నొక్కండి." });
 
-  const dateLine = new Date().toLocaleDateString(dateLocale(l), { weekday: "short", day: "numeric", month: "short" });
 
   return (
     <div ref={root} className={`v4 mode-${mode}`}>
@@ -133,8 +135,7 @@ export function V4Shell(props: ShellProps) {
       <div className="v4-app">
         <header className="v4-top">
           <a className="v4-brand" href="#/" aria-label={stripIcons(t("appName"))}>
-            <span className="v4-logo"><Icon name="rupee" size={22} /></span>
-            <span className="v4-brand-text"><strong>Mera Hisaab</strong><small data-testid="context-line">{dateLine}</small></span>
+            <span className="v4-wordmark" aria-hidden="true">mera hisaab<i>.</i></span>
           </a>
           {/* Only while an Echo Pod is in use; otherwise it lives in More. */}
           {props.pod && ["scanning", "connecting", "connected"].includes(props.pod.state) && (
@@ -145,7 +146,10 @@ export function V4Shell(props: ShellProps) {
           <a className="v4-lang" href="#/language" data-testid="top-lang" aria-label={`${screenLangLabel()}: ${CHOICE_NATIVE[props.choice]}`}>
             <Icon name="globe" size={18} />
             <span lang={props.choice}>{CHOICE_NATIVE[props.choice]}</span>
-            <Icon name="down" size={16} className="caret" />
+          </a>
+          <a className={`v4-profile ${tab === "more" ? "on" : ""}`} href="#/menu" data-testid="nav-more" aria-current={tab === "more" ? "page" : undefined}
+            aria-label={tr({ en: "More and settings", hi: "Aur, settings", mr: "अधिक आणि सेटिंग्ज", kn: "ಇನ್ನಷ್ಟು ಮತ್ತು ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "மேலும் அமைப்புகள்", te: "మరిన్ని, సెట్టింగ్‌లు" })}>
+            <Icon name="userCircle" size={26} />
           </a>
         </header>
 
@@ -188,7 +192,7 @@ export function V4Shell(props: ShellProps) {
 function TabLink({ x, on }: { x: TabDef; on: boolean }) {
   return (
     <a className={`v4-tab ${on ? "on" : ""}`} href={x.href} aria-current={on ? "page" : undefined} data-testid={`nav-${x.id}`}>
-      <span className="tab-ic"><Icon name={x.icon} /></span>{tr(x.label)}
+      <span className="tab-ic"><Icon name={x.icon} /></span><span className="tab-label">{tr(x.label)}</span>
     </a>
   );
 }
@@ -212,15 +216,18 @@ function DraftEditor({ convo, households }: { convo: Convo; households: Househol
 
 /** More: her work, language, voice, account, typing, the pod, the demo, settings. Each thing appears once. */
 function More(props: ShellProps & { onType: () => void }) {
-  const { convo, mode, muted, setMute } = props;
+  const { mode, muted, setMute } = props;
   const session = getSession();
   const work = categoriesOf(props.worker).map((c) => tr(categoryOf(c).name)).join(", ");
   const voice = useVoiceStatus();
   const real = props.households.filter((h) => !h.demo && h.role !== "person").length;
   const natural = voice.sarvam && voice.best;
+  // Vibration on taps and saves (blueprint: haptics are a setting, and the app works the same without them).
+  const [buzz, setBuzz] = useState(hapticsOn());
+  const canBuzz = typeof navigator !== "undefined" && "vibrate" in navigator;
   return (
     <div className="v4-page" data-testid="menu">
-      <h1>{tr({ en: "More", hi: "Aur", mr: "अधिक", kn: "ಇನ್ನಷ್ಟು", ta: "மேலும்", te: "మరిన్ని" })}</h1>
+      <h1>{tr(MORE)}</h1>
 
       <p className="v4-group-title">{tr({ en: "You", hi: "Aap", mr: "तुम्ही", kn: "ನೀವು", ta: "நீங்கள்", te: "మీరు" })}</p>
       <div className="v4-group">
@@ -237,34 +244,22 @@ function More(props: ShellProps & { onType: () => void }) {
             <Icon name="right" className="chev" />
           </a>
         )}
-      </div>
 
-      <p className="v4-group-title">{tr({ en: "Language", hi: "Bhasha", mr: "भाषा", kn: "ಭಾಷೆ", ta: "மொழி", te: "భాష" })}</p>
-      <div className="v4-group">
         <a className="v4-item" href="#/language" data-testid="menu-language">
           <span className="kind-badge tone-muted" style={{ width: 40, height: 40 }}><Icon name="globe" size={20} /></span>
-          <span className="v4-item-main">{tr({ en: "Screen text", hi: "Screen ke akshar", mr: "पडद्यावरची अक्षरे", kn: "ಪರದೆಯ ಅಕ್ಷರ", ta: "திரை எழுத்து", te: "స్క్రీన్ అక్షరాలు" })}<small lang={props.choice}>{CHOICE_NATIVE[props.choice]}</small></span>
+          <span className="v4-item-main">{tr({ en: "Language", hi: "Bhasha", mr: "भाषा", kn: "ಭಾಷೆ", ta: "மொழி", te: "భాష" })}<small>{tr({ en: "Screen, what you speak, answers", hi: "Screen, aap kya bolti hain, jawaab", mr: "पडदा, तुम्ही काय बोलता, उत्तरे", kn: "ಪರದೆ, ನೀವು ಮಾತಾಡುವುದು, ಉತ್ತರಗಳು", ta: "திரை, நீங்கள் பேசுவது, பதில்கள்", te: "స్క్రీన్, మీరు మాట్లాడేది, జవాబులు" })}</small><small lang={props.choice}>{CHOICE_NATIVE[props.choice]}</small></span>
           <Icon name="right" className="chev" />
         </a>
-        <label className="v4-item">
-          <KindBadge kind="work" />
-          <span className="v4-item-main">{tr({ en: "I speak", hi: "Main bolti hoon", mr: "मी बोलते", kn: "ನಾನು ಮಾತಾಡುವುದು", ta: "நான் பேசுவது", te: "నేను మాట్లాడేది" })}<small>{tr({ en: "The app answers in the language you speak", hi: "App usi bhasha mein jawab dega jo aap bolengi", mr: "तुम्ही ज्या भाषेत बोलाल त्याच भाषेत ॲप उत्तर देईल", kn: "ನೀವು ಮಾತಾಡುವ ಭಾಷೆಯಲ್ಲೇ ಆ್ಯಪ್ ಉತ್ತರಿಸುತ್ತದೆ", ta: "நீங்கள் பேசும் மொழியிலேயே ஆப் பதில் சொல்லும்", te: "మీరు మాట్లాడే భాషలోనే యాప్ జవాబు ఇస్తుంది" })}</small></span>
-          <select value={convo.micAuto ? "auto" : convo.micLang} onChange={(e) => convo.chooseMicLang(e.target.value as ScreenLang | "auto")} data-testid="mic-lang">
-            <option value="auto">{tr({ en: "Any (detect)", hi: "Koi bhi (pehchane)", mr: "कोणतीही (ओळखा)", kn: "ಯಾವುದಾದರೂ (ಗುರುತಿಸಿ)", ta: "எதுவும் (கண்டறி)", te: "ఏదైనా (గుర్తించు)" })}</option>
-            {[...SPOKEN_LANGS, "en" as const].map((l) => <option key={l} value={l}>{LANG_NAME_NATIVE[l]}</option>)}
-          </select>
-        </label>
       </div>
 
       <p className="v4-group-title">{tr({ en: "Voice", hi: "Awaaz", mr: "आवाज", kn: "ಧ್ವನಿ", ta: "குரல்", te: "గొంతు" })}</p>
       <div className="v4-group">
         <a className="v4-item" href="#/settings" data-testid="voice-status">
-          <span className={`kind-badge ${natural ? "tone-in" : "tone-owed"}`} style={{ width: 40, height: 40 }}><Icon name="speaker" size={20} /></span>
+          <span className={`kind-badge ${natural ? "tone-in" : "tone-muted"}`} style={{ width: 40, height: 40 }}><Icon name="speaker" size={20} /></span>
           <span className="v4-item-main">
-            {natural ? tr({ en: "Natural voice (Sarvam) is on", hi: "Asli awaaz (Sarvam) chalu hai", mr: "नैसर्गिक आवाज (Sarvam) चालू आहे", kn: "ಸಹಜ ಧ್ವನಿ (Sarvam) ಆನ್ ಆಗಿದೆ", ta: "இயல்பான குரல் (Sarvam) இயங்குகிறது", te: "సహజ గొంతు (Sarvam) ఆన్‌లో ఉంది" }) : tr({ en: "Using the phone's own voice", hi: "Phone ki apni awaaz chal rahi hai", mr: "फोनचा स्वतःचा आवाज वापरत आहे", kn: "ಫೋನಿನದೇ ಧ್ವನಿ ಬಳಸುತ್ತಿದೆ", ta: "போனின் சொந்தக் குரல் பயன்படுகிறது", te: "ఫోన్ సొంత గొంతు వాడుతోంది" })}
-            <small className={natural ? "v4-status-ok" : "v4-status-warn"}>{natural ? tr({ en: "Best mode", hi: "Best mode", mr: "Best mode", kn: "ಉತ್ತಮ ಮೋಡ್", ta: "சிறந்த முறை", te: "ఉత్తమ మోడ్" })
-              : !voice.sarvam ? tr({ en: "No Sarvam key on this phone. Tap to add it.", hi: "Is phone par Sarvam key nahi hai. Jodne ke liye dabaiye.", mr: "या फोनवर Sarvam key नाही. जोडण्यासाठी दाबा.", kn: "ಈ ಫೋನಿನಲ್ಲಿ Sarvam key ಇಲ್ಲ. ಸೇರಿಸಲು ಒತ್ತಿ.", ta: "இந்த போனில் Sarvam key இல்லை. சேர்க்கத் தொடுங்கள்.", te: "ఈ ఫోన్‌లో Sarvam key లేదు. చేర్చడానికి నొక్కండి." })
-                : tr({ en: "Low cost mode. Tap to switch to Best.", hi: "Low cost mode. Best ke liye dabaiye.", mr: "Low cost mode. Best साठी दाबा.", kn: "ಕಡಿಮೆ ಖರ್ಚಿನ ಮೋಡ್. ಉತ್ತಮಕ್ಕೆ ಬದಲಿಸಲು ಒತ್ತಿ.", ta: "குறைந்த செலவு முறை. சிறந்ததற்கு மாற்றத் தொடுங்கள்.", te: "తక్కువ ఖర్చు మోడ్. ఉత్తమానికి మార్చడానికి నొక్కండి." })}</small>
+            {natural ? tr({ en: "Natural voice is on", hi: "Asli awaaz chalu hai", mr: "नैसर्गिक आवाज चालू आहे", kn: "ಸಹಜ ಧ್ವನಿ ಆನ್ ಆಗಿದೆ", ta: "இயல்பான குரல் இயங்குகிறது", te: "సహజ గొంతు ఆన్‌లో ఉంది" })
+              : tr({ en: "Phone's own voice", hi: "Phone ki apni awaaz", mr: "फोनचा स्वतःचा आवाज", kn: "ಫೋನಿನ ಸ್ವಂತ ಧ್ವನಿ", ta: "போனின் சொந்தக் குரல்", te: "ఫోన్ సొంత గొంతు" })}
+            <small>{tr({ en: "Voice settings and a sound check", hi: "Awaaz ki settings aur jaanch", mr: "आवाजाची सेटिंग्ज आणि तपासणी", kn: "ಧ್ವನಿ ಸೆಟ್ಟಿಂಗ್ ಮತ್ತು ಪರೀಕ್ಷೆ", ta: "குரல் அமைப்பு மற்றும் சோதனை", te: "గొంతు సెట్టింగ్‌లు, పరీక్ష" })}</small>
           </span>
           <Icon name="right" className="chev" />
         </a>
@@ -273,6 +268,16 @@ function More(props: ShellProps & { onType: () => void }) {
           <span className="v4-item-main">{muted ? tr({ en: "Voice is off", hi: "Awaaz band hai", mr: "आवाज बंद आहे", kn: "ಧ್ವನಿ ಆಫ್ ಆಗಿದೆ", ta: "குரல் அணைக்கப்பட்டுள்ளது", te: "గొంతు ఆఫ్‌లో ఉంది" }) : tr({ en: "Voice is on", hi: "Awaaz chalu hai", mr: "आवाज चालू आहे", kn: "ಧ್ವನಿ ಆನ್ ಆಗಿದೆ", ta: "குரல் இயங்குகிறது", te: "గొంతు ఆన్‌లో ఉంది" })}<small>{muted ? tr({ en: "Tap to turn on", hi: "Chalu karne ke liye dabaiye", mr: "चालू करायला दाबा", kn: "ಆನ್ ಮಾಡಲು ಒತ್ತಿ", ta: "இயக்கத் தொடுங்கள்", te: "ఆన్ చేయడానికి నొక్కండి" }) : tr({ en: "Tap to turn off", hi: "Band karne ke liye dabaiye", mr: "बंद करायला दाबा", kn: "ಆಫ್ ಮಾಡಲು ಒತ್ತಿ", ta: "அணைக்கத் தொடுங்கள்", te: "ఆఫ్ చేయడానికి నొక్కండి" })}</small></span>
           <Icon name={muted ? "mute" : "speaker"} className="chev" />
         </button>
+        {canBuzz && (
+          <button className="v4-item" onClick={() => { setHaptics(!buzz); setBuzz(!buzz); if (!buzz) haptic("selection"); }} data-testid="menu-haptics" aria-pressed={buzz}>
+            <span className={`kind-badge ${buzz ? "tone-in" : "tone-muted"}`} style={{ width: 40, height: 40 }} aria-hidden="true"><Icon name="phone" size={20} /></span>
+            <span className="v4-item-main">{buzz
+              ? tr({ en: "Vibration is on", hi: "Vibration chalu hai", mr: "कंपन चालू आहे", kn: "ಕಂಪನ ಆನ್ ಆಗಿದೆ", ta: "அதிர்வு இயங்குகிறது", te: "వైబ్రేషన్ ఆన్‌లో ఉంది" })
+              : tr({ en: "Vibration is off", hi: "Vibration band hai", mr: "कंपन बंद आहे", kn: "ಕಂಪನ ಆಫ್ ಆಗಿದೆ", ta: "அதிர்வு அணைக்கப்பட்டுள்ளது", te: "వైబ్రేషన్ ఆఫ్‌లో ఉంది" })}
+              <small>{tr({ en: "A small buzz when you save or tap", hi: "Save ya tap par halka jhatka", mr: "जतन किंवा टॅप केल्यावर हलके कंपन", kn: "ಉಳಿಸಿದಾಗ ಅಥವಾ ಒತ್ತಿದಾಗ ಸಣ್ಣ ಕಂಪನ", ta: "சேமிக்கும்போது அல்லது தொடும்போது சிறிய அதிர்வு", te: "సేవ్ లేదా నొక్కినప్పుడు చిన్న వైబ్రేషన్" })}</small></span>
+            <span className={`v4-switch ${buzz ? "on" : ""}`} aria-hidden="true"><i /></span>
+          </button>
+        )}
       </div>
 
       <p className="v4-group-title">{tr({ en: "Other ways", hi: "Aur tareeke", mr: "इतर मार्ग", kn: "ಇತರ ದಾರಿಗಳು", ta: "வேறு வழிகள்", te: "ఇతర మార్గాలు" })}</p>
@@ -285,9 +290,15 @@ function More(props: ShellProps & { onType: () => void }) {
           <Icon name="right" className="chev" /></button>
       </div>
 
+      <p className="v4-group-title">{tr({ en: "Help", hi: "Madad", mr: "मदत", kn: "ಸಹಾಯ", ta: "உதவி", te: "సహాయం" })}</p>
+      <div className="v4-group">
+        <a className="v4-item" href="#/help" data-testid="menu-help"><span className="kind-badge tone-brand" style={{ width: 40, height: 40 }} aria-hidden="true"><Icon name="info" size={20} /></span><span className="v4-item-main">{tr({ en: "How to use the app", hi: "App kaise chalayein", mr: "ॲप कसे वापरावे", kn: "ಆ್ಯಪ್ ಹೇಗೆ ಬಳಸುವುದು", ta: "ஆப்பை எப்படிப் பயன்படுத்துவது", te: "యాప్ ఎలా వాడాలి" })}<small>{tr({ en: "What to say, fixing mistakes, your records", hi: "Kya bolein, galti sudhaarna, aapke records", mr: "काय बोलावे, चूक दुरुस्ती, तुमच्या नोंदी", kn: "ಏನು ಹೇಳಬೇಕು, ತಪ್ಪು ಸರಿಪಡಿಸುವುದು, ನಿಮ್ಮ ದಾಖಲೆಗಳು", ta: "என்ன சொல்வது, தவறு திருத்துவது, உங்கள் பதிவுகள்", te: "ఏమి చెప్పాలి, తప్పు సరిచేయడం, మీ రికార్డులు" })}</small></span><Icon name="right" className="chev" /></a>
+        <a className="v4-item" href="#/backup" data-testid="menu-backup"><span className="kind-badge tone-in" style={{ width: 40, height: 40 }} aria-hidden="true"><Icon name="backup" size={20} /></span><span className="v4-item-main">{tr({ en: "Backup and restore", hi: "Backup aur wapas laana", mr: "बॅकअप आणि परत आणणे", kn: "ಬ್ಯಾಕಪ್ ಮತ್ತು ಮರಳಿ ತರುವುದು", ta: "பேக்கப் மற்றும் மீட்டெடுப்பு", te: "బ్యాకప్ మరియు తిరిగి తేవడం" })}</span><Icon name="right" className="chev" /></a>
+      </div>
+
       <p className="v4-group-title">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज", kn: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "அமைப்புகள்", te: "సెట్టింగ్‌లు" })}</p>
       <div className="v4-group">
-        <a className="v4-item" href="#/settings" data-testid="menu-settings"><span className="kind-badge tone-muted" style={{ width: 40, height: 40 }}><Icon name="settings" size={20} /></span><span className="v4-item-main">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज", kn: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "அமைப்புகள்", te: "సెట్టింగ్‌లు" })}<small>{tr({ en: `Name, ${partyWords(props.worker).many.en.toLowerCase()} (${real}), backup, keys`, hi: `Naam, ${partyWords(props.worker).many.hi} (${real}), backup, keys`, mr: `नाव, ${partyWords(props.worker).many.mr} (${real}), बॅकअप, keys`, kn: `ಹೆಸರು, ${partyWords(props.worker).many.kn} (${real}), ಬ್ಯಾಕಪ್, keys`, ta: `பெயர், ${partyWords(props.worker).many.ta} (${real}), பேக்கப், keys`, te: `పేరు, ${partyWords(props.worker).many.te} (${real}), బ్యాకప్, keys` })}</small></span><Icon name="right" className="chev" /></a>
+        <a className="v4-item" href="#/settings" data-testid="menu-settings"><span className="kind-badge tone-muted" style={{ width: 40, height: 40 }}><Icon name="settings" size={20} /></span><span className="v4-item-main">{tr({ en: "Settings", hi: "Settings", mr: "सेटिंग्ज", kn: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "அமைப்புகள்", te: "సెట్టింగ్‌లు" })}<small>{tr({ en: `Name, ${partyWords(props.worker).many.en.toLowerCase()} (${real}), voice, backup`, hi: `Naam, ${partyWords(props.worker).many.hi} (${real}), awaaz, backup`, mr: `नाव, ${partyWords(props.worker).many.mr} (${real}), आवाज, बॅकअप`, kn: `ಹೆಸರು, ${partyWords(props.worker).many.kn} (${real}), ಧ್ವನಿ, ಬ್ಯಾಕಪ್`, ta: `பெயர், ${partyWords(props.worker).many.ta} (${real}), குரல், பேக்கப்`, te: `పేరు, ${partyWords(props.worker).many.te} (${real}), గొంతు, బ్యాకప్` })}</small></span><Icon name="right" className="chev" /></a>
       </div>
       <p className="ob-fine" style={{ display: "flex", justifyContent: "center", gap: 6 }}><Icon name="lock" size={16} />{stripIcons(t("privacy"))}</p>
     </div>

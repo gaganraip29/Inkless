@@ -11,6 +11,20 @@ import type { ServiceJob } from "./services";
 import { nameKey } from "./services";
 
 export type Engine = "salary" | "fees" | "jobs" | "credit" | "spend";
+
+/** The five kinds of diary, by name, with one line on what each keeps (blueprint §8.5), and an icon. */
+export const ENGINE_INFO: Record<Engine, { icon: "calendar" | "receipt" | "wrench" | "book" | "wallet"; name: Record<ScreenLang, string>; line: Record<ScreenLang, string> }> = {
+  salary: { icon: "calendar", name: { en: "Monthly pay", hi: "Mahine ki tankhwah", mr: "महिन्याचा पगार", kn: "ತಿಂಗಳ ಸಂಬಳ", ta: "மாதச் சம்பளம்", te: "నెల జీతం" },
+    line: { en: "Work days, leave, advances and pay still to get", hi: "Kaam ke din, chutti, advance aur baaki tankhwah", mr: "कामाचे दिवस, सुट्टी, उचल आणि बाकी पगार", kn: "ಕೆಲಸದ ದಿನ, ರಜೆ, ಅಡ್ವಾನ್ಸ್, ಬಾಕಿ ಸಂಬಳ", ta: "வேலை நாள், லீவு, அட்வான்ஸ், மீதி சம்பளம்", te: "పని రోజులు, సెలవు, అడ్వాన్స్, బాకీ జీతం" } },
+  fees: { icon: "receipt", name: { en: "Monthly fees", hi: "Mahine ki fees", mr: "महिन्याची फी", kn: "ತಿಂಗಳ ಶುಲ್ಕ", ta: "மாதக் கட்டணம்", te: "నెల ఫీజు" },
+    line: { en: "Rent, tuition and fees: who has paid this month", hi: "Kiraya, tuition, fees: is mahine kisne diya", mr: "भाडे, शिकवणी, फी: या महिन्यात कोणी दिले", kn: "ಬಾಡಿಗೆ, ಟ್ಯೂಷನ್, ಶುಲ್ಕ: ಈ ತಿಂಗಳು ಯಾರು ಕೊಟ್ಟರು", ta: "வாடகை, டியூஷன், கட்டணம்: இந்த மாதம் யார் கொடுத்தார்கள்", te: "అద్దె, ట్యూషన్, ఫీజు: ఈ నెల ఎవరు ఇచ్చారు" } },
+  jobs: { icon: "wrench", name: { en: "Jobs", hi: "Kaam (jobs)", mr: "कामे", kn: "ಕೆಲಸಗಳು", ta: "வேலைகள்", te: "పనులు" },
+    line: { en: "Each job: charged, received and still to get", hi: "Har kaam: kitna liya, kitna mila, kitna baaki", mr: "प्रत्येक काम: किती घेतले, मिळाले, बाकी", kn: "ಪ್ರತಿ ಕೆಲಸ: ಎಷ್ಟು, ಸಿಕ್ಕಿದ್ದು, ಬಾಕಿ", ta: "ஒவ்வொரு வேலை: எவ்வளவு, கிடைத்தது, மீதி", te: "ప్రతి పని: ఎంత, వచ్చింది, బాకీ" } },
+  credit: { icon: "book", name: { en: "Credit book", hi: "Udhaar khata", mr: "उधारी वही", kn: "ಸಾಲದ ಪುಸ್ತಕ", ta: "கடன் புத்தகம்", te: "అప్పుల పుస్తకం" },
+    line: { en: "Goods given on credit, payments back, who owes", hi: "Udhaar diya, wapas mila, kiska baaki", mr: "उधार दिले, परत मिळाले, कोणाचे बाकी", kn: "ಸಾಲ ಕೊಟ್ಟಿದ್ದು, ವಾಪಸ್ ಬಂದದ್ದು, ಯಾರದು ಬಾಕಿ", ta: "கடன் கொடுத்தது, திரும்ப வந்தது, யாருக்கு மீதி", te: "అప్పు ఇచ్చింది, తిరిగి వచ్చింది, ఎవరిది బాకీ" } },
+  spend: { icon: "wallet", name: { en: "Spending", hi: "Kharcha", mr: "खर्च", kn: "ಖರ್ಚು", ta: "செலவு", te: "ఖర్చు" },
+    line: { en: "Home and daily spending by head", hi: "Ghar aur roz ka kharcha", mr: "घर आणि रोजचा खर्च", kn: "ಮನೆ ಮತ್ತು ದಿನದ ಖರ್ಚು", ta: "வீடு மற்றும் தினசரிச் செலவு", te: "ఇల్లు, రోజువారీ ఖర్చు" } },
+};
 type Tr = Record<ScreenLang, string>;
 export type CategoryIcon = "house" | "user" | "wrench" | "heart" | "bed" | "book" | "palette" | "dumbbell" | "bus" | "car" | "bolt" | "shirt" | "shop" | "briefcase" | "receipt";
 
@@ -33,7 +47,7 @@ export const PARTY: Record<PartyKind, { one: Tr; many: Tr }> = {
   student: { one: { en: "Student", hi: "Student", mr: "विद्यार्थी", kn: "ವಿದ್ಯಾರ್ಥಿ", ta: "மாணவர்", te: "విద్యార్థి" }, many: { en: "Students", hi: "Students", mr: "विद्यार्थी", kn: "ವಿದ್ಯಾರ್ಥಿಗಳು", ta: "மாணவர்கள்", te: "విద్యార్థులు" } },
   member: { one: { en: "Member", hi: "Member", mr: "सभासद", kn: "ಸದಸ್ಯ", ta: "உறுப்பினர்", te: "సభ్యుడు" }, many: { en: "Members", hi: "Members", mr: "सभासद", kn: "ಸದಸ್ಯರು", ta: "உறுப்பினர்கள்", te: "సభ్యులు" } },
   child: { one: { en: "Child", hi: "Bachcha", mr: "मूल", kn: "ಮಗು", ta: "குழந்தை", te: "పిల్లవాడు" }, many: { en: "Children", hi: "Bachche", mr: "मुलं", kn: "ಮಕ್ಕಳು", ta: "குழந்தைகள்", te: "పిల్లలు" } },
-  customer: { one: { en: "Customer", hi: "Customer", mr: "ग्राहक", kn: "ಗ್ರಾಹಕ", ta: "வாடிக்கையாளர்", te: "కస్టమర్" }, many: { en: "Customers", hi: "Customers", mr: "ग्राहक", kn: "ಗ್ರಾಹಕರು", ta: "வாடிக்கையாளர்கள்", te: "కస్టమర్లు" } },
+  customer: { one: { en: "Customer", hi: "Grahak", mr: "ग्राहक", kn: "ಗ್ರಾಹಕ", ta: "வாடிக்கையாளர்", te: "కస్టమర్" }, many: { en: "Customers", hi: "Grahak", mr: "ग्राहक", kn: "ಗ್ರಾಹಕರು", ta: "வாடிக்கையாளர்கள்", te: "కస్టమర్లు" } },
   expense: { one: { en: "Expense", hi: "Kharcha", mr: "खर्च", kn: "ಖರ್ಚು", ta: "செலவு", te: "ఖర్చు" }, many: { en: "Expenses", hi: "Kharche", mr: "खर्च", kn: "ಖರ್ಚುಗಳು", ta: "செலவுகள்", te: "ఖర్చులు" } },
 };
 

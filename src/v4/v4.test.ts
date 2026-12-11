@@ -1,12 +1,11 @@
-// Design-system checks (DESIGN.md): contrast of every token pair, no colour reused from the classic
-// palette, and the text filter that removes emoji from reused classic text (icons are SVG).
+// Design-system checks (UI/UX Design System Blueprint): only the four approved colours, contrast of the token
+// pairs in both themes, the white glass bar, and the text filter that removes emoji from reused classic text.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { hasIcon, stripIcons } from "../lib/shell";
 
 const css = readFileSync(resolve(__dirname, "v4.css"), "utf8");
-const classic = readFileSync(resolve(__dirname, "../styles.css"), "utf8");
 
 function tokens(block: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -26,32 +25,49 @@ export function contrast(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
-describe("palette (DESIGN.md)", () => {
-  it("has the redesign's tokens in light and dark", () => {
-    expect(light).toMatchObject({ bg: "#F6F2EA", surface: "#FFFFFF", ink: "#1E1A15", "ink-2": "#5E574E", accent: "#15675A", in: "#17743F", out: "#B8432A", owed: "#8A560C", alert: "#B42318" });
-    expect(dark).toMatchObject({ bg: "#0E1311", surface: "#18201D", ink: "#EEF3F0", "ink-2": "#A6B1AB", accent: "#5DCDB2", in: "#66D79C", out: "#FF9378", owed: "#F2BB62", alert: "#FF7D86" });
+const APPROVED = ["#08CB00", "#000000", "#EEEEEE", "#FFFFFF"];
+const isGrey = (hex: string) => hex.slice(1, 3) === hex.slice(3, 5) && hex.slice(3, 5) === hex.slice(5, 7); // black and white mixed
+
+describe("palette (UI/UX Design System Blueprint §2)", () => {
+  it("has the four approved colours, and the theme tokens in light and dark", () => {
+    expect(light).toMatchObject({ "mh-green": "#08CB00", "mh-black": "#000000", "mh-light": "#EEEEEE", "mh-white": "#FFFFFF" });
+    expect(light).toMatchObject({ bg: "#FFFFFF", surface: "#FFFFFF", "surface-2": "#EEEEEE", ink: "#000000", brand: "#08CB00", "on-brand": "#000000" });
+    expect(dark).toMatchObject({ bg: "#000000", ink: "#FFFFFF" });
+  });
+  it("uses only the approved colours, their black/white mixes, and the green's pressed shade", () => {
+    const used = [...new Set([...css.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase()))];
+    const stray = used.filter((c) => !APPROVED.includes(c) && !isGrey(c) && c !== "#07B800");
+    expect(stray).toEqual([]);
+    // rgba() values may only be black, white or the green at an opacity
+    const rgba = [...css.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((m) => `${m[1]},${m[2]},${m[3]}`);
+    expect(rgba.filter((v) => !["0,0,0", "255,255,255", "8,203,0"].includes(v))).toEqual([]);
+    expect(css).not.toMatch(/hsl\(/);
+  });
+  it("never uses the excluded olive anywhere in the interface", () => {
+    const olive = ["25", "39", "00"].join("");
+    expect(css.toUpperCase()).not.toContain("#" + olive);
   });
   for (const [name, t] of [["light", light], ["dark", dark]] as const) {
-    it(`${name}: body text and figures >= 7:1 on the background and the sheet`, () => {
+    it(`${name}: body text and figures >= 7:1 on the background and the cards`, () => {
       expect(contrast(t.ink, t.bg)).toBeGreaterThanOrEqual(7);
       expect(contrast(t.ink, t.surface)).toBeGreaterThanOrEqual(7);
+      expect(contrast(t.ink, t["surface-2"])).toBeGreaterThanOrEqual(7);
     });
-    it(`${name}: labels, direction words, links and errors >= 4.5:1`, () => {
-      for (const k of ["ink-2", "in", "out", "owed", "alert", "accent", "accent-strong"]) {
-        expect(contrast(t[k], t.surface), `${k} on surface`).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(t[k], t.bg), `${k} on bg`).toBeGreaterThanOrEqual(4.5);
-      }
-    });
-    it(`${name}: the mic glyph and primary buttons are readable`, () => {
-      expect(contrast(t["accent-ink"], t.accent)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(t.surface, t["ink-2"])).toBeGreaterThanOrEqual(3); // error/offline mic (graphic)
+    it(`${name}: labels and secondary text >= 4.5:1 on every surface`, () => {
+      for (const s of ["bg", "surface", "surface-2"]) expect(contrast(t["ink-2"], t[s]), `ink-2 on ${s}`).toBeGreaterThanOrEqual(4.5);
     });
   }
-  it("reuses no colour from the classic palette", () => {
-    const old = new Set([...classic.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase()));
-    const used = [...css.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase());
-    const reused = used.filter((c) => old.has(c) && c !== "#FFFFFF" && c !== "#000000"); // pure white/black are not a palette
-    expect(reused).toEqual([]);
+  it("green buttons and the mic carry black labels and icons (>= 7:1); green is never small text on white", () => {
+    expect(contrast(light["on-brand"], light.brand)).toBeGreaterThanOrEqual(7);
+    expect(contrast(light.brand, light.surface)).toBeLessThan(4.5); // why the rule exists
+    // Green text only on black (listening mic, the Hisaab card) or as the wordmark's decorative full stop.
+    const greenText = [...css.matchAll(/([^{}]+)\{[^}]*(?<![-\w])color:\s*var\(--brand\)/g)].map((m) => m[1].trim());
+    expect(greenText.filter((s) => !/is-listening|v4-hero-across|v4-wordmark i/.test(s))).toEqual([]);
+  });
+  it("keeps the bottom bar white glass in both themes, with a solid fallback", () => {
+    expect(css).toMatch(/--glass: rgba\(255, 255, 255, \.82\)/);
+    expect(css).toMatch(/backdrop-filter: blur\(22px\) saturate\(150%\)/);
+    expect(css).toMatch(/@supports not \(\(backdrop-filter/);
   });
 });
 
@@ -69,11 +85,9 @@ describe("one icon: the text filter", () => {
   });
 });
 
-describe("white text on the filled 'done' and 'work day' marks", () => {
-  it("is readable in light and dark", () => {
-    expect(contrast(light["on-in"], light.in)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(dark["on-in"], dark.in)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(light["accent-ink"], light.accent)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(dark["accent-ink"], dark.accent)).toBeGreaterThanOrEqual(4.5);
+describe("filled marks (done, work day, selected)", () => {
+  it("black on the green fill is readable", () => {
+    expect(contrast(light["on-in"], "#08CB00")).toBeGreaterThanOrEqual(7);
+    expect(contrast("#000000", light["mh-green"])).toBeGreaterThanOrEqual(7);
   });
 });

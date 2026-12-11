@@ -228,7 +228,7 @@ const S = {
   leaveShown: { en: "leave shown, not deducted", hi: "chutti dikhai, kaati nahi", mr: "सुट्टी दाखवली, कापली नाही", kn: "ರಜೆ ತೋರಿಸಲಾಗಿದೆ, ಕಳೆದಿಲ್ಲ", ta: "லீவு காட்டப்பட்டது, பிடிக்கவில்லை", te: "సెలవు చూపబడింది, తీసివేయలేదు" },
   leaveDeducted: { en: "extra leave deducted", hi: "zyada chutti kaati", mr: "जास्त सुट्टी कापली", kn: "ಹೆಚ್ಚುವರಿ ರಜೆ ಕಳೆಯಲಾಗಿದೆ", ta: "கூடுதல் லீவு பிடிக்கப்பட்டது", te: "అదనపు సెలవు తీసివేయబడింది" },
   perMonth: { en: "/month", hi: "/mahina", mr: "/महिना", kn: "/ತಿಂಗಳು", ta: "/மாதம்", te: "/నెల" },
-  olderMonths: { en: "Use ◀ ▶ to see other months.", hi: "Doosre mahine ◀ ▶ se dekhiye.", mr: "इतर महिने ◀ ▶ ने पाहा.", kn: "ಬೇರೆ ತಿಂಗಳು ನೋಡಲು ◀ ▶ ಬಳಸಿ.", ta: "மற்ற மாதங்களைப் பார்க்க ◀ ▶ பயன்படுத்துங்கள்.", te: "వేరే నెలలు చూడడానికి ◀ ▶ వాడండి." },
+  olderMonths: { en: "To see other months, use the arrows beside the month at the top.", hi: "Doosre mahine dekhne ke liye upar mahine ke bagal ke teer dabaiye.", mr: "इतर महिने पाहण्यासाठी वर महिन्याच्या बाजूचे बाण दाबा.", kn: "ಬೇರೆ ತಿಂಗಳು ನೋಡಲು ಮೇಲೆ ತಿಂಗಳ ಪಕ್ಕದ ಬಾಣ ಒತ್ತಿ.", ta: "மற்ற மாதங்களைப் பார்க்க மேலே மாதத்தின் அருகே உள்ள அம்புகளைத் தொடுங்கள்.", te: "ఇతర నెలలు చూడటానికి పైన నెల పక్కన ఉన్న బాణాలు నొక్కండి." },
   notFound: { en: "House not found.", hi: "Ghar nahi mila.", mr: "घर सापडलं नाही.", kn: "ಮನೆ ಸಿಗಲಿಲ್ಲ.", ta: "வீடு கிடைக்கவில்லை.", te: "ఇల్లు దొరకలేదు." },
 
   // ---- settings

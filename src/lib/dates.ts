@@ -152,5 +152,7 @@ export function monthLabelUi(key: string, lang: ScreenLang): string {
     const [y, m] = key.split("-").map(Number);
     try { return new Date(y, m - 1, 1).toLocaleDateString(`${x}-IN`, { month: "long", year: "numeric" }); } catch { /* old WebView */ }
   }
-  return monthLabel(key, lang);
+  // The Hinglish screen is written in Latin letters: "December 2026", never "दिसंबर 2026" (blueprint §16 risk 6).
+  // Spoken Hindi and messages in Hindi keep monthLabel's Devanagari.
+  return monthLabel(key, lang === "hi" ? "en" : lang);
 }

@@ -6,7 +6,7 @@ import { completeRow, type ServiceJob, type ServiceBatch } from "./services";
 import { validItems, type LineItem } from "./items";
 import Dexie, { type Table } from "dexie";
 import { isLang, isScreenLang } from "./langs";
-import { FROM_START, type Entry, type EntryVersion, type Household, type Lang, type LedgerEntry, type PayTerms, type PaymentVersion, type SalaryPayment, type ScreenLang, type Worker } from "./types";
+import { FROM_START, type EmployerLang, type Entry, type EntryVersion, type Household, type Lang, type LedgerEntry, type PayTerms, type PaymentVersion, type SalaryPayment, type ScreenLang, type Worker } from "./types";
 import { demoEntries, demoHouseholds } from "./seed";
 import { baseTerms, withTerms } from "./payday";
 
@@ -159,6 +159,26 @@ export async function editEntry(id: string, patch: Partial<Pick<Entry, "househol
     if (!e) return;
     const v: EntryVersion = { at: new Date().toISOString(), household_id: e.household_id, date: e.date, type: e.type, tasks: e.tasks, amount: e.amount, note };
     await db.entries.put({ ...e, ...patch, history: [...(e.history ?? []), v] });
+  });
+}
+
+/** Udhaar, jobs and sales she has not taken back: what every total, answer and list counts. */
+export function liveServices(): Promise<ServiceJob[]> {
+  return db.services.filter((j) => !j.deleted).toArray();
+}
+/** Soft delete of an udhaar, job or sale: her words stay, the row counts nowhere, and it can be restored. */
+export async function deleteService(id: string): Promise<void> {
+  await db.transaction("rw", db.services, async () => {
+    const j = await db.services.get(id);
+    if (!j || j.deleted) return;
+    await db.services.put({ ...j, deleted: true, history: [...(j.history ?? []), { at: new Date().toISOString(), note: "deleted" }] });
+  });
+}
+export async function restoreService(id: string): Promise<void> {
+  await db.transaction("rw", db.services, async () => {
+    const j = await db.services.get(id);
+    if (!j || !j.deleted) return;
+    await db.services.put({ ...j, deleted: false, history: [...(j.history ?? []), { at: new Date().toISOString(), note: "restored" }] });
   });
 }
 
@@ -532,6 +552,11 @@ export async function resetAll(): Promise<void> {
     await db.meta.clear();
   });
   await clearVoiceCache(); // spoken replies can hold household names and amounts
+}
+
+/** The language one house, tenant or student reads her WhatsApp messages in (it can differ from hers). */
+export async function setHouseholdLang(id: string, lang: EmployerLang): Promise<void> {
+  await db.households.update(id, { employer_language: lang });
 }
 
 /** Saves (or clears, with "") the WhatsApp number of one house, tenant or student. */

@@ -6,19 +6,20 @@ import { buildRows, filterRows, KIND_LABEL, loadAll, recordsHref, type RecordFil
 import { getUi, tr } from "../lib/i18n";
 import { formatINR } from "../lib/numbers";
 import { fmtDate } from "../components/ui";
-import { db, deleteEntry, deleteLedger, deletePayment, editLedger, restoreEntry, restoreLedger, restorePayment } from "../lib/db";
+import { db, deleteEntry, deleteLedger, deletePayment, deleteService, editLedger, restoreEntry, restoreLedger, restorePayment, restoreService } from "../lib/db";
+import type { ScreenLang } from "../lib/types";
 import { iso, monthKey } from "../lib/dates";
 import { nameKey } from "../lib/services";
 import { Icon, KindBadge } from "./icons";
 
-const BADGE: Record<RecordKind, string> = { work: "work", leave: "leave", advance_in: "advance", extra: "extra", salary_in: "salary", to_pay: "to_pay", paid: "paid", job: "job", credit: "credit", credit_paid: "credit_paid", sale: "sale" };
+export const BADGE: Record<RecordKind, string> = { work: "work", leave: "leave", advance_in: "advance", extra: "extra", salary_in: "salary", to_pay: "to_pay", paid: "paid", job: "job", credit: "credit", credit_paid: "credit_paid", sale: "sale" };
 
 /** Every entry, newest first, grouped by day; search, quick filters, and one entry's full details. */
 export function RecordsPage({ query }: { query: Record<string, string> }) {
   const l = getUi();
   const data = useLiveQuery(loadAll, [], null);
   const rows = useMemo(() => (data ? buildRows(data) : []), [data]);
-  const [more, setMore] = useState(!!(query.party || query.period));
+  const [more, setMore] = useState(!!(query.party || query.period || query.deleted));
   const f: RecordFilter = {
     q: query.q ?? "", party: query.party ?? "", period: query.period ?? "", dir: (query.dir as RecordFilter["dir"]) ?? "",
     kind: (query.kind as RecordKind) ?? "", open: query.open === "1", deleted: query.deleted === "1", from: query.from, to: query.to,
@@ -65,7 +66,7 @@ export function RecordsPage({ query }: { query: Record<string, string> }) {
       <form role="search" onSubmit={(e) => e.preventDefault()}>
         <label className="v4-search">
           <Icon name="search" size={20} />
-          <input type="search" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder={tr({ en: "Name, words or amount", hi: "Naam, shabd ya rakam", mr: "नाव, शब्द किंवा रक्कम", kn: "ಹೆಸರು, ಪದಗಳು ಅಥವಾ ಮೊತ್ತ", ta: "பெயர், வார்த்தைகள் அல்லது தொகை", te: "పేరు, మాటలు లేదా మొత్తం" })}
+          <input type="search" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder={tr({ en: "Name, amount or item", hi: "Naam, rakam ya saamaan", mr: "नाव, रक्कम किंवा वस्तू", kn: "ಹೆಸರು, ಮೊತ್ತ ಅಥವಾ ವಸ್ತು", ta: "பெயர், தொகை அல்லது பொருள்", te: "పేరు, మొత్తం లేదా వస్తువు" })}
             data-testid="records-search" aria-label={tr({ en: "Search", hi: "Khojein", mr: "शोधा", kn: "ಹುಡುಕಿ", ta: "தேடு", te: "వెతుకు" })} />
         </label>
         <div className="v4-chips" style={{ marginTop: 10 }}>
@@ -74,7 +75,7 @@ export function RecordsPage({ query }: { query: Record<string, string> }) {
               {ic && <Icon name={ic} size={16} />}{tr(label)}
             </button>
           ))}
-          <button type="button" className={`v4-chip ${more || f.party || f.period ? "on" : ""}`} aria-expanded={more} onClick={() => setMore(!more)} data-testid="records-more">
+          <button type="button" className={`v4-chip ${more || f.party || f.period || f.deleted ? "on" : ""}`} aria-expanded={more} onClick={() => setMore(!more)} data-testid="records-more">
             <Icon name="filter" size={16} />{tr({ en: "Filter", hi: "Filter", mr: "फिल्टर", kn: "ಆಯ್ಕೆ", ta: "வடிகட்டு", te: "ఫిల్టర్" })}
           </button>
           {extraFilter && (
@@ -100,13 +101,18 @@ export function RecordsPage({ query }: { query: Record<string, string> }) {
                 {f.period && f.period !== thisMonth && f.period !== lastMonth && <option value={f.period}>{f.period}</option>}
               </select>
             </label>
+            {/* Deleted entries stay in the diary; showing them is how one is brought back (blueprint: deletion is undoable). */}
+            <label className="v4-check">
+              <input type="checkbox" checked={f.deleted} onChange={(e) => set({ deleted: e.target.checked || undefined })} data-testid="records-deleted" />
+              {tr({ en: "Also show deleted entries", hi: "Hatai hui entries bhi dikhao", mr: "काढलेल्या नोंदीही दाखवा", kn: "ಅಳಿಸಿದ ನಮೂದುಗಳನ್ನೂ ತೋರಿಸಿ", ta: "நீக்கிய பதிவுகளையும் காட்டு", te: "తొలగించిన నమోదులు కూడా చూపించు" })}
+            </label>
           </div>
         )}
       </form>
 
       <div className="v4-sum" aria-live="polite">
-        <span className="v4-pill in"><Icon name="arrowDown" size={14} />{tr({ en: "In", hi: "Aaya", mr: "आले", kn: "ಬಂದದ್ದು", ta: "வந்தது", te: "వచ్చింది" })} ₹{formatINR(sums.in)}</span>
-        <span className="v4-pill out"><Icon name="arrowUp" size={14} />{tr({ en: "Out", hi: "Gaya", mr: "गेले", kn: "ಹೋದದ್ದು", ta: "போனது", te: "వెళ్ళింది" })} ₹{formatINR(sums.out)}</span>
+        {sums.in > 0 && <span className="v4-pill in"><Icon name="arrowDown" size={14} />{tr({ en: "In", hi: "Aaya", mr: "आले", kn: "ಬಂದದ್ದು", ta: "வந்தது", te: "వచ్చింది" })} ₹{formatINR(sums.in)}</span>}
+        {sums.out > 0 && <span className="v4-pill out"><Icon name="arrowUp" size={14} />{tr({ en: "Out", hi: "Gaya", mr: "गेले", kn: "ಹೋದದ್ದು", ta: "போனது", te: "వెళ్ళింది" })} ₹{formatINR(sums.out)}</span>}
         {sums.owed > 0 && <span className="v4-pill owed"><Icon name="clock" size={14} />{tr({ en: "To pay", hi: "Dena", mr: "द्यायचे", kn: "ಕೊಡಬೇಕು", ta: "கொடுக்க வேண்டும்", te: "ఇవ్వాలి" })} ₹{formatINR(sums.owed)}</span>}
       </div>
 
@@ -166,52 +172,102 @@ export function ItemList({ items }: { items: LineItem[] }) {
   );
 }
 
+const DIRECTION: Record<RecordRow["direction"], Record<string, string>> = {
+  in: { en: "Money came in", hi: "Paise aaye", mr: "पैसे आले", kn: "ಹಣ ಬಂತು", ta: "பணம் வந்தது", te: "డబ్బు వచ్చింది" },
+  out: { en: "Money went out", hi: "Paise gaye", mr: "पैसे गेले", kn: "ಹಣ ಹೋಯ್ತು", ta: "பணம் போனது", te: "డబ్బు వెళ్ళింది" },
+  owed: { en: "Not paid yet", hi: "Abhi diya/liya nahi", mr: "अजून दिले/घेतले नाही", kn: "ಇನ್ನೂ ಕೊಟ್ಟಿಲ್ಲ/ತೆಗೆದುಕೊಂಡಿಲ್ಲ", ta: "இன்னும் கொடுக்கவில்லை/வாங்கவில்லை", te: "ఇంకా ఇవ్వలేదు/తీసుకోలేదు" },
+  none: { en: "No money", hi: "Paisa nahi", mr: "पैसे नाहीत", kn: "ಹಣವಿಲ್ಲ", ta: "பணம் இல்லை", te: "డబ్బు లేదు" },
+};
+/** The notes kept in a record's history, in her words. */
+const NOTE: Record<string, Record<string, string>> = {
+  deleted: { en: "Deleted", hi: "Hataya", mr: "काढले", kn: "ಅಳಿಸಲಾಯಿತು", ta: "நீக்கப்பட்டது", te: "తొలగించారు" },
+  restored: { en: "Brought back", hi: "Wapas laaya", mr: "परत आणले", kn: "ಮರಳಿ ತರಲಾಯಿತು", ta: "மீட்டெடுக்கப்பட்டது", te: "తిరిగి తెచ్చారు" },
+  "edited by hand": { en: "Changed by hand", hi: "Haath se badla", mr: "हाताने बदलले", kn: "ಕೈಯಿಂದ ಬದಲಿಸಲಾಯಿತು", ta: "கையால் மாற்றப்பட்டது", te: "చేతితో మార్చారు" },
+  "confirmed by tap": { en: "Confirmed with a tap", hi: "Tap se pakka kiya", mr: "टॅपने पक्के केले", kn: "ಟ್ಯಾಪ್‌ನಿಂದ ಖಚಿತಪಡಿಸಲಾಯಿತು", ta: "தட்டி உறுதி செய்யப்பட்டது", te: "ట్యాప్‌తో నిర్ధారించారు" },
+  correction: { en: "Corrected", hi: "Sudhaara", mr: "दुरुस्त केले", kn: "ಸರಿಪಡಿಸಲಾಯಿತು", ta: "திருத்தப்பட்டது", te: "సరిచేశారు" },
+  amount: { en: "Amount changed", hi: "Rakam badli", mr: "रक्कम बदलली", kn: "ಮೊತ್ತ ಬದಲಾಯಿತು", ta: "தொகை மாறியது", te: "మొత్తం మారింది" },
+  household_id: { en: "Person changed", hi: "Vyakti badla", mr: "व्यक्ती बदलली", kn: "ವ್ಯಕ್ತಿ ಬದಲಾಯಿತು", ta: "நபர் மாறினார்", te: "వ్యక్తి మారారు" },
+};
+const inrOrDash = (n: number | null | undefined) => (n == null ? "—" : `₹${formatINR(n)}`);
+
+/** One entry in full (blueprint Screen 19): what, who, how much and which way, when it happened and when it was
+ *  written, the items, her own words (never changed), every change since, and Delete or Restore. */
 function RecordDetail({ r, close }: { r: RecordRow; close: () => void }) {
   const l = getUi();
   const [amount, setAmount] = useState(String(r.amount ?? ""));
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
   const original = useLiveQuery(async () => {
     if (r.source === "ledger") return db.ledger.get(r.id);
     if (r.source === "entry") return db.entries.get(r.id);
     if (r.source === "salary") return db.payments.get(r.id);
     return db.services.get(r.id);
   }, [r.key]);
-  const history = (original as { history?: { at: string; note: string; amount?: number }[] } | undefined)?.history ?? [];
+  const history = [...((original as { history?: { at: string; note: string; amount?: number }[] } | undefined)?.history ?? [])].reverse();
   const del = async () => {
-    if (r.source === "ledger") await (r.deleted ? restoreLedger(r.id) : deleteLedger(r.id));
-    if (r.source === "entry") await (r.deleted ? restoreEntry(r.id) : deleteEntry(r.id));
-    if (r.source === "salary") await (r.deleted ? restorePayment(r.id) : deletePayment(r.id));
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (r.source === "ledger") await (r.deleted ? restoreLedger(r.id) : deleteLedger(r.id));
+      if (r.source === "entry") await (r.deleted ? restoreEntry(r.id) : deleteEntry(r.id));
+      if (r.source === "salary") await (r.deleted ? restorePayment(r.id) : deletePayment(r.id));
+      if (r.source === "service") await (r.deleted ? restoreService(r.id) : deleteService(r.id));
+    } finally { setBusy(false); }
   };
   const who = r.partyId ? <a href={`#/people/${encodeURIComponent(r.partyId)}`}>{r.partyName}</a> : r.jobKey ? <a href={`#/people/job/${encodeURIComponent(r.jobKey)}`}>{r.partyName}</a> : r.partyName;
+  const label = (x: Record<string, string>) => tr(x as Record<ScreenLang, string>);
+  const jobLeft = r.kind === "job" && r.charged != null ? Math.max(0, r.charged - (r.amount ?? 0)) : null;
   return (
     <div className="v4-page" data-testid="record-detail">
       <button className="v4-back" onClick={close}><Icon name="left" size={20} />{tr({ en: "All entries", hi: "Saari entries", mr: "सर्व नोंदी", kn: "ಎಲ್ಲಾ ನಮೂದುಗಳು", ta: "எல்லாப் பதிவுகளும்", te: "అన్ని నమోదులు" })}</button>
-      <section className="v4-card v4-detail">
+      {r.deleted && (
+        <p className="v4-note warn" role="status" data-testid="detail-deleted-note"><Icon name="trash" size={18} />{tr({ en: "Deleted: it is not counted anywhere. Restore brings it back.", hi: "Hatai gayi: kisi hisaab mein nahi gini jaati. Wapas laao se wapas aa jaayegi.", mr: "काढली: कुठेही मोजली जात नाही. परत आणा ने परत येईल.", kn: "ಅಳಿಸಲಾಗಿದೆ: ಎಲ್ಲೂ ಲೆಕ್ಕಕ್ಕೆ ಬರುವುದಿಲ್ಲ. ಮರಳಿ ತನ್ನಿ ಒತ್ತಿದರೆ ವಾಪಸ್ ಬರುತ್ತದೆ.", ta: "நீக்கப்பட்டது: எங்கும் கணக்கில் இல்லை. மீட்டெடு மூலம் திரும்ப வரும்.", te: "తొలగించారు: ఎక్కడా లెక్కలోకి రాదు. తిరిగి తెచ్చు తో మళ్ళీ వస్తుంది." })}</p>
+      )}
+      <section className={`v4-card v4-detail ${r.deleted ? "is-deleted" : ""}`}>
         <div className="v4-entry-top">
           <KindBadge kind={BADGE[r.kind]} size={56} />
           <div>
-            <p className="v4-entry-what">{KIND_LABEL[r.kind][l]}</p>
-            <p className={`v4-entry-amt amt ${r.direction === "none" ? "" : r.direction}`}>{r.amount == null ? "—" : `₹${formatINR(r.amount)}`}</p>
+            <p className="v4-entry-what" data-testid="detail-kind">{KIND_LABEL[r.kind][l]}</p>
+            <p className={`v4-entry-amt amt ${r.direction === "none" ? "" : r.direction}`} data-testid="detail-amount-big">{r.amount == null ? (r.kind === "job" ? inrOrDash(r.charged) : "—") : `${r.direction === "out" ? "−" : r.direction === "in" ? "+" : ""}₹${formatINR(r.amount)}`}</p>
+            <p className="v4-entry-dir" data-testid="detail-direction">{label(DIRECTION[r.direction])}</p>
           </div>
         </div>
         <dl className="v4-dl">
           <dt>{tr({ en: "Who", hi: "Kaun", mr: "कोण", kn: "ಯಾರು", ta: "யார்", te: "ఎవరు" })}</dt><dd>{who}</dd>
-          <dt>{tr({ en: "When", hi: "Kab", mr: "केव्हा", kn: "ಯಾವಾಗ", ta: "எப்போது", te: "ఎప్పుడు" })}</dt><dd data-testid="detail-when">{fmtDate(r.date)}{r.time ? `, ${fmtTime(r.time)}` : ""}</dd>
-          {r.later && r.createdAt && <><dt>{tr({ en: "Written down", hi: "Likha gaya", mr: "लिहिले", kn: "ಬರೆದದ್ದು", ta: "எழுதியது", te: "రాసింది" })}</dt><dd className="v4-dd-quiet">{stamp(r.createdAt)}</dd></>}
+          <dt>{tr({ en: "When it happened", hi: "Kab hua", mr: "केव्हा झाले", kn: "ಯಾವಾಗ ಆಯ್ತು", ta: "எப்போது நடந்தது", te: "ఎప్పుడు జరిగింది" })}</dt><dd data-testid="detail-when">{fmtDate(r.date)}{r.time ? `, ${fmtTime(r.time)}` : ""}</dd>
+          {r.createdAt && <><dt>{tr({ en: "Written down", hi: "Kab likha", mr: "केव्हा लिहिले", kn: "ಯಾವಾಗ ಬರೆದದ್ದು", ta: "எப்போது எழுதியது", te: "ఎప్పుడు రాసింది" })}</dt><dd className={r.later ? "" : "v4-dd-quiet"} data-testid="detail-written">{stamp(r.createdAt)}</dd></>}
           {r.items?.length ? <><dt>{tr({ en: "What", hi: "Kya", mr: "काय", kn: "ಏನು", ta: "என்ன", te: "ఏమి" })}</dt><dd><ItemList items={r.items} /></dd></> : null}
-          {(r.kind === "credit" || r.kind === "sale") && <>
-            {r.kind === "sale" && <><dt>{tr({ en: "Price", hi: "Keemat", mr: "किंमत", kn: "ಬೆಲೆ", ta: "விலை", te: "ధర" })}</dt><dd>{r.charged == null ? "—" : `₹${formatINR(r.charged)}`}</dd></>}
-            <dt>{tr({ en: "Paid now", hi: "Abhi mile", mr: "आता मिळाले", kn: "ಈಗ ಬಂತು", ta: "இப்போது கிடைத்தது", te: "ఇప్పుడు వచ్చింది" })}</dt><dd>{r.kind === "sale" ? (r.amount == null ? "—" : `₹${formatINR(r.amount)}`) : `₹${formatINR((r.charged ?? 0) - (r.left ?? 0))}`}</dd>
-            {r.kind === "credit" && <><dt>{tr({ en: "Still to get", hi: "Lena baaki", mr: "घेणे बाकी", kn: "ಇನ್ನೂ ಬರಬೇಕು", ta: "இன்னும் வர வேண்டும்", te: "ఇంకా రావాలి" })}</dt><dd className="amt owed">₹{formatINR(r.left ?? 0)}</dd></>}
+          {r.kind === "credit" && <>
+            <dt>{tr({ en: "Credit given", hi: "Udhaar diya", mr: "उधारी दिली", kn: "ಸಾಲ ಕೊಟ್ಟಿದ್ದು", ta: "கொடுத்த கடன்", te: "ఇచ్చిన అప్పు" })}</dt><dd>{inrOrDash(r.charged)}</dd>
+            <dt>{tr({ en: "Paid back on it", hi: "Is par wapas mila", mr: "यावर परत मिळाले", kn: "ಇದಕ್ಕೆ ವಾಪಸ್ ಬಂದಿದ್ದು", ta: "இதற்குத் திரும்ப வந்தது", te: "దీనికి తిరిగి వచ్చింది" })}</dt><dd>₹{formatINR((r.charged ?? 0) - (r.left ?? 0))}</dd>
+            <dt>{tr({ en: "Still to get", hi: "Lena baaki", mr: "घेणे बाकी", kn: "ಇನ್ನೂ ಬರಬೇಕು", ta: "இன்னும் வர வேண்டும்", te: "ఇంకా రావాలి" })}</dt><dd className="amt owed" data-testid="detail-left">₹{formatINR(r.left ?? 0)}</dd>
           </>}
-          {r.kind === "job" && <><dt>{tr({ en: "Price", hi: "Keemat", mr: "किंमत", kn: "ಬೆಲೆ", ta: "விலை", te: "ధర" })}</dt><dd>{r.charged == null ? "—" : `₹${formatINR(r.charged)}`}</dd></>}
-          {r.kind === "to_pay" && <><dt>{tr({ en: "Still to pay", hi: "Dena baaki", mr: "द्यायचे बाकी", kn: "ಇನ್ನೂ ಕೊಡಬೇಕು", ta: "இன்னும் கொடுக்க வேண்டும்", te: "ఇంకా ఇవ్వాలి" })}</dt><dd>₹{formatINR(r.left ?? 0)}</dd></>}
+          {(r.kind === "job" || r.kind === "sale") && <>
+            <dt>{tr({ en: "Price", hi: "Keemat", mr: "किंमत", kn: "ಬೆಲೆ", ta: "விலை", te: "ధర" })}</dt><dd>{inrOrDash(r.charged)}</dd>
+            <dt>{tr({ en: "Received", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದ್ದು", ta: "கிடைத்தது", te: "వచ్చింది" })}</dt><dd>{inrOrDash(r.amount)}</dd>
+            {jobLeft != null && jobLeft > 0 && <><dt>{tr({ en: "Still to get", hi: "Lena baaki", mr: "घेणे बाकी", kn: "ಇನ್ನೂ ಬರಬೇಕು", ta: "இன்னும் வர வேண்டும்", te: "ఇంకా రావాలి" })}</dt><dd className="amt owed" data-testid="detail-left">₹{formatINR(jobLeft)}</dd></>}
+          </>}
+          {r.kind === "to_pay" && <><dt>{tr({ en: "Still to pay", hi: "Dena baaki", mr: "द्यायचे बाकी", kn: "ಇನ್ನೂ ಕೊಡಬೇಕು", ta: "இன்னும் கொடுக்க வேண்டும்", te: "ఇంకా ఇవ్వాలి" })}</dt><dd className="amt owed" data-testid="detail-left">₹{formatINR(r.left ?? 0)}</dd></>}
           <dt>{tr({ en: "Status", hi: "Sthiti", mr: "स्थिती", kn: "ಸ್ಥಿತಿ", ta: "நிலை", te: "స్థితి" })}</dt>
-          <dd>{r.deleted ? tr({ en: "Deleted", hi: "Hatai gayi", mr: "काढली", kn: "ಅಳಿಸಲಾಗಿದೆ", ta: "நீக்கப்பட்டது", te: "తొలగించబడింది" }) : r.confirmed ? tr({ en: "Saved", hi: "Save hai", mr: "जतन", kn: "ಉಳಿಸಲಾಗಿದೆ", ta: "சேமிக்கப்பட்டது", te: "సేవ్ అయింది" }) : tr({ en: "Not confirmed", hi: "Pakki nahi", mr: "पक्की नाही", kn: "ಖಚಿತಪಡಿಸಿಲ್ಲ", ta: "உறுதி செய்யவில்லை", te: "నిర్ధారించలేదు" })}</dd>
+          <dd data-testid="detail-status">{r.deleted ? tr({ en: "Deleted", hi: "Hatai gayi", mr: "काढली", kn: "ಅಳಿಸಲಾಗಿದೆ", ta: "நீக்கப்பட்டது", te: "తొలగించబడింది" }) : r.confirmed ? tr({ en: "Saved", hi: "Save hai", mr: "जतन", kn: "ಉಳಿಸಲಾಗಿದೆ", ta: "சேமிக்கப்பட்டது", te: "సేవ్ అయింది" }) : tr({ en: "Not confirmed: not counted yet", hi: "Pakki nahi: abhi gini nahi jaati", mr: "पक्की नाही: अजून मोजली नाही", kn: "ಖಚಿತಪಡಿಸಿಲ್ಲ: ಇನ್ನೂ ಲೆಕ್ಕಕ್ಕಿಲ್ಲ", ta: "உறுதி இல்லை: இன்னும் கணக்கில் இல்லை", te: "నిర్ధారించలేదు: ఇంకా లెక్కలోకి రాలేదు" })}</dd>
         </dl>
-        <p className="v4-group-title" style={{ margin: "14px 0 6px" }}>{tr({ en: "What you said", hi: "Aapne kya kaha", mr: "तुम्ही काय म्हणालात", kn: "ನೀವು ಹೇಳಿದ್ದು", ta: "நீங்கள் சொன்னது", te: "మీరు చెప్పింది" })}</p>
-        <blockquote className="v4-quote">{r.raw ? `“${r.raw}”` : "—"}</blockquote>
-        {history.length > 0 && <ul className="v4-fine">{history.map((h, i) => <li key={i}>{stamp(h.at)} · {h.note}{h.amount != null ? ` (₹${h.amount})` : ""}</li>)}</ul>}
+
+        <p className="v4-group-title" style={{ margin: "16px 0 6px" }}>{tr({ en: "What you said", hi: "Aapne kya kaha", mr: "तुम्ही काय म्हणालात", kn: "ನೀವು ಹೇಳಿದ್ದು", ta: "நீங்கள் சொன்னது", te: "మీరు చెప్పింది" })}</p>
+        <blockquote className="v4-quote" data-testid="detail-words">{r.raw && !r.raw.startsWith("(") ? `“${r.raw}”` : tr({ en: "Written by tapping, not spoken.", hi: "Tap karke likha, bola nahi.", mr: "टॅप करून लिहिले, बोलले नाही.", kn: "ಟ್ಯಾಪ್ ಮಾಡಿ ಬರೆದದ್ದು, ಹೇಳಿದ್ದಲ್ಲ.", ta: "தட்டி எழுதியது, சொன்னது அல்ல.", te: "ట్యాప్ చేసి రాసింది, చెప్పింది కాదు." })}</blockquote>
+        <p className="v4-fine">{tr({ en: "Your words are kept as you said them, even if the entry is changed.", hi: "Aapke shabd waise hi rakhe jaate hain, entry badle tab bhi.", mr: "तुमचे शब्द तसेच ठेवले जातात, नोंद बदलली तरी.", kn: "ನಮೂದು ಬದಲಾದರೂ ನಿಮ್ಮ ಮಾತುಗಳು ಹಾಗೆಯೇ ಇರುತ್ತವೆ.", ta: "பதிவு மாறினாலும் உங்கள் வார்த்தைகள் அப்படியே இருக்கும்.", te: "నమోదు మారినా మీ మాటలు అలాగే ఉంటాయి." })}</p>
+
+        <p className="v4-group-title" style={{ margin: "16px 0 6px" }}>{tr({ en: "Changes", hi: "Badlav", mr: "बदल", kn: "ಬದಲಾವಣೆಗಳು", ta: "மாற்றங்கள்", te: "మార్పులు" })}</p>
+        {history.length === 0
+          ? <p className="v4-fine" data-testid="detail-no-changes">{tr({ en: "No changes since it was saved.", hi: "Save hone ke baad koi badlav nahi.", mr: "जतन झाल्यापासून बदल नाही.", kn: "ಉಳಿಸಿದ ನಂತರ ಯಾವ ಬದಲಾವಣೆಯೂ ಇಲ್ಲ.", ta: "சேமித்த பிறகு மாற்றம் இல்லை.", te: "సేవ్ అయిన తర్వాత మార్పులు లేవు." })}</p>
+          : <ul className="v4-history" data-testid="detail-history">
+              {history.map((h, i) => (
+                <li key={i}>
+                  <span className="v4-history-when">{stamp(h.at)}</span>
+                  <span>{NOTE[h.note] ? label(NOTE[h.note]) : h.note}{h.amount != null && h.amount !== r.amount ? ` · ${tr({ en: "was", hi: "pehle", mr: "आधी", kn: "ಹಿಂದೆ", ta: "முன்பு", te: "ముందు" })} ₹${formatINR(h.amount)}` : ""}</span>
+                </li>
+              ))}
+            </ul>}
+
         {r.source === "ledger" && !r.deleted && (
           <form className="v4-inline-form" onSubmit={async (e) => { e.preventDefault(); const n = Math.round(Number(amount)); if (n > 0) { await editLedger(r.id, { amount: n }, "edited by hand"); setSaved(true); } }}>
             <label className="field">{tr({ en: "Correct the amount", hi: "Rakam sudhaarein", mr: "रक्कम दुरुस्त करा", kn: "ಮೊತ್ತ ಸರಿಪಡಿಸಿ", ta: "தொகையைத் திருத்து", te: "మొత్తం సరిచేయి" })}
@@ -220,11 +276,10 @@ function RecordDetail({ r, close }: { r: RecordRow; close: () => void }) {
             <button className="v4-btn primary" type="submit" data-testid="detail-save"><Icon name="check" size={18} />{saved ? tr({ en: "Saved", hi: "Save ho gaya", mr: "जतन झाले", kn: "ಉಳಿಸಲಾಗಿದೆ", ta: "சேமிக்கப்பட்டது", te: "సేవ్ అయింది" }) : tr({ en: "Save", hi: "Save", mr: "जतन", kn: "ಉಳಿಸಿ", ta: "சேமி", te: "సేవ్ చేయి" })}</button>
           </form>
         )}
-        {r.source !== "service" && (
-          <button className={`v4-btn block ${r.deleted ? "" : "danger"}`} style={{ marginTop: 12 }} onClick={() => void del()}>
-            <Icon name={r.deleted ? "replay" : "trash"} size={18} />{r.deleted ? tr({ en: "Restore", hi: "Wapas laao", mr: "परत आणा", kn: "ಮರಳಿ ತನ್ನಿ", ta: "மீட்டெடு", te: "తిరిగి తెచ్చు" }) : tr({ en: "Delete", hi: "Hatao", mr: "काढा", kn: "ಅಳಿಸಿ", ta: "நீக்கு", te: "తొలగించు" })}
-          </button>
-        )}
+        <button className={`v4-btn block ${r.deleted ? "primary" : "danger"}`} style={{ marginTop: 14 }} onClick={() => void del()} disabled={busy} data-testid={r.deleted ? "detail-restore" : "detail-delete"}>
+          <Icon name={r.deleted ? "replay" : "trash"} size={18} />{r.deleted ? tr({ en: "Restore", hi: "Wapas laao", mr: "परत आणा", kn: "ಮರಳಿ ತನ್ನಿ", ta: "மீட்டெடு", te: "తిరిగి తెచ్చు" }) : tr({ en: "Delete", hi: "Hatao", mr: "काढा", kn: "ಅಳಿಸಿ", ta: "நீக்கு", te: "తొలగించు" })}
+        </button>
+        {!r.deleted && <p className="v4-fine">{tr({ en: "A deleted entry is kept and can be brought back.", hi: "Hatai hui entry rakhi jaati hai, wapas laa sakte hain.", mr: "काढलेली नोंद ठेवली जाते, परत आणता येते.", kn: "ಅಳಿಸಿದ ನಮೂದು ಉಳಿಯುತ್ತದೆ, ಮರಳಿ ತರಬಹುದು.", ta: "நீக்கிய பதிவு வைக்கப்படும், திரும்பக் கொண்டு வரலாம்.", te: "తొలగించిన నమోదు ఉంటుంది, తిరిగి తేవచ్చు." })}</p>}
       </section>
     </div>
   );

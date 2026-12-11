@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import type { useConversation } from "../useConversation";
 import { db } from "../lib/db";
 import { getUi, t } from "../lib/i18n";
-import { completeRow, copy, type ServiceJob, type ServiceRow } from "../lib/services";
+import { completeRow, copy, copyWord, type ServiceJob, type ServiceRow } from "../lib/services";
 import { formatINR } from "../lib/numbers";
 import { VoiceLine } from "./DraftCard";
 
@@ -13,11 +13,11 @@ function Fields({ row, change }: { row: ServiceRow; change: (r: ServiceRow) => v
   const l = getUi();
   return <div className="job-fields">
     <label>{copy.name[l]}<input value={row.name} onChange={e => change({ ...row, name: e.target.value })} /></label>
-    <div className="job-money">{(["charged", "received"] as const).map(k => <label key={k}>{copy[k][l]} (₹)
+    <div className="job-money">{(["charged", "received"] as const).map(k => <label key={k}>{copyWord(k, l)} (₹)
       <input type="number" min="0" step="1" inputMode="numeric" value={row[k] ?? ""} onChange={e => change({ ...row, [k]: e.target.value === "" ? null : Number(e.target.value) })} />
     </label>)}</div>
-    {row.unspecified !== null && <div className="job-choice"><strong>₹{formatINR(row.unspecified)} · {copy.unspecified[l]}</strong>
-      {(["charged", "received"] as const).map(k => <button className="small-btn" key={k} onClick={() => change({ ...row, [k]: row.unspecified, unspecified: null })}>{copy[k][l]}</button>)}
+    {row.unspecified !== null && <div className="job-choice"><strong>₹{formatINR(row.unspecified)} · {copyWord("unspecified", l)}</strong>
+      {(["charged", "received"] as const).map(k => <button className="small-btn" key={k} onClick={() => change({ ...row, [k]: row.unspecified, unspecified: null })}>{copyWord(k, l)}</button>)}
     </div>}
   </div>;
 }
@@ -32,8 +32,8 @@ export function BatchReview({ convo }: { convo: Convo }) {
     <h2 tabIndex={-1} ref={heading}>{copy.review[l]}</h2>
     <label className="field">{copy.date[l]}<input type="date" value={batch.date} disabled={busy} onChange={e => convo.editBatch({ ...batch, date: e.target.value })} /></label>
     <table className="jobs-table"><thead><tr><th scope="col">{copy.name[l]}</th>
-      {(["charged", "received"] as const).filter(k => batch.rows.some(r => r[k] !== null)).map(k => <th key={k} scope="col">{copy[k][l]}</th>)}
-      {batch.rows.some(r => r.unspecified !== null) && <th scope="col">{copy.unspecified[l]}</th>}
+      {(["charged", "received"] as const).filter(k => batch.rows.some(r => r[k] !== null)).map(k => <th key={k} scope="col">{copyWord(k, l)}</th>)}
+      {batch.rows.some(r => r.unspecified !== null) && <th scope="col">{copyWord("unspecified", l)}</th>}
     </tr></thead><tbody>{batch.rows.map((row, i) => <tr key={i}>
       <th scope="row"><button className="job-edit" aria-label={copy.edit[l] + " " + (row.name || String(i + 1))} aria-expanded={editing === i} disabled={busy} onClick={() => setEditing(editing === i ? null : i)}>{row.name || copy.name[l]} <small>{copy.edit[l]}</small></button></th>
       {(["charged", "received", "unspecified"] as const).filter(k => batch.rows.some(r => r[k] !== null)).map(k => <td key={k}>{row[k] === null ? "—" : "₹" + formatINR(row[k]!)}</td>)}
@@ -44,7 +44,7 @@ export function BatchReview({ convo }: { convo: Convo }) {
     </fieldset>}
     <button className="small-btn" disabled={busy} onClick={() => { setEditing(batch.rows.length); convo.editBatch({ ...batch, rows: [...batch.rows, emptyJob()] }); }}>+ {copy.add[l]}</button>
     <div className="job-totals">{(["charged", "received"] as const).filter(k => batch.rows.some(r => r[k] !== null)).map(k =>
-      <div key={k}>{copy.total[l]} · {copy[k][l]} <strong>₹{formatINR(batch.rows.reduce((sum, r) => sum + (r[k] ?? 0), 0))}</strong></div>)}</div>
+      <div key={k}>{copyWord("total", l)} · {copyWord(k, l)} <strong>₹{formatINR(batch.rows.reduce((sum, r) => sum + (r[k] ?? 0), 0))}</strong></div>)}</div>
     <VoiceLine voice={convo.voice} />
     {convo.saveState === "failed" && <p role="alert">{t("saveFailed")}</p>}
     <div className="row wrap"><button className="big-btn yes" data-testid="confirm" disabled={busy || !batch.date || !batch.rows.every(completeRow)} onClick={() => void convo.confirmPending()}>{busy ? t("saving") : t("confirmSave")}</button>
@@ -56,13 +56,13 @@ export function BatchReview({ convo }: { convo: Convo }) {
 export function ServiceHistory() {
   const l = getUi();
   const [limit, setLimit] = useState(15);
-  const jobs = useLiveQuery(() => db.services.orderBy("date").reverse().limit(limit + 1).toArray(), [limit], []);
+  const jobs = useLiveQuery(() => db.services.orderBy("date").reverse().filter((j) => !j.deleted).limit(limit + 1).toArray(), [limit], []);
   const [edit, setEdit] = useState<ServiceJob | null>(null);
   const [error, setError] = useState(false);
   if (!jobs.length) return null;
   return <details className="card job-history"><summary>{copy.history[l]}</summary>
     {jobs.slice(0, limit).map(j => <article key={j.id}><strong>{j.name}</strong> <time>{j.date}</time>
-      <p>{(["charged", "received"] as const).filter(k => j[k] !== null).map(k => copy[k][l] + " ₹" + formatINR(j[k]!)).join(" · ")}</p>
+      <p>{(["charged", "received"] as const).filter(k => j[k] !== null).map(k => copyWord(k, l) + " ₹" + formatINR(j[k]!)).join(" · ")}</p>
       <button className="small-btn" onClick={() => { setEdit(j); setError(false); }}>{copy.edit[l]} {j.name}</button>
       {edit?.id === j.id && <div><p>{j.raw}</p><Fields row={edit} change={r => setEdit({ ...edit, ...r })} />
         <label>{copy.date[l]}<input type="date" value={edit.date} onChange={e => setEdit({ ...edit, date: e.target.value })} /></label>

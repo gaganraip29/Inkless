@@ -106,15 +106,15 @@ try {
   await call("Page.navigate", { url });
 
   // Sign-up: Hindi speaker, a kirana shop with a credit book, who also works at houses.
-  await wait("!!" + sel(test("spoken-hi")), "onboarding");
-  await click(test("spoken-hi")); await click(test("ob-next-1"));
+  await wait("!!" + sel(test("ob-welcome")), "onboarding");
+  await click(test("ob-welcome")); await click(test("spoken-hi")); await click(test("ob-next-1"));
   await wait("!!(" + sel(test("ob-next-account")) + "||" + sel(test("cat-kirana")) + ")");
   if (await run("!!" + sel(test("ob-next-account")))) await click(test("ob-next-account"));
   await click(test("cat-kirana")); await click(test("cat-house_help")); await click(test("ob-next-work"));
   await wait("!!(" + sel(test("ob-skip")) + "||" + sel(test("start")) + ")"); if (await run("!!" + sel(test("ob-skip")))) await click(test("ob-skip")); await click(test("start"));
   await wait("!!" + sel(test("mic")), "diary");
   // A Sarvam key on the phone (any text: the test answers for Sarvam).
-  await run("location.hash='#/settings'"); await wait("!!" + sel(test("sarvam-key")), "settings");
+  await run("location.hash='#/helper'"); await wait("!!" + sel(test("sarvam-key")), "helper");
   await fill(test("sarvam-key"), "sk_test_agent_only"); await click(test("save-keys")); await sleep(300);
   await run("location.hash='#/'"); await sleep(300);
 
@@ -124,7 +124,7 @@ try {
   const card = await run("document.querySelector('[data-testid=\"draft\"]')?.innerText ?? document.body.innerText.slice(0, 600)");
   check(/Udhaar diya|Credit given \(they owe you\)/.test(card), "the card says 'Credit given (they owe you)' / 'Udhaar diya'", card);
   check(await run("!!" + sel(test("save-draft"))), "the card has a 'Haan, save karo' button");
-  check((await run("window.agentCalls.length")) === 1 && (await run("window.agentCalls[0].tools")) === 14, "one agent call with the 14 tools");
+  check((await run("window.agentCalls.length")) === 1 && (await run("window.agentCalls[0].tools")) === 13, "one agent call with the 13 tools");
   check((await run("window.agentCalls[0].system")).includes("credit book"), "the agent was told she keeps a credit book");
   r = await say("haan");
   check(/लिख लिया/.test(r) && /(पाँच|पांच) सौ/.test(r) && /लेने बाकी/.test(r), "saved; says Ramesh still owes ₹500", r);
@@ -135,7 +135,8 @@ try {
   console.log("Paid back");
   r = await say("Ramesh ne 200 lauta diye");
   check(/मिले/.test(r) && /दो सौ/.test(r), "read back as money received", r);
-  await click(test("save-draft")); await wait(`window.spokenLog.slice(-1)[0]?.text.includes('तीन सौ')`, "balance after paying back");
+  // The read-back already says the new balance, so wait for the next thing said (the save), not for the words.
+  { const n = await run("window.spokenLog.length"); await click(test("save-draft")); await wait(`window.spokenLog.length > ${n}`, "balance after paying back"); }
   check(/तीन सौ रुपये लेने बाकी/.test(await lastSpoken()), "the tap saves; says ₹300 still to get", await lastSpoken());
 
   console.log("Who owes me");
@@ -205,9 +206,10 @@ try {
   const sharma = (await households()).find((h) => h.name === "Sharma ji");
   check(sharma && sharma.pay === 3000 && sharma.role === "employer", "Sharma ji added, ₹3,000 a month", JSON.stringify(sharma));
   r = await say("Sharma ji ko hisaab WhatsApp pe bhej do");
-  await wait("location.hash.startsWith('#/people/')", "her page");
+  await wait("location.hash.startsWith('#/send/')", "the message preview");
   await wait("!!" + sel(test("wa-panel")), "the WhatsApp number form");
-  check(/व्हाट्सऐप/.test(r), "opens Sharma ji's page and asks for the WhatsApp number (first time)", r);
+  check(/व्हाट्सऐप/.test(r) && !/खोल रही/.test(r), "shows Sharma ji's message first and asks for the WhatsApp number (first time); never says WhatsApp is opening", r);
+  check(!!(await run(sel(test("summary")) + "?.textContent")), "the exact message is on screen before WhatsApp opens");
   await run("location.hash='#/'"); await sleep(300);
 
   console.log("The model fails: the rules take over");
@@ -215,7 +217,9 @@ try {
   const calls = await run("window.agentCalls.length");
   r = await say("Ramesh ne 50 lauta diye");
   check((await run("window.agentCalls.length")) === calls + 1, "the agent was tried once (no retry)");
-  check(/पचास/.test(r) && /मिले/.test(r) && !/कीमत/.test(r), "the offline rules read it as paid back (not 'price or received?')", r);
+  // Ramesh has two udhaar open, so the app asks which one the ₹50 is for; "sab" lets it clear the oldest first.
+  check(/पचास/.test(r) && (/मिले/.test(r) || /किसके लिए/.test(r)) && !/कीमत/.test(r), "the offline rules read it as paid back (not 'price or received?')", r);
+  if (/किसके लिए/.test(r)) { r = await say("sab"); check(/मिले/.test(r), "'sab': the money is read back as received", r); }
   r = await say("haan");
   check(/तीन सौ पचास रुपये लेने बाकी/.test(r), "saved; Ramesh now owes ₹350", r);
   r = await say("Kiran ne 250 udhaar liya");
@@ -228,7 +232,7 @@ try {
   check(r.length > 0 && !(await run("!!" + sel(test("save-draft")))), "nothing to save; she gets a hint instead", r);
 
   console.log("Chose Kannada, speaks Hinglish: 'Always answer in this language'");
-  await run("location.hash='#/settings'"); await click(test("set-spoken-kn")); await click(test("reply-lock")); await sleep(300);
+  await run("location.hash='#/language'"); await click(test("set-spoken-kn")); await click(test("reply-lock")); await sleep(300);
   check(await run("localStorage.getItem('mh.replyLock') === '1'"), "the switch is saved");
   await run("location.hash='#/'"); await sleep(300);
   await run(`window.MODEL["Ramesh ne 100 aur liye"] = ${JSON.stringify([tc("credit_given", { party: "Ramesh", amount: 100 })])}`);
@@ -236,7 +240,7 @@ try {
   const lockLang = (await run("window.spokenLog.slice(-1)[0]")).lang;
   check(lockLang.startsWith("kn") && /ಸಾಲ/.test(r), "Hinglish in, Kannada out", lockLang + " " + r);
   await say("cancel");
-  await run("location.hash='#/settings'"); await click(test("reply-lock")); await click(test("set-spoken-hi")); await run("location.hash='#/'"); await sleep(300);
+  await run("location.hash='#/language'"); await click(test("reply-lock")); await click(test("set-spoken-hi")); await run("location.hash='#/'"); await sleep(300);
 
   console.log(`Agent: ${(await run("window.agentCalls.length"))} model calls, every check passed.`);
 } finally {

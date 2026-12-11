@@ -76,7 +76,7 @@ try {
     Object.defineProperty(window,'SpeechRecognition',{value:Recognition});
   `});
   await call("Page.navigate", { url: url + "/?ui=v3" }); // the classic layout (the single-mic layout has scripts/test-v4.mjs)
-  await click(test("spoken-hi")); await click(test("ob-next-1"));
+  await click(test("ob-welcome")); await click(test("spoken-hi")); await click(test("ob-next-1"));
   // Sign-up asks for an account only when a cloud project is set; then the kind of work; then the houses (skipped).
   await wait("!!(" + sel(test("ob-next-account")) + "||" + sel(test("cat-house_help")) + ")");
   if (await run("!!" + sel(test("ob-next-account")))) await click(test("ob-next-account"));

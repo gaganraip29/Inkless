@@ -56,14 +56,3 @@ export async function pickContactNumber(): Promise<{ phone: string; name: string
   const [c] = await nav.contacts.select(["tel", "name"], { multiple: false });
   return c?.tel?.[0] ? { phone: c.tel[0], name: c.name?.[0] ?? "" } : null;
 }
-
-// "Sharma ji ko hisaab WhatsApp karo": the assistant opens her page and asks it to send, once.
-let sendRequest: { id: string; at: number } | null = null;
-export function requestSend(id: string): void { sendRequest = { id, at: Date.now() }; }
-/** True once, on the page of the person she asked to send to (within 10 s). */
-export function takeSendRequest(id: string): boolean {
-  const r = sendRequest;
-  if (!r || r.id !== id || Date.now() - r.at > 10_000) return false;
-  sendRequest = null;
-  return true;
-}

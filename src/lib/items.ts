@@ -287,7 +287,8 @@ export function itemsText(items: LineItem[], l: ScreenLang, speech = false, with
 
 /** "2 × Bun maska · 1 × Chai" for lists on screen. */
 export function itemsLine(items: LineItem[] | undefined): string {
-  return (items ?? []).map((x) => `${x.qty != null ? `${fmtQty(x.qty)}${x.unit ? " " + x.unit : ""} × ` : ""}${x.name}${x.price != null ? ` ₹${formatINR(x.price)}` : ""}`).join(" · ");
+  // Non-breaking spaces keep "1 × Chai" and "Chai ₹20" on one line on a narrow screen; items break only at " · ".
+  return (items ?? []).map((x) => `${x.qty != null ? `${fmtQty(x.qty)}${x.unit ? "\u00a0" + x.unit : ""}\u00a0×\u00a0` : ""}${x.name}${x.price != null ? `\u00a0₹${formatINR(x.price)}` : ""}`).join(" · ");
 }
 
 export function fmtQty(q: number): string {

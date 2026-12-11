@@ -182,9 +182,9 @@ export const agentSay = {
       return `${head}, ${tail}. ${q}`;
     }, lang);
   },
-  /** "Sharma ji ke liye WhatsApp khol rahi hoon." */
+  /** "Sharma ji ka WhatsApp sandesh taiyaar hai. Dekh lijiye, phir WhatsApp kholiye." (the preview opens; nothing is sent) */
   whatsapp(name: string, lang: L): PhraseFn {
-    return reply((l, sp) => ({ en: `Opening WhatsApp for ${name}.`, hi: sp ? `${name} के लिए व्हाट्सऐप खोल रही हूँ।` : `${name} ke liye WhatsApp khol rahi hoon.`, mr: `${name} यांच्यासाठी व्हॉट्सॲप उघडते.`, kn: `${name} ಅವರಿಗೆ ವಾಟ್ಸಾಪ್ ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`, ta: `${name} அவர்களுக்கு வாட்ஸ்அப் திறக்கிறேன்.`, te: `${name} గారికి వాట్సాప్ తెరుస్తున్నాను.` }[l]), lang);
+    return reply((l, sp) => ({ en: `${name}'s WhatsApp message is ready. Check it, then open WhatsApp.`, hi: sp ? `${name} का व्हाट्सऐप संदेश तैयार है। देख लीजिए, फिर व्हाट्सऐप खोलिए।` : `${name} ka WhatsApp sandesh taiyaar hai. Dekh lijiye, phir WhatsApp kholiye.`, mr: `${name} यांचा व्हॉट्सॲप संदेश तयार आहे. पाहा, मग व्हॉट्सॲप उघडा.`, kn: `${name} ಅವರ ವಾಟ್ಸಾಪ್ ಸಂದೇಶ ಸಿದ್ಧವಾಗಿದೆ. ನೋಡಿ, ನಂತರ ವಾಟ್ಸಾಪ್ ತೆರೆಯಿರಿ.`, ta: `${name} அவர்களுக்கான வாட்ஸ்அப் செய்தி தயார். பார்த்துவிட்டு வாட்ஸ்அப் திறங்கள்.`, te: `${name} గారి వాట్సాప్ సందేశం సిద్ధంగా ఉంది. చూసి, తర్వాత వాట్సాప్ తెరవండి.` }[l]), lang);
   },
   /** "Kiska? Naam boliye." — a name was needed and none was said. */
   whose(lang: L): PhraseFn {

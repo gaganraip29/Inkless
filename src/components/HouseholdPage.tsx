@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import type { EmployerLang, Entry, EntryType, Household, SalaryPayment, Worker } from "../lib/types";
 import { FROM_START } from "../lib/types";
 import { computePayday, termsFor } from "../lib/payday";
-import { iso, monthKey, monthLabel } from "../lib/dates";
+import { iso, monthKey, monthLabelUi } from "../lib/dates";
 import { formatINR } from "../lib/numbers";
 import { employerSummary, householdLabel, paydayPhrase, taskLabelUi, type PhraseFn } from "../lib/phrases";
 import { getUi, t } from "../lib/i18n";
@@ -79,7 +79,7 @@ export function HouseholdPage({ id, worker, households, say }: {
       <section className="card payday" data-testid="payday-card">
         <div className="month-nav">
           <button className="icon-btn" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="◀">◀</button>
-          <strong data-testid="month">{monthLabel(month, ui)}</strong>
+          <strong data-testid="month">{monthLabelUi(month, ui)}</strong>
           <button className="icon-btn" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="▶">▶</button>
         </div>
         <div className="money3">
@@ -121,7 +121,7 @@ export function HouseholdPage({ id, worker, households, say }: {
         </details>
         <div className="terms-line" data-testid="terms-line">
           📄 {t("payTerms")}: ₹{formatINR(tm.monthly_pay)}{t("perMonth")} · {tm.allowed_leave_days} {t("leave").toLowerCase()} {t("leaveAllowed")} · {tm.deduct_leave ? t("leaveDeducted") : t("leaveShown")}
-          {" "}({tm.from_month === FROM_START ? t("fromStart") : `${t("from")} ${monthLabel(tm.from_month, ui)}`})
+          {" "}({tm.from_month === FROM_START ? t("fromStart") : `${t("from")} ${monthLabelUi(tm.from_month, ui)}`})
         </div>
         <button className="small-btn" onClick={() => setTerms(!terms)} data-testid="change-terms" aria-expanded={terms}>✏️ {t("changeTerms")}</button>
         {terms && <TermsForm h={h} month={month} onDone={() => { setTerms(false); note(t("saved")); }} onCancel={() => setTerms(false)} />}
@@ -270,7 +270,7 @@ export function TermsForm({ h, month, onDone, onCancel }: { h: Household; month:
     }}>
       <label className="field"><b>{t("appliesFrom")}</b>
         <input type="month" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} data-testid="terms-from" />
-        <small className="muted">{monthLabel(from, ui)} → · {t("termsKeepPast")}</small>
+        <small className="muted">{monthLabelUi(from, ui)} → · {t("termsKeepPast")}</small>
       </label>
       <label className="field">{t("monthlyPay")}<input type="number" inputMode="numeric" min={0} value={pay} onChange={(e) => setPay(e.target.value)} data-testid="terms-pay" /></label>
       <label className="field">{t("allowedLeave")}<input type="number" inputMode="numeric" min={0} value={leave} onChange={(e) => setLeave(e.target.value)} /></label>

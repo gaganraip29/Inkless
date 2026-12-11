@@ -108,9 +108,9 @@ try {
   await call("Page.navigate", { url });
 
   // Onboarding, in the new design
-  await wait("!!" + sel(test("spoken-hi")), "onboarding");
+  await wait("!!" + sel(test("ob-welcome")), "onboarding");
   await qa("390 onboarding"); await shot("390-onboarding");
-  await click(test("spoken-hi")); await click(test("ob-next-1"));
+  await click(test("ob-welcome")); await click(test("spoken-hi")); await click(test("ob-next-1"));
   // Sign-up asks for an account only when a cloud project is set; then the kind of work; then the houses (skipped).
   await wait("!!(" + sel(test("ob-next-account")) + "||" + sel(test("cat-house_help")) + ")");
   if (await run("!!" + sel(test("ob-next-account")))) await click(test("ob-next-account"));
@@ -145,8 +145,8 @@ try {
         await run("location.hash='#/overview'"); await wait("!!" + sel(test("money")) + "&&!!" + sel(test("ov-to-get")), "money");
         await qa(`${w} ${l} ${pct}% money`);
         if (pct === 100 && l === "hi") await shot(`${w}-overview`);
-        await run("location.hash='#/people/job/activa'"); await wait("!!" + sel("[data-template=T4]"), "job");
-        await qa(`${w} ${l} ${pct}% job (T4)`, true);
+        await run("location.hash='#/people/job/activa'"); await wait("!!" + sel(test("customer-page")) + "&&!!" + sel(test("formula")), "job");
+        await qa(`${w} ${l} ${pct}% job page`, true);
         if (pct === 100 && l === "en" && (w === 360 || w === 1440)) await shot(`${w}-job`);
         await run("location.hash='#/records'"); await wait("!!" + sel(test("records-table")), "records");
         await qa(`${w} ${l} ${pct}% records`);

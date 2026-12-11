@@ -1,4 +1,4 @@
-import { db, entriesForMonth, paymentsForMonth } from "./db";
+import { db, liveServices, entriesForMonth, paymentsForMonth } from "./db";
 import { iso, fromIso, monthKey, monthLabel, resolveDate, resolveMonth, MONTH_NAMES } from "./dates";
 import { computePayday } from "./payday";
 import { normalize } from "./normalize";
@@ -105,12 +105,12 @@ export async function lookup(text: string, households: Household[], today: Date,
   if (/hisaab|हिसाब|हिशोब|kitna hua|कितना हुआ|किती झाल/i.test(text) && (matches.length || /sab|सभी|सबका|सगळ|everyone/i.test(text))) return null;
   let jobs;
   if (period) {
-    jobs = await db.services.where("date").between(period, period + "\uffff", true, true).toArray();
+    jobs = (await db.services.where("date").between(period, period + "\uffff", true, true).toArray()).filter((j) => !j.deleted);
   } else if (subject && !aggregate.test(text)) {
     const names = (await db.services.orderBy("name").uniqueKeys()).filter((n): n is string => typeof n === "string" && nameKey(n) === nameKey(subject));
-    jobs = await db.services.where("name").anyOf(names).toArray();
+    jobs = (await db.services.where("name").anyOf(names).toArray()).filter((j) => !j.deleted);
   } else {
-    jobs = await db.services.toArray();
+    jobs = await liveServices();
   }
   const named = jobs.filter(j => subject ? nameKey(subject) === nameKey(j.name) : mentions(text, j.name));
   // Only a generic service-total request may sum unnamed jobs. Never turn an unknown name into everyone's total.

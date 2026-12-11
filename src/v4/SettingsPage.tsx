@@ -1,26 +1,122 @@
 import { useEffect, useRef, useState } from "react";
-import { LANG_NAME_EN, SCREEN_LANGS, SPOKEN_LANGS } from "../lib/langs";
-import type { Household, Lang, ScreenLang, Worker } from "../lib/types";
-import {
-  exportAll, getMeta, parseBackup, planRestore, removeDemo, resetAll, restoreBackup, saveWorker, setMeta,
-  type Backup, type RestorePlan,
-} from "../lib/db";
+import { LANG_NAME_EN, SPOKEN_LANGS } from "../lib/langs";
+import { isEmployer, type Household, type ScreenLang, type Worker } from "../lib/types";
+import { getMeta, removeDemo, resetAll, saveWorker, setMeta } from "../lib/db";
 import { speechSupported, voiceFor } from "../lib/speech";
 import { devSarvamKey, getKeys } from "../lib/upgrades";
 import { getQuality, setQuality, type Quality } from "../lib/quality";
-import { SCREEN_LANG_LONG, SPOKEN_LANG_LABEL, t, tr } from "../lib/i18n";
+import { t, tr } from "../lib/i18n";
 import { TestVoice } from "../components/TestVoice";
 import { AddHouseForm } from "../components/Home";
 import { HouseholdEditor } from "../components/Settings";
 import { Icon } from "./icons";
+import { categoriesOf, categoryOf } from "../lib/categories";
+import { cloudConfigured, getSession, maskPhone } from "../lib/cloud";
 import { OfflineVoice } from "./OfflineVoice";
-import { readReplyLock, writeReplyLock } from "../lib/replyLang";
 
-/** Settings, in the order she needs them: the natural voice first, then her name and languages, houses, backup. */
-export function SettingsPage({ worker, households, onWorker, screen, onScreen, onDemo, demo }: {
+/** Settings for her (blueprint Screen 23), in its groups: her name and language, the voice in plain words, her work
+ *  and houses, her records (backup on its own page, #/backup), the account.
+ *  Keys, cloud mode, costs and test tools are on the helper page (#/helper), linked only at the very bottom. */
+export function SettingsPage({ worker, households, onWorker, onDemo, demo }: {
   worker: Worker; households: Household[]; onWorker: (w: Worker) => void; screen: ScreenLang; onScreen: (s: ScreenLang) => void;
   onDemo: () => void; demo: boolean;
 }) {
+  const [msg, setMsg] = useState("");
+  const [active, setActive] = useState<boolean | null>(null);
+  const refresh = async () => { setActive(!!(await getKeys()).sarvam); };
+  useEffect(() => { void refresh(); }, []);
+  const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(""), 2500); };
+
+  // Her houses only: never a spending head ("Ration") or someone she pays (blueprint §16.1 #5).
+  const houses = households.filter((h) => !h.demo && isEmployer(h) && !h.id.startsWith("spend-"));
+  const hasDemo = households.some((h) => h.demo);
+  const work = categoriesOf(worker).map((c) => tr(categoryOf(c).name)).join(", ");
+
+  return (
+    <div className="v4-page v4-settings" data-testid="settings">
+      {msg && <div className="toast" role="status">{msg}</div>}
+      <a className="v4-back" href="#/menu"><Icon name="left" size={20} />{tr({ en: "More", hi: "Aur", mr: "अधिक", kn: "ಇನ್ನಷ್ಟು", ta: "மேலும்", te: "మరిన్ని" })}</a>
+      <h1>{t("settingsTitle")}</h1>
+
+
+      {/* 1. Her: name and languages (the language page holds every language choice, once). */}
+      <p className="v4-group-title">{tr({ en: "You", hi: "Aap", mr: "तुम्ही", kn: "ನೀವು", ta: "நீங்கள்", te: "మీరు" })}</p>
+      <section className="v4-card">
+        <label className="field">{t("yourName")}
+          <input value={worker.name} placeholder="Sunita" onChange={(e) => { const w = { ...worker, name: e.target.value }; onWorker(w); void saveWorker(w); }} data-testid="your-name" />
+        </label>
+      </section>
+      <div className="v4-group">
+        <a className="v4-item" href="#/language" data-testid="settings-language">
+          <span className="kind-badge tone-muted" style={{ width: 40, height: 40 }} aria-hidden="true"><Icon name="globe" size={20} /></span>
+          <span className="v4-item-main">{tr({ en: "Language", hi: "Bhasha", mr: "भाषा", kn: "ಭಾಷೆ", ta: "மொழி", te: "భాష" })}<small>{tr({ en: "Screen, what you speak, answers", hi: "Screen, aap kya bolti hain, jawaab", mr: "पडदा, तुम्ही काय बोलता, उत्तरे", kn: "ಪರದೆ, ನೀವು ಮಾತಾಡುವುದು, ಉತ್ತರಗಳು", ta: "திரை, நீங்கள் பேசுவது, பதில்கள்", te: "స్క్రీన్, మీరు మాట్లాడేది, జవాబులు" })}</small></span>
+          <Icon name="right" className="chev" />
+        </a>
+      </div>
+
+      {/* 2. The voice, in plain words: on or not, and a check. Keys and costs are on the helper page. */}
+      <p className="v4-group-title">{tr({ en: "Voice", hi: "Awaaz", mr: "आवाज", kn: "ಧ್ವನಿ", ta: "குரல்", te: "గొంతు" })}</p>
+      <section className="v4-card" data-testid="voice-card">
+        <div className="v4-voice-status">
+          <span className={`kind-badge ${active ? "tone-in" : "tone-muted"}`} style={{ width: 48, height: 48 }} aria-hidden="true"><Icon name={active ? "check" : "speaker"} size={24} /></span>
+          <div>
+            <strong className={active ? "v4-status-ok" : ""} data-testid="voice-state">
+              {active === null ? "…" : active ? tr({ en: "Natural voice is on", hi: "Asli awaaz chalu hai", mr: "नैसर्गिक आवाज चालू आहे", kn: "ಸಹಜ ಧ್ವನಿ ಆನ್ ಆಗಿದೆ", ta: "இயல்பான குரல் இயங்குகிறது", te: "సహజ గొంతు ఆన్‌లో ఉంది" }) : tr({ en: "Using the phone's own voice", hi: "Phone ki apni awaaz chal rahi hai", mr: "फोनचा स्वतःचा आवाज वापरला जात आहे", kn: "ಫೋನಿನದೇ ಧ್ವನಿ ಬಳಸುತ್ತಿದೆ", ta: "போனின் சொந்தக் குரல் பயன்படுகிறது", te: "ఫోన్ సొంత గొంతు వాడుతోంది" })}
+            </strong>
+            <p className="v4-fine">{active
+              ? tr({ en: "Sarvam listens and speaks. Better for Hindi and Marathi.", hi: "Sarvam sunta aur bolta hai. Hindi aur Marathi ke liye behtar.", mr: "Sarvam ऐकतं आणि बोलतं. हिंदी-मराठीसाठी चांगलं.", kn: "Sarvam ಕೇಳುತ್ತದೆ ಮತ್ತು ಮಾತಾಡುತ್ತದೆ. ಭಾರತೀಯ ಭಾಷೆಗಳಿಗೆ ಉತ್ತಮ.", ta: "Sarvam கேட்கும், பேசும். இந்திய மொழிகளுக்குச் சிறந்தது.", te: "Sarvam వింటుంది, మాట్లాడుతుంది. భారతీయ భాషలకు మంచిది." })
+              : tr({ en: "The person who set up your phone can turn on the natural voice.", hi: "Jisne phone set kiya, wo asli awaaz chalu kar sakte hain.", mr: "ज्यांनी फोन सेट केला ते नैसर्गिक आवाज चालू करू शकतात.", kn: "ಫೋನ್ ಸಿದ್ಧಪಡಿಸಿದವರು ಸಹಜ ಧ್ವನಿಯನ್ನು ಆನ್ ಮಾಡಬಹುದು.", ta: "போனை அமைத்தவர் இயல்பான குரலை இயக்கலாம்.", te: "ఫోన్ సెట్ చేసినవారు సహజ గొంతును ఆన్ చేయగలరు." })}</p>
+          </div>
+        </div>
+        <div className="field">{t("voiceCheck")}<TestVoice lang={worker.language} /></div>
+      </section>
+
+      {/* 3. Work: her kinds of work and her houses. */}
+      <p className="v4-group-title">{tr({ en: "Work", hi: "Kaam", mr: "काम", kn: "ಕೆಲಸ", ta: "வேலை", te: "పని" })}</p>
+      <div className="v4-group">
+        <a className="v4-item" href="#/work" data-testid="settings-work">
+          <span className="kind-badge tone-brand" style={{ width: 40, height: 40 }} aria-hidden="true"><Icon name="briefcase" size={20} /></span>
+          <span className="v4-item-main">{tr({ en: "My work", hi: "Mera kaam", mr: "माझे काम", kn: "ನನ್ನ ಕೆಲಸ", ta: "என் வேலை", te: "నా పని" })}<small>{work}</small></span>
+          <Icon name="right" className="chev" />
+        </a>
+      </div>
+      <section className="v4-card">
+        <h2 className="v4-card-title">{t("householdsTitle")} ({houses.length})</h2>
+        {houses.map((h) => <HouseholdEditor key={h.id} h={h} />)}
+        <AddHouseForm onAdded={() => flash(t("saved"))} />
+      </section>
+
+      {/* 4. Data: backup and restore on their own page; the demo diary. */}
+      <p className="v4-group-title">{tr({ en: "Your records", hi: "Aapke records", mr: "तुमच्या नोंदी", kn: "ನಿಮ್ಮ ದಾಖಲೆಗಳು", ta: "உங்கள் பதிவுகள்", te: "మీ రికార్డులు" })}</p>
+      <div className="v4-group">
+        <a className="v4-item" href="#/backup" data-testid="settings-backup">
+          <span className="kind-badge tone-in" style={{ width: 40, height: 40 }} aria-hidden="true"><Icon name="backup" size={20} /></span>
+          <span className="v4-item-main">{tr({ en: "Backup and restore", hi: "Backup aur wapas laana", mr: "बॅकअप आणि परत आणणे", kn: "ಬ್ಯಾಕಪ್ ಮತ್ತು ಮರಳಿ ತರುವುದು", ta: "பேக்கப் மற்றும் மீட்டெடுப்பு", te: "బ్యాకప్ మరియు తిరిగి తేవడం" })}<small>{tr({ en: "Where your diary is kept, and a copy of it", hi: "Diary kahan hai, aur uski copy", mr: "वही कुठे आहे, आणि तिची प्रत", kn: "ಡೈರಿ ಎಲ್ಲಿದೆ, ಮತ್ತು ಅದರ ಪ್ರತಿ", ta: "டைரி எங்கே, அதன் நகல்", te: "డైరీ ఎక్కడ ఉంది, దాని కాపీ" })}</small></span>
+          <Icon name="right" className="chev" />
+        </a>
+        {!demo && <button className="v4-item" onClick={onDemo} data-testid="settings-demo"><span className="kind-badge tone-owed" style={{ width: 40, height: 40 }} aria-hidden="true"><Icon name="sparkle" size={20} /></span><span className="v4-item-main">{tr({ en: "Try the demo diary", hi: "Demo diary dekho", mr: "डेमो वही पाहा", kn: "ಡೆಮೊ ಡೈರಿ ನೋಡಿ", ta: "டெமோ டைரியைப் பாருங்கள்", te: "డెమో డైరీ చూడండి" })}<small>{tr({ en: "Sample records; yours are not touched", hi: "Namoone ke records; aapke records nahi badlenge", mr: "नमुना नोंदी; तुमच्या नोंदी बदलणार नाहीत", kn: "ಮಾದರಿ ದಾಖಲೆಗಳು; ನಿಮ್ಮವು ಬದಲಾಗುವುದಿಲ್ಲ", ta: "மாதிரிப் பதிவுகள்; உங்களுடையவை மாறாது", te: "నమూనా రికార్డులు; మీవి మారవు" })}</small></span><Icon name="right" className="chev" /></button>}
+        {hasDemo && <button className="v4-item" onClick={() => void removeDemo()}><span className="kind-badge tone-muted" style={{ width: 40, height: 40 }} aria-hidden="true"><Icon name="trash" size={20} /></span><span className="v4-item-main">{t("removeDemo")}</span></button>}
+      </div>
+
+      {/* 5. Account, when this build has one. */}
+      {cloudConfigured() && <>
+        <p className="v4-group-title">{tr({ en: "Account", hi: "Account", mr: "खाते", kn: "ಖಾತೆ", ta: "கணக்கு", te: "ఖాతా" })}</p>
+        <div className="v4-group">
+          <a className="v4-item" href="#/account" data-testid="settings-account">
+            <span className="kind-badge tone-muted" style={{ width: 40, height: 40 }} aria-hidden="true"><Icon name="user" size={20} /></span>
+            <span className="v4-item-main">{tr({ en: "Account and online copy", hi: "Account aur online copy", mr: "खाते आणि ऑनलाइन प्रत", kn: "ಖಾತೆ ಮತ್ತು ಆನ್‌ಲೈನ್ ಪ್ರತಿ", ta: "கணக்கு மற்றும் ஆன்லைன் நகல்", te: "ఖాతా మరియు ఆన్‌లైన్ కాపీ" })}<small>{getSession() ? maskPhone(getSession()!.phone) : tr({ en: "Not logged in", hi: "Login nahi", mr: "लॉग इन नाही", kn: "ಲಾಗಿನ್ ಆಗಿಲ್ಲ", ta: "உள்நுழையவில்லை", te: "లాగిన్ కాలేదు" })}</small></span>
+            <Icon name="right" className="chev" />
+          </a>
+        </div>
+      </>}
+
+      <a className="v4-helper-link" href="#/helper" data-testid="open-helper"><Icon name="wrench" size={16} />{tr({ en: "Advanced (for the person who sets up the phone)", hi: "Advanced (phone set karne walon ke liye)", mr: "प्रगत (फोन सेट करणाऱ्यांसाठी)", kn: "ಸುಧಾರಿತ (ಫೋನ್ ಸಿದ್ಧಪಡಿಸುವವರಿಗೆ)", ta: "மேம்பட்டவை (போனை அமைப்பவருக்கு)", te: "అధునాతనం (ఫోన్ సెట్ చేసేవారికి)" })}</a>
+    </div>
+  );
+}
+
+/** Helper settings (#/helper): for the person who sets up the phone, never on her own Settings page (blueprint §5 Screen 23). */
+export function HelperPage({ worker, households }: { worker: Worker; households: Household[] }) {
   const [msg, setMsg] = useState("");
   const [sarvam, setSarvam] = useState("");
   const [saved, setSaved] = useState({ sarvam: "", anthropic: "" });
@@ -28,10 +124,6 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
   const [active, setActive] = useState<boolean | null>(null);
   const [quality, setQualityState] = useState<Quality>(getQuality());
   const [pasteHint, setPasteHint] = useState(false);
-  const [replyLock, setReplyLock] = useState(readReplyLock);
-  const [restore, setRestore] = useState<{ backup: Backup; plan: RestorePlan; name: string } | null>(null);
-  const [restoreErr, setRestoreErr] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
   const keyRef = useRef<HTMLInputElement>(null);
   const refresh = async () => {
     const k = await getMeta<{ sarvam?: string; anthropic?: string }>("keys", {});
@@ -62,50 +154,22 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
       keyRef.current?.focus();
     }
   };
-  const setLang = async (language: Lang) => {
-    const w = { ...worker, language };
-    await saveWorker(w);
-    onWorker(w);
-  };
-  const download = async () => {
-    const blob = new Blob([await exportAll()], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `mera-hisaab-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-  };
-  const pickFile = async (f: File | undefined) => {
-    setRestore(null); setRestoreErr("");
-    if (!f) return;
-    const check = parseBackup(await f.text());
-    if (!check.ok) { setRestoreErr(t("restoreBad")); return; }
-    setRestore({ backup: check.backup, plan: await planRestore(check.backup), name: f.name });
-  };
-  const doRestore = async () => {
-    if (!restore) return;
-    try { await restoreBackup(restore.backup); setRestore(null); flash(t("restoreDone")); }
-    catch { setRestoreErr(t("restoreFailed")); }
-    if (fileRef.current) fileRef.current.value = "";
-  };
-
-  const real = households.filter((h) => !h.demo);
-  const hasDemo = households.some((h) => h.demo);
   const fromEnv = active && !saved.sarvam && !!devSarvamKey();
   const masked = saved.sarvam ? `•••• ${saved.sarvam.slice(-4)}` : "";
 
   return (
-    <div className="v4-page v4-settings" data-testid="settings">
+    <div className="v4-page v4-settings" data-testid="helper-settings">
       {msg && <div className="toast" role="status">{msg}</div>}
-      <a className="v4-back" href="#/menu"><Icon name="left" size={20} />{tr({ en: "More", hi: "Aur", mr: "अधिक", kn: "ಇನ್ನಷ್ಟು", ta: "மேலும்", te: "మరిన్ని" })}</a>
-      <h1>{t("settingsTitle")}</h1>
+      <a className="v4-back" href="#/settings"><Icon name="left" size={20} />{t("settingsTitle")}</a>
+      <h1>{tr({ en: "Helper settings", hi: "Helper settings", mr: "मदतनीस सेटिंग्ज", kn: "ಸಹಾಯಕರ ಸೆಟ್ಟಿಂಗ್‌ಗಳು", ta: "உதவியாளர் அமைப்புகள்", te: "సహాయకుల సెట్టింగ్‌లు" })}</h1>
+      <p className="v4-fine">{tr({ en: "For the person who sets up this phone: the voice service key, its cost, and test tools.", hi: "Phone set karne walon ke liye: awaaz service ki key, uska kharcha, aur test tools.", mr: "फोन सेट करणाऱ्यांसाठी: आवाज सेवेची key, तिचा खर्च आणि चाचणी साधने.", kn: "ಫೋನ್ ಸಿದ್ಧಪಡಿಸುವವರಿಗೆ: ಧ್ವನಿ ಸೇವೆಯ key, ಅದರ ಖರ್ಚು ಮತ್ತು ಪರೀಕ್ಷಾ ಸಾಧನಗಳು.", ta: "போனை அமைப்பவருக்கு: குரல் சேவை key, அதன் செலவு, சோதனைக் கருவிகள்.", te: "ఫోన్ సెట్ చేసేవారికి: గొంతు సేవ key, దాని ఖర్చు, పరీక్ష సాధనాలు." })}</p>
 
-      {/* 1. The natural voice: what decides whether the phone sounds robotic. */}
-      <p className="v4-group-title">{tr({ en: "Voice", hi: "Awaaz", mr: "आवाज", kn: "ಧ್ವನಿ", ta: "குரல்", te: "గొంతు" })}</p>
-      <section className="v4-card" data-testid="voice-card">
+      <p className="v4-group-title">{tr({ en: "Natural voice (Sarvam)", hi: "Asli awaaz (Sarvam)", mr: "नैसर्गिक आवाज (Sarvam)", kn: "ಸಹಜ ಧ್ವನಿ (Sarvam)", ta: "இயல்பான குரல் (Sarvam)", te: "సహజ గొంతు (Sarvam)" })}</p>
+      <section className="v4-card" data-testid="helper-voice">
         <div className="v4-voice-status">
           <span className={`kind-badge ${active ? "tone-in" : "tone-owed"}`} style={{ width: 48, height: 48 }} aria-hidden="true"><Icon name={active ? "check" : "speaker"} size={24} /></span>
           <div>
-            <strong className={active ? "v4-status-ok" : "v4-status-warn"} data-testid="voice-state">
+            <strong className={active ? "v4-status-ok" : "v4-status-warn"} data-testid="helper-voice-state">
               {active === null ? "…" : active ? tr({ en: "Natural voice is on", hi: "Asli awaaz chalu hai", mr: "नैसर्गिक आवाज चालू आहे", kn: "ಸಹಜ ಧ್ವನಿ ಆನ್ ಆಗಿದೆ", ta: "இயல்பான குரல் இயங்குகிறது", te: "సహజ గొంతు ఆన్‌లో ఉంది" }) : tr({ en: "Using the phone's own voice", hi: "Phone ki apni awaaz chal rahi hai", mr: "फोनचा स्वतःचा आवाज वापरला जात आहे", kn: "ಫೋನಿನದೇ ಧ್ವನಿ ಬಳಸುತ್ತಿದೆ", ta: "போனின் சொந்தக் குரல் பயன்படுகிறது", te: "ఫోన్ సొంత గొంతు వాడుతోంది" })}
             </strong>
             <p className="v4-fine">{active
@@ -113,7 +177,6 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
               : tr({ en: "Paste your Sarvam key below for a natural voice and better listening.", hi: "Asli awaaz ke liye neeche Sarvam key paste kijiye.", mr: "नैसर्गिक आवाजासाठी खाली Sarvam key पेस्ट करा.", kn: "ಸಹಜ ಧ್ವನಿ ಮತ್ತು ಉತ್ತಮ ಕೇಳುವಿಕೆಗಾಗಿ ನಿಮ್ಮ Sarvam key ಕೆಳಗೆ ಹಾಕಿ.", ta: "இயல்பான குரலுக்கும் சிறந்த கேட்பதற்கும் உங்கள் Sarvam key-ஐக் கீழே ஒட்டுங்கள்.", te: "సహజ గొంతు, మెరుగైన వినికిడి కోసం మీ Sarvam key కింద పేస్ట్ చేయండి." })}</p>
           </div>
         </div>
-
         {saved.sarvam && (
           <div className="v4-key-saved">
             <Icon name="key" size={18} /><span>{tr({ en: "Sarvam key saved", hi: "Sarvam key save hai", mr: "Sarvam key जतन आहे", kn: "Sarvam key ಉಳಿಸಲಾಗಿದೆ", ta: "Sarvam key சேமிக்கப்பட்டது", te: "Sarvam key సేవ్ అయింది" })} <b>{masked}</b></span>
@@ -144,86 +207,14 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
         <p className="v4-fine">{quality === "best"
           ? tr({ en: "Best: words appear while you speak, Sarvam's natural voice, faster answers. About ₹0.10 per entry.", hi: "Best: bolte samay shabd dikhte hain, Sarvam ki asli awaaz, jaldi jawaab. Lagbhag ₹0.10 ek entry.", mr: "Best: बोलताना शब्द दिसतात, Sarvam चा नैसर्गिक आवाज, लवकर उत्तर. सुमारे ₹0.10 एक नोंद.", kn: "ಉತ್ತಮ: ಮಾತಾಡುವಾಗಲೇ ಪದಗಳು ಕಾಣುತ್ತವೆ, Sarvam ನ ಸಹಜ ಧ್ವನಿ, ಬೇಗ ಉತ್ತರ. ಪ್ರತಿ ನಮೂದಿಗೆ ಸುಮಾರು ₹0.10.", ta: "சிறந்தது: பேசும்போதே வார்த்தைகள் தெரியும், Sarvam-இன் இயல்பான குரல், வேகமான பதில். ஒரு பதிவுக்குச் சுமார் ₹0.10.", te: "ఉత్తమం: మాట్లాడుతుండగానే మాటలు కనిపిస్తాయి, Sarvam సహజ గొంతు, త్వరగా జవాబు. ఒక నమోదుకు సుమారు ₹0.10." })
           : tr({ en: "Low cost: the phone's own voice, the recording is sent once you stop. About ₹0.05 per entry.", hi: "Low cost: phone ki apni awaaz, rukne ke baad ek baar bhejta hai. Lagbhag ₹0.05 ek entry.", mr: "Low cost: फोनचा स्वतःचा आवाज, थांबल्यावर एकदाच पाठवतं. सुमारे ₹0.05 एक नोंद.", kn: "ಕಡಿಮೆ ಖರ್ಚು: ಫೋನಿನದೇ ಧ್ವನಿ, ನಿಲ್ಲಿಸಿದ ಮೇಲೆ ರೆಕಾರ್ಡಿಂಗ್ ಒಮ್ಮೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ಪ್ರತಿ ನಮೂದಿಗೆ ಸುಮಾರು ₹0.05.", ta: "குறைந்த செலவு: போனின் சொந்தக் குரல், நிறுத்தியதும் பதிவு ஒருமுறை அனுப்பப்படும். ஒரு பதிவுக்குச் சுமார் ₹0.05.", te: "తక్కువ ఖర్చు: ఫోన్ సొంత గొంతు, ఆపిన తర్వాత రికార్డింగ్ ఒకసారి పంపబడుతుంది. ఒక నమోదుకు సుమారు ₹0.05." })}</p>
-        <div className="field">{t("voiceCheck")}<TestVoice lang={worker.language} /></div>
       </section>
 
       {/* 1b. No internet: natural voice saved on the phone, and the phone's own offline voice and listening. */}
       <p className="v4-group-title">{tr({ en: "Without internet", hi: "Bina internet", mr: "इंटरनेटशिवाय", kn: "ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ", ta: "இணையம் இல்லாமல்", te: "ఇంటర్నెట్ లేకుండా" })}</p>
       <OfflineVoice households={households} language={worker.language} />
 
-      {/* 2. Her and her languages. */}
-      <p className="v4-group-title">{tr({ en: "You", hi: "Aap", mr: "तुम्ही", kn: "ನೀವು", ta: "நீங்கள்", te: "మీరు" })}</p>
-      <section className="v4-card">
-        <label className="field">{t("yourName")}
-          <input value={worker.name} placeholder="Sunita" onChange={(e) => { const w = { ...worker, name: e.target.value }; onWorker(w); void saveWorker(w); }} data-testid="your-name" />
-        </label>
-        <div className="field">{tr({ en: "Screen text", hi: "Screen ke akshar", mr: "पडद्यावरची अक्षरे", kn: "ಪರದೆಯ ಅಕ್ಷರ", ta: "திரை எழுத்து", te: "స్క్రీన్ అక్షరాలు" })}
-          <div className="v4-seg v4-seg-wrap">
-            {SCREEN_LANGS.map((l) => (
-              <button key={l} className={screen === l ? "on" : ""} aria-pressed={screen === l} onClick={() => onScreen(l)} data-testid={`set-screen-${l}`}>{SCREEN_LANG_LONG[l]}</button>
-            ))}
-          </div>
-        </div>
-        <div className="field">{tr({ en: "I mostly speak", hi: "Main zyaadatar bolti hoon", mr: "मी बहुतेक बोलते", kn: "ನಾನು ಹೆಚ್ಚಾಗಿ ಮಾತಾಡುವುದು", ta: "நான் பெரும்பாலும் பேசுவது", te: "నేను ఎక్కువగా మాట్లాడేది" })}
-          <div className="v4-seg v4-seg-wrap">
-            {SPOKEN_LANGS.map((l) => (
-              <button key={l} className={worker.language === l ? "on" : ""} aria-pressed={worker.language === l} onClick={() => void setLang(l)} data-testid={`set-spoken-${l}`}>{SPOKEN_LANG_LABEL[l]}</button>
-            ))}
-          </div>
-        </div>
-        <label className="v4-check">
-          <input type="checkbox" checked={replyLock} onChange={(e) => { setReplyLock(e.target.checked); writeReplyLock(e.target.checked); }} data-testid="reply-lock" />
-          {tr({ en: "Always answer in this language", hi: "Hamesha isi bhasha mein jawaab do", mr: "नेहमी याच भाषेत उत्तर द्या", kn: "ಯಾವಾಗಲೂ ಇದೇ ಭಾಷೆಯಲ್ಲಿ ಉತ್ತರಿಸು", ta: "எப்போதும் இந்த மொழியிலேயே பதில் சொல்", te: "ఎప్పుడూ ఈ భాషలోనే జవాబు ఇవ్వు" })}
-        </label>
-        <p className="v4-fine">{replyLock
-          ? tr({ en: "You can still speak any language; the answer is always in this one.", hi: "Aap kisi bhi bhasha mein bol sakti hain; jawaab hamesha isi mein aayega.", mr: "तुम्ही कोणत्याही भाषेत बोलू शकता; उत्तर नेहमी याच भाषेत येईल.", kn: "ನೀವು ಯಾವ ಭಾಷೆಯಲ್ಲಾದರೂ ಮಾತಾಡಬಹುದು; ಉತ್ತರ ಯಾವಾಗಲೂ ಇದೇ ಭಾಷೆಯಲ್ಲಿ.", ta: "நீங்கள் எந்த மொழியிலும் பேசலாம்; பதில் எப்போதும் இந்த மொழியில்.", te: "మీరు ఏ భాషలోనైనా మాట్లాడవచ్చు; జవాబు ఎప్పుడూ ఈ భాషలోనే." })
-          : tr({ en: "Off: the app answers in the language of your last sentence.", hi: "Band: app aapke pichhle vaakya ki bhasha mein jawaab deta hai.", mr: "बंद: तुमच्या शेवटच्या वाक्याच्या भाषेत ॲप उत्तर देतं.", kn: "ಆಫ್: ನಿಮ್ಮ ಕೊನೆಯ ವಾಕ್ಯದ ಭಾಷೆಯಲ್ಲಿ ಆ್ಯಪ್ ಉತ್ತರಿಸುತ್ತದೆ.", ta: "அணைப்பு: உங்கள் கடைசி வாக்கியத்தின் மொழியில் ஆப் பதில் சொல்லும்.", te: "ఆఫ్: మీ చివరి వాక్యం భాషలో యాప్ జవాబు ఇస్తుంది." })}</p>
-      </section>
-
-      {/* 3. Houses. */}
-      <p className="v4-group-title">{t("householdsTitle")} ({real.length})</p>
-      <section className="v4-card">
-        {real.map((h) => <HouseholdEditor key={h.id} h={h} />)}
-        <AddHouseForm onAdded={() => flash(t("saved"))} />
-      </section>
-
-      {/* 4. Backup. */}
-      <p className="v4-group-title">{t("dataTitle")}</p>
-      <section className="v4-card">
-        <p className="v4-fine">{t("backupExplain")}</p>
-        <div className="v4-btn-row">
-          <button className="v4-btn" onClick={() => void download()} data-testid="export"><Icon name="backup" size={18} />{tr({ en: "Save a backup", hi: "Backup banao", mr: "बॅकअप घ्या", kn: "ಬ್ಯಾಕಪ್ ಉಳಿಸಿ", ta: "பேக்கப் சேமி", te: "బ్యాకప్ సేవ్ చేయి" })}</button>
-          <label className="v4-btn file-btn">
-            <Icon name="arrowDown" size={18} />{tr({ en: "Restore", hi: "Wapas laao", mr: "परत आणा", kn: "ಮರಳಿ ತನ್ನಿ", ta: "மீட்டெடு", te: "తిరిగి తెచ్చు" })}
-            <input ref={fileRef} type="file" accept="application/json,.json" onChange={(e) => void pickFile(e.target.files?.[0])} data-testid="restore-file" />
-          </label>
-        </div>
-        {restoreErr && <p className="v4-fine v4-status-warn" role="alert" data-testid="restore-error">{restoreErr}</p>}
-        {restore && (
-          <div className="restore-plan" data-testid="restore-plan">
-            <p><b>{restore.name}</b>{restore.backup.exported_at ? ` · ${new Date(restore.backup.exported_at).toLocaleString()}` : ""}</p>
-            <p>{t("restoreWill")}</p>
-            <ul>
-              <li>{restore.plan.households.add} {t("housesN")} ({restore.plan.households.keep} {t("alreadyHere")})</li>
-              <li>{restore.plan.entries.add} {t("entriesN")} ({restore.plan.entries.keep} {t("alreadyHere")})</li>
-              <li>{restore.plan.services.add} {({ en: "service jobs", hi: "service kaam", mr: "सेवा कामे", kn: "ಸೇವಾ ಕೆಲಸಗಳು", ta: "சேவை வேலைகள்", te: "సేవా పనులు" })[screen]} ({restore.plan.services.keep} {t("alreadyHere")})</li>
-              <li>{restore.plan.payments.add} {t("paymentsN")} ({restore.plan.payments.keep} {t("alreadyHere")})</li>
-            </ul>
-            <p className="v4-fine">{t("restoreKeep")}</p>
-            <div className="v4-btn-row">
-              <button className="v4-btn primary" onClick={() => void doRestore()} data-testid="restore-go">{t("restoreGo")}</button>
-              <button className="v4-btn" onClick={() => setRestore(null)}>{t("cancel")}</button>
-            </div>
-          </div>
-        )}
-        <div className="v4-btn-row" style={{ marginTop: 10 }}>
-          {!demo && <button className="v4-btn ghost" onClick={onDemo}><Icon name="sparkle" size={18} />{tr({ en: "Try the demo diary", hi: "Demo diary dekho", mr: "डेमो वही पाहा", kn: "ಡೆಮೊ ಡೈರಿ ನೋಡಿ", ta: "டெமோ டைரியைப் பாருங்கள்", te: "డెమో డైరీ చూడండి" })}</button>}
-          {hasDemo && <button className="v4-btn ghost" onClick={() => void removeDemo()}>{t("removeDemo")}</button>}
-        </div>
-      </section>
-
       {/* 5. For the team. */}
-      <details className="v4-fold">
+      <details className="v4-fold" open>
         <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="wrench" size={19} /></span>{t("advanced")}<Icon name="down" className="chev" /></summary>
         <div className="v4-fold-body">
           <p className="v4-fine">

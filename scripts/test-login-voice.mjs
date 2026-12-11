@@ -65,7 +65,7 @@ try {
   ` });
   await call("Page.navigate", { url });
 
-  await click(test("spoken-hi")); await click(test("ob-next-1"));
+  await click(test("ob-welcome")); await click(test("spoken-hi")); await click(test("ob-next-1"));
   await wait("!!" + sel(test("acct-signup")), "the login step (needs the server settings in the build)");
   await click(test("acct-signup"));
   await fill(test("acct-phone"), "9876543210"); await fill(test("acct-pin"), "135792");

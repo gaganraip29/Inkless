@@ -4,11 +4,11 @@ import { isEmployer, type Household, type Worker } from "../lib/types";
 import { getUi, tr } from "../lib/i18n";
 import { householdLabel, type PhraseFn } from "../lib/phrases";
 import { formatINR } from "../lib/numbers";
-import { db, deleteLedger, saveLedgerDraft, uid, entriesForMonth, paymentsForMonth } from "../lib/db";
+import { db, deleteLedger, liveServices, saveLedgerDraft, uid, entriesForMonth, paymentsForMonth } from "../lib/db";
 import { advancesIn, openObligations, paidOut, toPay } from "../lib/ledger";
 import { computePayday } from "../lib/payday";
 import { iso, monthKey } from "../lib/dates";
-import { nameKey, copy } from "../lib/services";
+import { nameKey, copyWord } from "../lib/services";
 import { HouseholdPage } from "./HouseholdPage";
 import { AddHouseForm } from "./Home";
 import { DirPill, Figure, fmtDate } from "./ui";
@@ -26,7 +26,7 @@ export function People({ sel, worker, households, say }: { sel: string | null; w
   const [tab, setTab] = useState<Tab>("all");
   const [adding, setAdding] = useState<"employer" | "person" | null>(null);
   const ledger = useLiveQuery(() => db.ledger.toArray(), [], []);
-  const services = useLiveQuery(() => db.services.toArray(), [], []);
+  const services = useLiveQuery(() => liveServices(), [], []);
   const month = monthKey(new Date());
   const monthEntries = useLiveQuery(() => entriesForMonth(month), [month], []);
   const monthPayments = useLiveQuery(() => paymentsForMonth(month), [month], []);
@@ -194,7 +194,7 @@ export function MoneyOut({ h }: { h: Household }) {
 
 export function JobDetail({ jobKey }: { jobKey: string }) {
   const l = getUi();
-  const services = useLiveQuery(() => db.services.toArray(), [], []);
+  const services = useLiveQuery(() => liveServices(), [], []);
   const rows = services.filter((j) => nameKey(j.name) === jobKey).sort((a, b) => b.date.localeCompare(a.date));
   if (!rows.length) return <p className="card">{tr({ en: "No jobs saved with this name.", hi: "Is naam se koi kaam nahi.", mr: "या नावाने काम नाही.", kn: "ಈ ಹೆಸರಿನಲ್ಲಿ ಯಾವ ಕೆಲಸವೂ ಉಳಿಸಿಲ್ಲ.", ta: "இந்தப் பெயரில் எந்த வேலையும் சேமிக்கப்படவில்லை.", te: "ఈ పేరుతో ఏ పనీ సేవ్ కాలేదు." })}</p>;
   const received = rows.reduce((a, j) => a + (j.received ?? 0), 0);
@@ -205,7 +205,7 @@ export function JobDetail({ jobKey }: { jobKey: string }) {
       <h1>{rows[0].name}</h1>
       {/* Still owed comes first: "₹70 lena baaki"; what came in is shown under it. */}
       {left > 0 && <p className="answer-headline" data-testid="job-left"><span className="hl-figure dir-text-owed">₹{formatINR(left)}</span><span className="hl-rest"> · {tr({ en: "still to get", hi: "lena baaki", mr: "घेणे बाकी", kn: "ಬರಬೇಕು", ta: "வர வேண்டும்", te: "రావాలి" })}</span></p>}
-      <p className="answer-headline" data-testid="job-received"><span className="hl-figure dir-text-in">₹{formatINR(received)}</span><span className="hl-rest"> · {copy.received[l]}{charged ? ` · ${copy.charged[l]} ₹${formatINR(charged)}` : ""}</span></p>
+      <p className="answer-headline" data-testid="job-received"><span className="hl-figure dir-text-in">₹{formatINR(received)}</span><span className="hl-rest"> · {copyWord("received", l)}{charged ? ` · ${copyWord("charged", l)} ₹${formatINR(charged)}` : ""}</span></p>
       {/* plan.md T4: price, received and balance per job */}
       <MoneyTable testid="job-table" model={jobsTable(rows, l, rows[0].name, { showJob: false })} />
       <p><a href={recordsHref({ party: `job:${jobKey}` })}>{tr({ en: "View in records", hi: "Records mein dekho", mr: "नोंदींमध्ये पाहा", kn: "ದಾಖಲೆಗಳಲ್ಲಿ ನೋಡಿ", ta: "பதிவுகளில் பாருங்கள்", te: "రికార్డులలో చూడండి" })}</a></p>

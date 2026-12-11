@@ -13,14 +13,15 @@ import { useLiveQuery } from "dexie-react-hooks";
 import type { Household, ScreenLang, Worker } from "../lib/types";
 import { isEmployer } from "../lib/types";
 import { getUi, tr } from "../lib/i18n";
-import { addPayment, db, deleteLedger, deletePayment, entriesForMonth, paymentsForMonth, saveServiceBatch, saveSpend, uid } from "../lib/db";
+import { addPayment, db, liveServices, deleteLedger, deletePayment, entriesForMonth, paymentsForMonth, saveServiceBatch, saveSpend, uid } from "../lib/db";
 import { iso, monthKey } from "../lib/dates";
 import { computePayday } from "../lib/payday";
 import { householdLabel } from "../lib/phrases";
 import { formatINR } from "../lib/numbers";
 import { categoriesOf, categoryOf, creditByCustomer, PARTY, SPEND_HEADS, spendPartyId, type Engine, type PartyKind } from "../lib/categories";
-import { nameKey } from "../lib/services";
-import { tone, vibrate } from "../lib/speech";
+import { nameKey, type ServiceJob } from "../lib/services";
+import { tone } from "../lib/speech";
+import { haptic } from "../lib/haptics";
 import { Avatar, Icon, type IconName } from "./icons";
 
 type Tr = Record<ScreenLang, string>;
@@ -71,12 +72,12 @@ export function QuickAmount({ label, initial, onSave, testid, icon = "plus" }: {
   );
 }
 
-function Toast({ text }: { text: string }) {
+export function Toast({ text }: { text: string }) {
   return text ? <div className="toast" role="status">{text}</div> : null;
 }
-function useToast(): [string, (s: string) => void] {
+export function useToast(): [string, (s: string) => void] {
   const [t, setT] = useState("");
-  return [t, (s: string) => { setT(s); tone("saved"); vibrate([30, 30, 60]); setTimeout(() => setT(""), 2200); }];
+  return [t, (s: string) => { setT(s); tone("saved"); haptic("success"); setTimeout(() => setT(""), 2200); }];
 }
 
 // ---------------------------------------------------------------- fees: PG rent, tuition, gym, school van
@@ -136,27 +137,15 @@ export function FeesCard({ parties, party }: { parties: Household[]; party: Part
 
 // ---------------------------------------------------------------- jobs (garage, electrician, laundry) and credit (kirana, shop)
 
-export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: () => void }) {
-  const today = iso(new Date());
-  const all = useLiveQuery(() => db.services.toArray(), [], []);
+type Picking = { name: string; amount: number; open: OpenEntry[] };
+
+/** "Mila" for jobs and the credit book, from Today and from a customer's page alike. On the credit book it works like
+ *  saying it: more than he owes saves what he owes; part of it, with several udhaar open, asks which one it is for. */
+export function useGotPayment(credit: boolean, all: ServiceJob[]) {
   const [toast, say] = useToast();
-  const todays = all.filter((j) => j.date === today);
-  const owe = creditByCustomer(all).filter((c) => c.left > 0);
-  // The last udhaar each one took: what and when ("2 × Bun maska · 1 × Chai · 11 Dec, 5:00 pm").
-  const lastCredit = (key: string) => all.filter((j) => j.charged != null && nameKey(j.name) === key)
-    .sort((a, b) => b.date.localeCompare(a.date) || (timeOf(b) ?? "").localeCompare(timeOf(a) ?? "") || b.id.localeCompare(a.id))[0];
-  const lastLine = (key: string) => {
-    const j = lastCredit(key);
-    if (!j) return "";
-    const t = timeOf(j);
-    return [j.items?.length ? itemsLine(j.items) : "", whenLabel(j.date, t, getUi())].filter(Boolean).join(" · ");
-  };
-  const credit = engine === "credit";
-  // Mila on the credit book works like saying it: more than he owes saves what he owes; part of it, with
-  // several udhaar open, asks which one it is for.
-  const [picking, setPicking] = useState<{ name: string; amount: number; open: OpenEntry[] } | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
   const save = async (name: string, n: number, settles: string[]) => {
-    await saveServiceBatch({ id: uid("job"), date: today, raw: "(tap)", language: getUi(), ...(engine === "credit" ? { credit: true } : {}), rows: [{ name, charged: null, received: n, unspecified: null, ...(settles.length ? { settles } : {}) }] });
+    await saveServiceBatch({ id: uid("job"), date: iso(new Date()), raw: "(tap)", language: getUi(), ...(credit ? { credit: true } : {}), rows: [{ name, charged: null, received: n, unspecified: null, ...(settles.length ? { settles } : {}) }] });
   };
   const pay = async (name: string, n: number) => {
     const open = credit ? openEntries(all, name) : [];
@@ -177,6 +166,43 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
     await save(name, amount, planPayback(amount, open, i === "all" ? [] : [open[i].id]).cleared.map((c) => c.id));
     say(tr({ en: `Saved: got ${inr(amount)} from ${name}`, hi: `Save hua: ${name} se ${inr(amount)} mila`, mr: `जतन: ${name} कडून ${inr(amount)} मिळाले`, kn: `ಉಳಿಸಲಾಗಿದೆ: ${name} ಅವರಿಂದ ${inr(amount)} ಸಿಕ್ಕಿತು`, ta: `சேமிக்கப்பட்டது: ${name} இடமிருந்து ${inr(amount)} கிடைத்தது`, te: `సేవ్ అయింది: ${name} నుండి ${inr(amount)} వచ్చింది` }));
   };
+  return { toast, pay, picking, pick, setPicking };
+}
+
+/** Which udhaar a part payment is for: each open one, or all of them oldest first. */
+export function CreditPick({ picking, onPick, onCancel }: { picking: Picking; onPick: (i: number | "all") => void; onCancel: () => void }) {
+  return (
+    <div className="v4-pick" role="group" data-testid="credit-pick" aria-label={tr({ en: "Which credit is it for?", hi: "Kis udhaar ke liye?", mr: "कोणत्या उधारीसाठी?", kn: "ಯಾವ ಸಾಲಕ್ಕೆ?", ta: "எந்தக் கடனுக்கு?", te: "ఏ అప్పుకు?" })}>
+        <p className="v4-pick-q">{tr({ en: `${inr(picking.amount)}: which credit is it for?`, hi: `${inr(picking.amount)} kis udhaar ke liye?`, mr: `${inr(picking.amount)} कोणत्या उधारीसाठी?`, kn: `${inr(picking.amount)} ಯಾವ ಸಾಲಕ್ಕೆ?`, ta: `${inr(picking.amount)} எந்தக் கடனுக்கு?`, te: `${inr(picking.amount)} ఏ అప్పుకు?` })}</p>
+        {picking.open.map((e, i) => (
+          <button key={e.id} className="v4-btn" onClick={() => onPick(i)} data-testid="credit-pick-one">
+            <span>{whenLabel(e.date, e.time ?? null, getUi())}</span>
+            <span className="v4-pick-what">{e.items?.length ? itemsLine(e.items) : ""}</span>
+            <strong>{inr(e.left)}</strong>
+          </button>
+        ))}
+        <button className="v4-btn" onClick={() => onPick("all")} data-testid="credit-pick-all">{tr({ en: "All, oldest first", hi: "Sab, purane pehle", mr: "सगळे, जुने आधी", kn: "ಎಲ್ಲಾ, ಹಳೆಯದು ಮೊದಲು", ta: "எல்லாம், பழையது முதலில்", te: "అన్నీ, పాతవి ముందు" })}</button>
+        <button className="v4-link" onClick={onCancel}>{tr({ en: "Cancel", hi: "Rehne do", mr: "रद्द", kn: "ರದ್ದು", ta: "ரத்து", te: "రద్దు" })}</button>
+      </div>
+  );
+}
+
+export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: () => void }) {
+  const today = iso(new Date());
+  const all = useLiveQuery(() => liveServices(), [], []);
+  const todays = all.filter((j) => j.date === today);
+  const owe = creditByCustomer(all).filter((c) => c.left > 0);
+  // The last udhaar each one took: what and when ("2 × Bun maska · 1 × Chai · 11 Dec, 5:00 pm").
+  const lastCredit = (key: string) => all.filter((j) => j.charged != null && nameKey(j.name) === key)
+    .sort((a, b) => b.date.localeCompare(a.date) || (timeOf(b) ?? "").localeCompare(timeOf(a) ?? "") || b.id.localeCompare(a.id))[0];
+  const lastLine = (key: string) => {
+    const j = lastCredit(key);
+    if (!j) return "";
+    const t = timeOf(j);
+    return [j.items?.length ? itemsLine(j.items) : "", whenLabel(j.date, t, getUi())].filter(Boolean).join(" · ");
+  };
+  const credit = engine === "credit";
+  const { toast, pay, picking, pick, setPicking } = useGotPayment(credit, all);
   const head: Tr = credit
     ? { en: "Credit book", hi: "Udhaar khata", mr: "उधारी वही", kn: "ಸಾಲದ ಪುಸ್ತಕ", ta: "கடன் புத்தகம்", te: "అప్పుల పుస్తకం" }
     : { en: "Today's jobs", hi: "Aaj ke kaam", mr: "आजची कामे", kn: "ಇವತ್ತಿನ ಕೆಲಸಗಳು", ta: "இன்றைய வேலைகள்", te: "ఈరోజు పనులు" };
@@ -202,20 +228,7 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
                   {lastLine(c.key) && <span className="v4-row-sub" data-testid="credit-items">{lastLine(c.key)}</span>}
                 </div>
                 <QuickAmount label={tr({ en: "Got", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿತು", ta: "கிடைத்தது", te: "వచ్చింది" })} initial={c.left} onSave={(n) => pay(c.name, n)} testid="credit-got" icon="check" />
-                {picking?.name === c.name && (
-                  <div className="v4-pick" role="group" data-testid="credit-pick" aria-label={tr({ en: "Which credit is it for?", hi: "Kis udhaar ke liye?", mr: "कोणत्या उधारीसाठी?", kn: "ಯಾವ ಸಾಲಕ್ಕೆ?", ta: "எந்தக் கடனுக்கு?", te: "ఏ అప్పుకు?" })}>
-                    <p className="v4-pick-q">{tr({ en: `${inr(picking.amount)}: which credit is it for?`, hi: `${inr(picking.amount)} kis udhaar ke liye?`, mr: `${inr(picking.amount)} कोणत्या उधारीसाठी?`, kn: `${inr(picking.amount)} ಯಾವ ಸಾಲಕ್ಕೆ?`, ta: `${inr(picking.amount)} எந்தக் கடனுக்கு?`, te: `${inr(picking.amount)} ఏ అప్పుకు?` })}</p>
-                    {picking.open.map((e, i) => (
-                      <button key={e.id} className="v4-btn" onClick={() => void pick(i)} data-testid="credit-pick-one">
-                        <span>{whenLabel(e.date, e.time ?? null, getUi())}</span>
-                        <span className="v4-pick-what">{e.items?.length ? itemsLine(e.items) : ""}</span>
-                        <strong>{inr(e.left)}</strong>
-                      </button>
-                    ))}
-                    <button className="v4-btn" onClick={() => void pick("all")} data-testid="credit-pick-all">{tr({ en: "All, oldest first", hi: "Sab, purane pehle", mr: "सगळे, जुने आधी", kn: "ಎಲ್ಲಾ, ಹಳೆಯದು ಮೊದಲು", ta: "எல்லாம், பழையது முதலில்", te: "అన్నీ, పాతవి ముందు" })}</button>
-                    <button className="v4-link" onClick={() => setPicking(null)}>{tr({ en: "Cancel", hi: "Rehne do", mr: "रद्द", kn: "ರದ್ದು", ta: "ரத்து", te: "రద్దు" })}</button>
-                  </div>
-                )}
+                {picking?.name === c.name && <CreditPick picking={picking} onPick={(i) => void pick(i)} onCancel={() => setPicking(null)} />}
               </li>
             ))}
             {!owe.length && <li className="v4-empty">{tr({ en: "Nobody owes you money.", hi: "Kisi ka udhaar baaki nahi.", mr: "कोणाची उधारी बाकी नाही.", kn: "ಯಾರೂ ಸಾಲ ಕೊಡಬೇಕಿಲ್ಲ.", ta: "யாரும் கடன் தர வேண்டியதில்லை.", te: "ఎవరూ అప్పు ఇవ్వాల్సింది లేదు." })}</li>}

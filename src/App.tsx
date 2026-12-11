@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { baseOf, isUiChoice, SCREEN_LANGS } from "./lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, getWorker, saveWorker } from "./lib/db";
+import { db, getWorker, saveWorker, uid } from "./lib/db";
+import { emptyJob } from "./components/ServiceDiary";
+import { iso } from "./lib/dates";
 import type { ScreenLang, UiChoice, Worker } from "./lib/types";
 import { useConversation } from "./useConversation";
 import { Onboarding } from "./components/Onboarding";
 import { Houses } from "./v4/Houses";
 import { Money } from "./v4/Money";
+import { Reports } from "./v4/Reports";
 import { RecordsPage } from "./v4/RecordsPage";
-import { SettingsPage } from "./v4/SettingsPage";
+import { SharePreview } from "./v4/SharePreview";
+import { HelperPage, SettingsPage } from "./v4/SettingsPage";
 import { Home } from "./components/Home";
 import { Settings } from "./components/Settings";
 import { TestBench } from "./components/TestBench";
@@ -136,7 +140,12 @@ export default function App() {
 
   const switchMode = async (m: Mode) => {
     if (m === "demo") await enterDemo(worker);
-    else leaveDemo();
+    else {
+      leaveDemo();
+      // Back to her own diary: her own name and work again, never the demo's "Sunita" left in memory.
+      const w = await getWorker();
+      if (w) setWorker(w);
+    }
     setModeState(m);
     window.location.hash = "#/";
   };
@@ -168,6 +177,11 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, choice, setC
   });
   // The Echo Pod (Bluetooth mic, Android app): its speech goes into this same conversation.
   const pod = usePodBridge(convo, screen);
+  // "Add credit" / "Add job" from People or a customer's page: the same draft as on Today, checked before it is saved.
+  const addJobFor = (credit: boolean, name = "") => {
+    convo.editBatch({ id: uid("job"), date: iso(new Date()), raw: "", language: convo.micLang, rows: [{ ...emptyJob(), name }], ...(credit ? { credit: true } : {}) });
+    window.location.hash = "#/draft";
+  };
   const path = route.split("?")[0];
   const query = parseQuery(route);
   useEffect(() => { if (welcome && mode === "real") convo.welcome(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
@@ -197,8 +211,11 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, choice, setC
     active = "/people";
     const raw = path.startsWith("/house/") ? decodeURIComponent(path.slice(7)) : path.length > 8 ? path.slice(8) : null;
     const sel = raw && !raw.startsWith("job/") ? decodeURIComponent(raw) : raw;
-    page = v4 ? <Houses sel={sel} worker={worker} households={households} say={convo.say} /> : <People sel={sel} worker={worker} households={households} say={convo.say} />;
+    page = v4 ? <Houses sel={sel} worker={worker} households={households} say={convo.say} onAddJob={addJobFor} /> : <People sel={sel} worker={worker} households={households} say={convo.say} />;
   } else if (path.startsWith("/overview")) { active = "/overview"; page = v4 ? <Money query={query} worker={worker} /> : <Overview query={query} />; }
+  else if (path.startsWith("/reports") && v4) { active = "/reports"; page = <Reports query={query} worker={worker} />; }
+  else if (path.startsWith("/send/")) { active = "/people"; page = <SharePreview id={decodeURIComponent(path.slice(6))} month={query.m} worker={worker} households={households} />; }
+  else if (path.startsWith("/helper")) { active = "/settings"; page = <HelperPage worker={worker} households={households} />; }
   else if (path.startsWith("/settings")) {
     active = "/settings";
     const sp = { worker, households, onWorker: setWorker, screen, onScreen: setScreen, onDemo: () => void switchMode("demo"), demo: mode === "demo" };

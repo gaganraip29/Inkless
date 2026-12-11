@@ -60,6 +60,11 @@ const P: Record<string, ReactNode> = {
   receipt: <><path d="M6 3.5h12v17l-2.5-1.5-2 1.5-1.5-1.5-1.5 1.5-2-1.5L6 20.5Z" /><path d="M9 8h6M9 11.5h6M9 15h3.5" /></>,
   briefcase: <><rect x="3.5" y="7" width="17" height="12.5" rx="2" /><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" /><path d="M3.5 12.5h17" /></>,
   cloud: <path d="M7 18.5h10a4 4 0 0 0 .6-8 5.5 5.5 0 0 0-10.6-1A4.5 4.5 0 0 0 7 18.5Z" />,
+  chart: <><path d="M4 20h16" /><path d="M7 16.5V11" /><path d="M12 16.5V6" /><path d="M17 16.5v-4" /></>,
+  userCircle: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="10" r="3" /><path d="M6.6 18.2a6.5 6.5 0 0 1 10.8 0" /></>,
+  people: <><circle cx="9" cy="8.5" r="3.5" /><path d="M3 19.5a6 6 0 0 1 12 0" /><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6" /><path d="M18 14.2a6 6 0 0 1 3 5.3" /></>,
+  arrowDownLeft: <><path d="M17 7 7 17" /><path d="M16 17H7V8" /></>,
+  arrowUpRight: <><path d="M7 17 17 7" /><path d="M8 7h9v9" /></>,
   logout: <><path d="M15 4.5h3.5A1.5 1.5 0 0 1 20 6v12a1.5 1.5 0 0 1-1.5 1.5H15" /><path d="M10 16.5 14.5 12 10 7.5" /><path d="M14.5 12H4" /></>,
 };
 
@@ -74,19 +79,18 @@ export function Icon({ name, size = 24, className = "", label }: { name: IconNam
   );
 }
 
-const AVATAR_HUES = [168, 24, 262, 205, 340, 95, 45, 290];
-/** The same colour for a house everywhere (picked from its name). */
-export function avatarHue(name: string): number {
+/** One of four palette styles per name (grey, black, green, outlined), so a person looks the same everywhere. */
+export function avatarStyle(name: string): number {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
-  return AVATAR_HUES[h % AVATAR_HUES.length];
+  return h % 4;
 }
 
-/** First letter of the name on its own colour. */
+/** First letter of the name on its own style. */
 export function Avatar({ name, size = 44, kind = "house" }: { name: string; size?: number; kind?: "house" | "person" | "job" }) {
   const letter = [...name.trim()][0]?.toUpperCase() ?? "?";
   return (
-    <span className={`avatar av-${kind}`} style={{ width: size, height: size, ["--hue" as string]: avatarHue(name), fontSize: size * 0.44 }} aria-hidden="true">
+    <span className={`avatar av-${kind} av-s${avatarStyle(name)}`} style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">
       {kind === "job" ? <Icon name="wrench" size={size * 0.5} /> : letter}
     </span>
   );
@@ -96,17 +100,17 @@ export function Avatar({ name, size = 44, kind = "house" }: { name: string; size
 export const KIND_ICON: Record<string, { icon: IconName; tone: "in" | "out" | "owed" | "brand" | "muted" }> = {
   work: { icon: "broom", tone: "brand" },
   leave: { icon: "leave", tone: "owed" },
-  advance: { icon: "coins", tone: "in" },
+  advance: { icon: "arrowDownLeft", tone: "in" },
   extra: { icon: "gift", tone: "in" },
   salary: { icon: "wallet", tone: "in" },
   job: { icon: "wrench", tone: "in" },
   credit: { icon: "clock", tone: "owed" },
-  credit_paid: { icon: "arrowDown", tone: "in" },
+  credit_paid: { icon: "arrowDownLeft", tone: "in" },
   sale: { icon: "coins", tone: "in" },
   to_pay: { icon: "clock", tone: "owed" },
-  paid: { icon: "arrowUp", tone: "out" },
-  in: { icon: "arrowDown", tone: "in" },
-  out: { icon: "arrowUp", tone: "out" },
+  paid: { icon: "arrowUpRight", tone: "out" },
+  in: { icon: "arrowDownLeft", tone: "in" },
+  out: { icon: "arrowUpRight", tone: "out" },
   owed: { icon: "clock", tone: "owed" },
   none: { icon: "info", tone: "muted" },
 };

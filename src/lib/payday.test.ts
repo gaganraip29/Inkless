@@ -142,7 +142,7 @@ describe("employer summary (FR-13)", () => {
     const p = computePayday(H, month(), "2026-11");
     const s = employerSummary({ id: "w", name: "Sunita", language: "hi", created_at: "" }, H, p, "en", "https://example.org");
     expect(s).toContain("Mera Hisaab · Sunita · November 2026 · Sharma household");
-    expect(s).toContain("Days worked: 27 · Leave: 3 (2 allowed) · Advance: 500 · Extra: 200");
+    expect(s).toContain("Days worked: 27 · Leave: 3 (2 allowed) · Advance: ₹500 · Extra: ₹200");
     expect(s).toContain("Amount due: ₹2,600");
     expect(s).toContain("Recorded by voice on Sunita's phone, entry by entry.");
   });

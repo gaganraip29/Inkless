@@ -59,7 +59,10 @@ export interface AllData {
   entries: Entry[];
   payments: SalaryPayment[];
   ledger: LedgerEntry[];
+  /** Udhaar, jobs and sales still counted (deleted ones left out): every total reads these. */
   services: ServiceJob[];
+  /** All of them, deleted too: only the list of entries shows those (as deleted, restorable). */
+  servicesAll?: ServiceJob[];
   /** Her kinds of work: rows saved before Phase 2 carry no credit mark, so a credit-book-only shop's rows are credit. */
   engines?: Set<Engine>;
 }
@@ -68,7 +71,7 @@ export async function loadAll(): Promise<AllData> {
   const [households, entries, payments, ledger, services, worker] = await Promise.all([
     db.households.toArray(), db.entries.toArray(), db.payments.toArray(), db.ledger.toArray(), db.services.toArray(), getWorker(),
   ]);
-  return { households, entries, payments, ledger, services, engines: enginesOf(worker) };
+  return { households, entries, payments, ledger, services: services.filter((j) => !j.deleted), servicesAll: services, engines: enginesOf(worker) };
 }
 
 /** What is still to come on each udhaar entry: everything a customer paid back settles their oldest udhaar first. */
@@ -105,10 +108,12 @@ export function buildRows(d: AllData): RecordRow[] {
       left: l.kind === "obligation" ? left.get(l.id) ?? l.amount : undefined, raw: l.raw_text, ...when(l), confirmed: true, deleted: !!l.deleted, history: l.history?.length ?? 0, ...(l.items?.length ? { items: l.items } : {}),
     });
   }
-  const isCredit = (j: ServiceJob) => !!j.credit || (!j.sale && !j.created_at && !!d.engines?.has("credit") && !d.engines.has("jobs"));
+  // A name is a customer when any of its rows is udhaar (as on People and Today): some udhaar was saved unmarked.
+  const creditNames = new Set(d.services.filter((j) => j.credit).map((j) => nameKey(j.name)));
+  const isCredit = (j: ServiceJob) => !!j.credit || (!j.sale && (creditNames.has(nameKey(j.name)) || (!j.created_at && !!d.engines?.has("credit") && !d.engines.has("jobs"))));
   // Balances run over every row with a price, as the credit book total does; only udhaar rows show it.
   const creditLeft = openCredit(d.services);
-  for (const j of d.services) {
+  for (const j of d.servicesAll ?? d.services) {
     // Credit book rows say what they are: udhaar given (they owe her), paid back, or a cash sale.
     const creditBook = isCredit(j);
     const kind: RecordKind = creditBook ? (j.charged != null ? "credit" : "credit_paid") : j.sale ? "sale" : "job";
@@ -116,7 +121,7 @@ export function buildRows(d: AllData): RecordRow[] {
     rows.push({
       key: `service:${j.id}`, source: "service", id: j.id, date: j.date, partyId: null, jobKey: nameKey(j.name), partyName: j.name, kind,
       direction: owed ? "owed" : j.received !== null ? "in" : "none", amount: owed ? j.charged : j.received, charged: j.charged,
-      ...(owed ? { left: creditLeft.get(j.id) ?? Math.max(0, (j.charged ?? 0) - (j.received ?? 0)) } : {}), raw: j.raw, ...when(j), confirmed: true, deleted: false, history: 0, ...(j.items?.length ? { items: j.items } : {}),
+      ...(owed ? { left: creditLeft.get(j.id) ?? Math.max(0, (j.charged ?? 0) - (j.received ?? 0)) } : {}), raw: j.raw, ...when(j), confirmed: true, deleted: !!j.deleted, history: j.history?.length ?? 0, ...(j.items?.length ? { items: j.items } : {}),
     });
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? "").localeCompare(a.time ?? "") || a.key.localeCompare(b.key));

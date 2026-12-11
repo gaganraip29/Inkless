@@ -112,7 +112,7 @@ describe("saying items", () => {
     expect(itemsText(items, "hi", true)).toMatch(/^दो Bun maska और एक Chai$/);
   });
   it("list line and sum", () => {
-    expect(itemsLine([{ name: "Chawal", qty: 2, unit: "kilo", price: 80 }, { name: "Chai", qty: 1, price: null }])).toBe("2 kilo × Chawal ₹80 · 1 × Chai");
+    expect(itemsLine([{ name: "Chawal", qty: 2, unit: "kilo", price: 80 }, { name: "Chai", qty: 1, price: null }]).replace(/\u00a0/g, " ")).toBe("2 kilo × Chawal ₹80 · 1 × Chai");
     expect(itemsSum([{ name: "a", qty: null, price: 40 }, { name: "b", qty: null, price: 60 }])).toBe(100);
     expect(itemsSum([{ name: "a", qty: 1, price: null }])).toBeNull();
   });

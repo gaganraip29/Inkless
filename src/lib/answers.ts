@@ -265,3 +265,24 @@ export function ledgerReadBack(d: LedgerDraft, parties: Household[], open: { id:
   const leftAfter = d.kind === "payment_out" && target ? Math.max(0, target.left - (d.amount ?? 0)) : null;
   return ledgerReadBackReply({ kind: d.kind, amount: d.amount, date: d.date, label: d.label, isNew: !h && !d.party_id?.startsWith("spend-"), items: d.items, mismatch: d.mismatch }, { h, name: d.party_name ?? "?" }, today, d.language, leftAfter);
 }
+
+/**
+ * A credit-book balance as an answer card (blueprint Screen 11): one big figure (still to get), then what was given
+ * on udhaar and what came back. Nothing given and nothing paid is "nothing recorded" (null), never a made-up ₹0.
+ */
+export function creditInsight(name: string, given: number, paid: number, today = new Date()): Insight {
+  const all = (s: string): Record<ScreenLang, string> => ({ en: s, hi: s, mr: s, kn: s, ta: s, te: s });
+  const date = today.toISOString().slice(0, 10);
+  const rows: BreakdownRow[] = given || paid ? [
+    { id: "credit:given", date, partyName: name, amount: given, direction: "owed", hl: "Udhaar diya",
+      label: { en: "Given on credit", hi: "उधार दिया", mr: "उधार दिले", kn: "ಸಾಲ ಕೊಟ್ಟಿದ್ದು", ta: "கடன் கொடுத்தது", te: "అప్పు ఇచ్చింది" } },
+    { id: "credit:paid", date, partyName: name, amount: paid, direction: "in", hl: "Wapas mila",
+      label: { en: "Paid back", hi: "वापस मिला", mr: "परत मिळाले", kn: "ಮರಳಿ ಬಂದಿದ್ದು", ta: "திரும்பக் கிடைத்தது", te: "తిరిగి వచ్చింది" } },
+  ] : [];
+  return {
+    title: { en: "Still to get", hi: "Lena baaki", mr: "घेणे बाकी", kn: "ಬರಬೇಕಾದ್ದು", ta: "வர வேண்டியது", te: "రావాల్సింది" },
+    amount: rows.length ? Math.max(0, given - paid) : null, direction: "owed", partyName: name, // "in" on a balance means overpaid
+    period: { en: "so far", hi: "Ab tak", mr: "आतापर्यंत", kn: "ಇಲ್ಲಿಯವರೆಗೆ", ta: "இதுவரை", te: "ఇప్పటివరకు" },
+    rows, measure: "balance_due", periodKey: "", who: all(name),
+  };
+}

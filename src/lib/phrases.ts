@@ -460,9 +460,9 @@ export function employerSummary(worker: Worker, h: Household, p: Payday, lang: E
   if (lang === "en") {
     return [
       `Mera Hisaab · ${who} · ${month} · ${h.display_name.replace(/\s+ji$/i, "")} household`,
-      `Days worked: ${p.days_worked} · Leave: ${p.leave_days} (${p.allowed_leave} allowed) · Advance: ${formatINR(p.advances)} · Extra: ${formatINR(p.extras)}`,
-      p.leave_deduction ? `Leave deduction: ${formatINR(p.leave_deduction)} (${p.excess_leave} extra day${p.excess_leave > 1 ? "s" : ""} × ${formatINR(p.per_day)})` : null,
-      `Monthly pay: ${formatINR(p.monthly_pay)}`,
+      `Days worked: ${p.days_worked} · Leave: ${p.leave_days} (${p.allowed_leave} allowed) · Advance: ₹${formatINR(p.advances)} · Extra: ₹${formatINR(p.extras)}`,
+      p.leave_deduction ? `Leave deduction: ₹${formatINR(p.leave_deduction)} (${p.excess_leave} extra day${p.excess_leave > 1 ? "s" : ""} × ₹${formatINR(p.per_day)})` : null,
+      `Monthly pay: ₹${formatINR(p.monthly_pay)}`,
       `Amount due: ₹${formatINR(p.owed)}`,
       p.received ? `Received: ₹${formatINR(p.received)}` : null,
       p.received ? (p.excess ? `Received more than due: ₹${formatINR(p.excess)}` : `Balance: ₹${formatINR(p.pending)}`) : null,
@@ -479,9 +479,9 @@ export function employerSummary(worker: Worker, h: Household, p: Payday, lang: E
     }[lang];
     return [
       L.head,
-      `${L.days}: ${p.days_worked} · ${L.leave}: ${p.leave_days} (${p.allowed_leave} ${L.allowed}) · ${L.adv}: ${formatINR(p.advances)} · ${L.extra}: ${formatINR(p.extras)}`,
-      p.leave_deduction ? `${L.ded}: ${formatINR(p.leave_deduction)}` : null,
-      `${L.pay}: ${formatINR(p.monthly_pay)}`,
+      `${L.days}: ${p.days_worked} · ${L.leave}: ${p.leave_days} (${p.allowed_leave} ${L.allowed}) · ${L.adv}: ₹${formatINR(p.advances)} · ${L.extra}: ₹${formatINR(p.extras)}`,
+      p.leave_deduction ? `${L.ded}: ₹${formatINR(p.leave_deduction)}` : null,
+      `${L.pay}: ₹${formatINR(p.monthly_pay)}`,
       `${L.due}: ₹${formatINR(p.owed)}`,
       p.received ? `${L.got}: ₹${formatINR(p.received)}` : null,
       p.received ? (p.excess ? `${L.more}: ₹${formatINR(p.excess)}` : `${L.bal}: ₹${formatINR(p.pending)}`) : null,
@@ -492,9 +492,9 @@ export function employerSummary(worker: Worker, h: Household, p: Payday, lang: E
   if (lang === "hi") {
     return [
       `मेरा हिसाब · ${who} · ${month} · ${householdName(h, "hi", true).replace(/\s+(जी|ji)$/i, "")} परिवार`,
-      `काम के दिन: ${p.days_worked} · छुट्टी: ${p.leave_days} (${p.allowed_leave} की छूट) · एडवांस: ${formatINR(p.advances)} · एक्स्ट्रा: ${formatINR(p.extras)}`,
-      p.leave_deduction ? `छुट्टी कटौती: ${formatINR(p.leave_deduction)}` : null,
-      `महीने का वेतन: ${formatINR(p.monthly_pay)}`,
+      `काम के दिन: ${p.days_worked} · छुट्टी: ${p.leave_days} (${p.allowed_leave} की छूट) · एडवांस: ₹${formatINR(p.advances)} · एक्स्ट्रा: ₹${formatINR(p.extras)}`,
+      p.leave_deduction ? `छुट्टी कटौती: ₹${formatINR(p.leave_deduction)}` : null,
+      `महीने का वेतन: ₹${formatINR(p.monthly_pay)}`,
       `देय राशि: ₹${formatINR(p.owed)}`,
       p.received ? `मिला: ₹${formatINR(p.received)}` : null,
       p.received ? (p.excess ? `देय से ज़्यादा मिला: ₹${formatINR(p.excess)}` : `बाकी: ₹${formatINR(p.pending)}`) : null,
@@ -504,9 +504,9 @@ export function employerSummary(worker: Worker, h: Household, p: Payday, lang: E
   }
   return [
     `माझा हिशोब (Mera Hisaab) · ${who} · ${month} · ${householdName(h, "mr", true).replace(/\s+(जी|ji)$/i, "")} कुटुंब`,
-    `कामाचे दिवस: ${p.days_worked} · सुट्ट्या: ${p.leave_days} (${p.allowed_leave} मान्य) · उचल: ${formatINR(p.advances)} · एक्स्ट्रा: ${formatINR(p.extras)}`,
-    p.leave_deduction ? `सुट्टी कपात: ${formatINR(p.leave_deduction)}` : null,
-    `मासिक पगार: ${formatINR(p.monthly_pay)}`,
+    `कामाचे दिवस: ${p.days_worked} · सुट्ट्या: ${p.leave_days} (${p.allowed_leave} मान्य) · उचल: ₹${formatINR(p.advances)} · एक्स्ट्रा: ₹${formatINR(p.extras)}`,
+    p.leave_deduction ? `सुट्टी कपात: ₹${formatINR(p.leave_deduction)}` : null,
+    `मासिक पगार: ₹${formatINR(p.monthly_pay)}`,
     `देय रक्कम: ₹${formatINR(p.owed)}`,
     p.received ? `मिळाले: ₹${formatINR(p.received)}` : null,
     p.received ? (p.excess ? `देयपेक्षा जास्त मिळाले: ₹${formatINR(p.excess)}` : `बाकी: ₹${formatINR(p.pending)}`) : null,

@@ -5,7 +5,7 @@ import { resolveDate } from "./dates";
 import type { ScreenLang } from "./types";
 import { southernScript } from "./langs";
 import type { PhraseFn } from "./phrases";
-import { itemsText, type LineItem } from "./items";
+import { itemsSum, itemsText, type LineItem } from "./items";
 
 export interface ServiceRow {
   name: string;
@@ -64,6 +64,10 @@ export interface ServiceJob extends ServiceRow {
   credit?: boolean;
   /** A cash sale (bought and paid), not a repair job. */
   sale?: boolean;
+  /** Taken back by her: kept (with her words) and restorable, but counted nowhere. */
+  deleted?: boolean;
+  /** What happened to it after it was saved: deleted, restored. */
+  history?: { at: string; note: string }[];
 }
 
 export function validMoney(n: unknown): n is number {
@@ -73,6 +77,20 @@ export function completeRow(r: ServiceRow): boolean {
   return !!r.name.trim() && r.unspecified === null &&
     (validMoney(r.charged) || validMoney(r.received)) &&
     [r.charged, r.received].every(n => n === null || validMoney(n));
+}
+/**
+ * "Nahi, 50" with one entry on screen (blueprint Screen 09): the new amount replaces that entry's amount, in the
+ * column it already had (udhaar given stays udhaar, money received stays received), unless she names the column
+ * ("50 mile"). Only a short reply counts; a longer sentence is something else. null = not this kind of correction.
+ */
+export function amendOneRow(batch: ServiceBatch, amount: number | null, kind: "charged" | "received" | "unspecified", words: number): ServiceBatch | null {
+  if (batch.rows.length !== 1 || amount == null || words > 5 || batch.payback) return null;
+  const row = batch.rows[0];
+  const field = kind !== "unspecified" ? kind : row.charged !== null ? "charged" : row.received !== null ? "received" : "unspecified";
+  if (row[field] === amount) return null;
+  const sum = itemsSum(row.items);
+  const next: ServiceRow = field === "unspecified" ? { ...row, unspecified: amount } : { ...row, unspecified: null, [field]: amount };
+  return { ...batch, rows: [next], mismatch: sum != null && field === "charged" && sum !== amount ? sum : undefined };
 }
 export function languageOf(s: string, fallback: ScreenLang): ScreenLang {
   const south = southernScript(s);
@@ -178,6 +196,11 @@ export const copy = {
   edit: { en: "Edit", hi: "Badlein", mr: "बदला", kn: "ಬದಲಿಸಿ", ta: "மாற்று", te: "మార్చు" },
   date: { en: "Date", hi: "Tareekh", mr: "तारीख", kn: "ದಿನಾಂಕ", ta: "தேதி", te: "తేదీ" },
 };
+/** The Hinglish screen is written in Latin letters; spoken Hindi keeps the Devanagari words in copy above. */
+const SCREEN_HI = { charged: "Keemat", received: "Mile", unspecified: "Keemat ya mile hue paise?", total: "Kul" } as const;
+export function copyWord(k: keyof typeof SCREEN_HI, l: ScreenLang, speech = false): string {
+  return !speech && l === "hi" ? SCREEN_HI[k] : copy[k][l];
+}
 export function localized(fn: (l: ScreenLang, speech: boolean) => string, language: ScreenLang): PhraseFn {
   return l => ({ display: fn(l, false), en: fn("en", false), speech: fn(language, true), speechLang: language });
 }
@@ -201,16 +224,16 @@ export function batchPhrase(batch: ServiceBatch): PhraseFn {
   if (one && batch.ask && one.charged == null && one.received == null && one.name.trim()) return credit.howMuch(null, batch.language);
   return localized((l, speech) => {
     const columns = ["charged", "received"] as const;
-    const values = (r: ServiceRow) => columns.filter(k => r[k] !== null).map(k => money(r[k]!, l, speech) + " " + copy[k][l]);
+    const values = (r: ServiceRow) => columns.filter(k => r[k] !== null).map(k => money(r[k]!, l, speech) + " " + copyWord(k, l, speech));
     const label = (r: ServiceRow) => (r.items?.length ? `${r.name} (${itemsText(r.items, l, speech)})` : r.name);
     const text = batch.rows.map(r => [label(r), ...values(r), ...(r.unspecified !== null ? [money(r.unspecified, l, speech)] : [])].join(" · "));
     for (const k of columns) if (batch.rows.some(r => r[k] !== null))
-      text.push(copy.total[l] + " " + copy[k][l] + " " + money(batch.rows.reduce((a, r) => a + (r[k] ?? 0), 0), l, speech));
+      text.push(copyWord("total", l, speech) + " " + copyWord(k, l, speech) + " " + money(batch.rows.reduce((a, r) => a + (r[k] ?? 0), 0), l, speech));
     if (batch.rows.some(r => !r.name.trim())) {
-      text.push({ en: "What is the job name?", hi: "काम का नाम क्या है?", mr: "कामाचे नाव काय आहे?", kn: "ಕೆಲಸದ ಹೆಸರೇನು?", ta: "வேலையின் பெயர் என்ன?", te: "పని పేరు ఏమిటి?" }[l]);
+      text.push({ en: "What is the job name?", hi: speech ? "काम का नाम क्या है?" : "Kaam ka naam kya hai?", mr: "कामाचे नाव काय आहे?", kn: "ಕೆಲಸದ ಹೆಸರೇನು?", ta: "வேலையின் பெயர் என்ன?", te: "పని పేరు ఏమిటి?" }[l]);
       return text.join(". ");
     }
-    text.push(batch.rows.some(r => r.unspecified !== null) ? copy.unspecified[l] : { en: "Is that right?", hi: "सही है?", mr: "बरोबर आहे का?", kn: "ಸರಿನಾ?", ta: "சரியா?", te: "సరేనా?" }[l]);
+    text.push(batch.rows.some(r => r.unspecified !== null) ? copyWord("unspecified", l, speech) : { en: "Is that right?", hi: speech ? "सही है?" : "Sahi hai?", mr: "बरोबर आहे का?", kn: "ಸರಿನಾ?", ta: "சரியா?", te: "సరేనా?" }[l]);
     return text.join(". ");
   }, batch.language);
 }

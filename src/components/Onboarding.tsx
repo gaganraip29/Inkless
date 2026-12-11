@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LANG_NAME_EN, LANG_NAME_NATIVE, SPOKEN_LANGS, baseOf } from "../lib/langs";
+import { CHOICE_NATIVE, LANG_NAME_EN, LANG_NAME_NATIVE, SPOKEN_LANGS, baseOf } from "../lib/langs";
 import { examples } from "../v4/Today";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, firstRun, getWorker } from "../lib/db";
@@ -13,7 +13,8 @@ import { Icon } from "../v4/icons";
 import { CategoryGrid, LanguageGrid } from "../v4/Pickers";
 import { AccountForm } from "../v4/Account";
 
-// First use, one question per screen:
+// First use, one question per screen (blueprint Screens 01–06):
+//   0. Welcome: what the app does in one line, how records are kept, and a language shortcut. Not a counted step.
 //   1. Language: what the screen shows (11 choices, each in its own script) and what she usually speaks.
 //      (Replies always follow the language she actually speaks; this only seeds the first guess.)
 //   2. Account (only when the app has a cloud project): phone + PIN, or carry on without one. Logging in on a
@@ -22,10 +23,11 @@ import { AccountForm } from "../v4/Account";
 //   4. Her houses / tenants / students (only for monthly pay or monthly fees; shops and garages add customers as they go).
 //   5. Ready: exactly what to do next, for her kind of work.
 // No sample records are added; sample data only ever comes from an explicit "Try the demo".
-type Step = "lang" | "account" | "work" | "people" | "ready";
+type Step = "welcome" | "lang" | "account" | "work" | "people" | "ready";
 
 export function Onboarding({ screen, onScreen, onDone }: { screen: UiChoice; onScreen: (s: UiChoice) => void; onDone: (w: Worker) => void }) {
-  const [step, setStep] = useState<Step>("lang");
+  const [step, setStep] = useState<Step>("welcome");
+  const [name, setName] = useState("");
   const [spoken, setSpoken] = useState<Lang | null>(null);
   const [cats, setCats] = useState<CategoryId[]>([]);
   const [busy, setBusy] = useState(false);
@@ -37,12 +39,12 @@ export function Onboarding({ screen, onScreen, onDone }: { screen: UiChoice; onS
   const needsPeople = !primary || primary.engine === "salary" || primary.engine === "fees";
   const steps: Step[] = ["lang", ...(cloud ? ["account" as const] : []), "work", ...(needsPeople ? ["people" as const] : []), "ready"];
   const at = steps.indexOf(step);
-  const go = (d: 1 | -1) => setStep(steps[Math.max(0, Math.min(steps.length - 1, at + d))]);
+  const go = (d: 1 | -1) => setStep(at === 0 && d === -1 ? "welcome" : steps[Math.max(0, Math.min(steps.length - 1, at + d))]);
 
   const start = async () => {
     if (!spoken) return;
     setBusy(true);
-    onDone(await firstRun(spoken, baseOf(screen), "", { categories: cats.length ? cats : ["house_help"], ui_choice: screen }));
+    onDone(await firstRun(spoken, baseOf(screen), name.trim(), { categories: cats.length ? cats : ["house_help"], ui_choice: screen }));
   };
 
   /** Logged in: bring the diary back from the cloud; a diary that already exists skips the rest of the setup. */
@@ -68,6 +70,27 @@ export function Onboarding({ screen, onScreen, onDone }: { screen: UiChoice; onS
 
   return (
     <div className="onboard ob" data-testid="onboarding">
+      {step === "welcome" && (
+        <section className="ob-welcome" data-testid="ob-welcome-page">
+          <div className="ob-hero" aria-hidden="true"><Icon name="rupee" size={44} /></div>
+          <h1 className="ob-title">Mera Hisaab</h1>
+          <p className="ob-tagline">{tr({ en: "Speak, and your hisaab gets written.", hi: "Bolo, hisaab likh jayega.", mr: "बोला, हिशोब लिहिला जाईल.", kn: "ಮಾತಾಡಿ, ಲೆಕ್ಕ ಬರೆಯಲಾಗುತ್ತದೆ.", ta: "பேசுங்கள், கணக்கு எழுதப்படும்.", te: "మాట్లాడండి, లెక్క రాయబడుతుంది." })}</p>
+          {/* Voice becoming a saved record, in three small pictures. */}
+          <ol className="ob-flow" aria-label={tr({ en: "How it works", hi: "Kaise chalta hai", mr: "कसे चालते", kn: "ಹೇಗೆ ನಡೆಯುತ್ತದೆ", ta: "எப்படி வேலை செய்கிறது", te: "ఎలా పనిచేస్తుంది" })}>
+            <li><span className="kind-badge tone-brand" aria-hidden="true"><Icon name="mic" size={22} /></span><span>{tr({ en: "You speak", hi: "Aap boliye", mr: "तुम्ही बोला", kn: "ನೀವು ಮಾತಾಡಿ", ta: "நீங்கள் பேசுங்கள்", te: "మీరు మాట్లాడండి" })}<span className="ob-say">“Sharma ji ne 500 advance diye”</span></span></li>
+            <li><span className="kind-badge tone-owed" aria-hidden="true"><Icon name="speaker" size={22} /></span><span>{tr({ en: "The app reads it back to you", hi: "App sunakar poochhta hai", mr: "ॲप वाचून विचारते", kn: "ಆ್ಯಪ್ ಓದಿ ಕೇಳುತ್ತದೆ", ta: "ஆப் படித்துக் கேட்கும்", te: "యాప్ చదివి అడుగుతుంది" })}</span></li>
+            <li><span className="kind-badge tone-in" aria-hidden="true"><Icon name="check" size={22} /></span><span>{tr({ en: "You say yes, then it is saved", hi: "Aap haan kahein, tab save hota hai", mr: "तुम्ही हो म्हणाल, तेव्हाच जतन", kn: "ನೀವು ಹೌದು ಎಂದಾಗ ಮಾತ್ರ ಉಳಿಯುತ್ತದೆ", ta: "நீங்கள் ஆம் சொன்னால்தான் சேமிக்கப்படும்", te: "మీరు అవును అంటేనే సేవ్ అవుతుంది" })}</span></li>
+          </ol>
+          <div className="ob-spacer" />
+          <button className="big-btn start-btn" onClick={() => setStep("lang")} data-testid="ob-welcome">
+            {tr({ en: "Get started", hi: "Shuru Karein", mr: "सुरू करा", kn: "ಶುರು ಮಾಡಿ", ta: "தொடங்குங்கள்", te: "మొదలుపెట్టండి" })}<Icon name="right" size={20} />
+          </button>
+          <p className="ob-row ob-center">
+            <button className="ob-link" onClick={() => setStep("lang")} data-testid="ob-welcome-lang"><Icon name="globe" size={18} />{tr({ en: "Language", hi: "Bhasha", mr: "भाषा", kn: "ಭಾಷೆ", ta: "மொழி", te: "భాష" })}: {CHOICE_NATIVE[screen]}</button>
+          </p>
+          <p className="ob-fine"><Icon name="lock" size={16} />{tr({ en: "Your records stay on this phone and work without internet. Nothing is saved until you say yes.", hi: "Records isi phone par rehte hain, bina internet bhi chalte hain. Aapke haan kehne se pehle kuch save nahi hota.", mr: "नोंदी याच फोनवर राहतात, इंटरनेटशिवायही चालतात. तुम्ही हो म्हणेपर्यंत काही जतन होत नाही.", kn: "ದಾಖಲೆಗಳು ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತವೆ, ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆಯೂ ನಡೆಯುತ್ತವೆ. ನೀವು ಹೌದು ಎನ್ನುವವರೆಗೆ ಏನೂ ಉಳಿಯುವುದಿಲ್ಲ.", ta: "பதிவுகள் இந்த போனிலேயே இருக்கும், இணையம் இல்லாமலும் இயங்கும். நீங்கள் ஆம் சொல்லும் வரை எதுவும் சேமிக்கப்படாது.", te: "రికార్డులు ఈ ఫోన్‌లోనే ఉంటాయి, ఇంటర్నెట్ లేకపోయినా పనిచేస్తాయి. మీరు అవును అనే వరకు ఏదీ సేవ్ కాదు." })}</p>
+        </section>
+      )}
       {step === "lang" && (
         <section>
           {progress}
@@ -84,6 +107,7 @@ export function Onboarding({ screen, onScreen, onDone }: { screen: UiChoice; onS
               <button key={l} className={`lang-btn ${spoken === l ? "on" : ""}`} role="radio" aria-checked={spoken === l} onClick={() => setSpoken(l)} data-testid={`spoken-${l}`}>
                 <span className="lang-big">{big}</span>
                 <span className="lang-small">{small}</span>
+                {spoken === l && <span className="v4-lang-tick" aria-hidden="true"><Icon name="check" size={18} /></span>}
               </button>
             ))}
           </div>
@@ -150,7 +174,13 @@ export function Onboarding({ screen, onScreen, onDone }: { screen: UiChoice; onS
         <section>
           {progress}
           <div className="ob-hero" aria-hidden="true"><Icon name="check" size={44} /></div>
-          <h1 className="ob-title">{tr({ en: "You're ready", hi: "Sab taiyaar hai", mr: "सगळं तयार आहे", kn: "ಎಲ್ಲಾ ಸಿದ್ಧ", ta: "எல்லாம் தயார்", te: "అంతా సిద్ధం" })}</h1>
+          <h1 className="ob-title">{name.trim()
+            ? tr({ en: `You're ready, ${name.trim()}`, hi: `${name.trim()}, sab taiyaar hai`, mr: `${name.trim()}, सगळं तयार आहे`, kn: `${name.trim()}, ಎಲ್ಲಾ ಸಿದ್ಧ`, ta: `${name.trim()}, எல்லாம் தயார்`, te: `${name.trim()}, అంతా సిద్ధం` })
+            : tr({ en: "You're ready", hi: "Sab taiyaar hai", mr: "सगळं तयार आहे", kn: "ಎಲ್ಲಾ ಸಿದ್ಧ", ta: "எல்லாம் தயார்", te: "అంతా సిద్ధం" })}</h1>
+          <label className="field ob-name">{tr({ en: "Your name (optional)", hi: "Aapka naam (zaroori nahi)", mr: "तुमचे नाव (ऐच्छिक)", kn: "ನಿಮ್ಮ ಹೆಸರು (ಐಚ್ಛಿಕ)", ta: "உங்கள் பெயர் (விருப்பம்)", te: "మీ పేరు (ఐచ్ఛికం)" })}
+            <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Sunita" data-testid="ob-name" />
+            <small className="ob-note">{tr({ en: "It goes on the WhatsApp summaries you send.", hi: "Ye aapke bheje WhatsApp hisaab mein jaata hai.", mr: "हे तुम्ही पाठवलेल्या WhatsApp हिशोबात जाते.", kn: "ನೀವು ಕಳುಹಿಸುವ WhatsApp ಲೆಕ್ಕದಲ್ಲಿ ಇದು ಹೋಗುತ್ತದೆ.", ta: "நீங்கள் அனுப்பும் WhatsApp கணக்கில் இது வரும்.", te: "మీరు పంపే WhatsApp లెక్కలో ఇది వెళ్తుంది." })}</small>
+          </label>
           <ol className="ob-how">
             {howTo(primary?.engine ?? "salary", engines, examples(spoken ?? "hi", first)[0])}
           </ol>

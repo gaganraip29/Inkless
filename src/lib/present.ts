@@ -201,7 +201,7 @@ export function whatsappText(h: Headline | null, t: MoneyTableModel, footer = "M
   for (const r of t.rows) out.push(line(r));
   if (t.total) out.push(`*${line(t.total)}*`);
   out.push(`— ${footer}`);
-  return out.join("\n");
+  return out.join("\n").replace(/\u00a0/g, " "); // screen-only non-breaking spaces become plain ones in a message
 }
 
 /** Opens WhatsApp (or the phone's share sheet) with the text. Cancelling the share sheet stays here. */

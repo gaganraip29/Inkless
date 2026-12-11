@@ -11,11 +11,22 @@ import { householdLabel, taskLabelUi } from "../lib/phrases";
 import { rupees } from "../lib/present";
 import { primaryOf } from "../lib/categories";
 import { enginesInOrder, FeesCard, JobsCard, partyFor, SpendCard, splitParties } from "./Work";
-import { tone, vibrate } from "../lib/speech";
+import { tone } from "../lib/speech";
+import { haptic } from "../lib/haptics";
+import { dateLocale } from "../lib/langs";
+import { ENGINE_INFO, type Engine } from "../lib/categories";
 import { DEMO_QUESTIONS, type Mode } from "../lib/demo";
 import { HouseSetup } from "../components/HouseSetup";
-import { Avatar, Icon, KindBadge } from "./icons";
+import { Icon, KindBadge } from "./icons";
 import { PARTY } from "../lib/categories";
+import { buildRows, KIND_LABEL, loadAll, recordsHref } from "../lib/records";
+import { monthKey, monthLabelUi } from "../lib/dates";
+import { formatINR } from "../lib/numbers";
+import { whenLabel } from "../lib/when";
+import { itemsLine } from "../lib/items";
+import { moneyFigures } from "./moneyFigures";
+import { advancesIn } from "../lib/ledger";
+import { BADGE } from "./RecordsPage";
 
 
 /** What to say, with her own first house in every example. */
@@ -45,10 +56,25 @@ export function Today({ worker, households, mode, switchMode, submit, onAddJobs 
   const todays = useLiveQuery(() => entriesBetween(today, today), [today], []);
   const recent = useLiveQuery(() => entriesBetween(iso(addDays(now, -62)), today), [today], []);
   const waiting = recent.filter((e) => !e.confirmed && !e.deleted);
+  const data = useLiveQuery(loadAll, [], null);
 
   const note = (m: string) => { setFlash(m); setTimeout(() => setFlash(""), 2200); };
   const name = worker.name?.trim();
-  const greet = <div className="v4-greet"><h1>{tr({ en: "Namaste", hi: "Namaste", mr: "नमस्कार", kn: "ನಮಸ್ಕಾರ", ta: "வணக்கம்", te: "నమస్కారం" })}{name ? `, ${name}` : ""}</h1></div>;
+  const dateLine = now.toLocaleDateString(dateLocale(l), { weekday: "long", day: "numeric", month: "long" });
+  const greet = (
+    <div className="v4-greet">
+      <p className="v4-greet-date" data-testid="context-line">{dateLine}</p>
+      <h1>{tr({ en: "Namaste", hi: "Namaste", mr: "नमस्कार", kn: "ನಮಸ್ಕಾರ", ta: "வணக்கம்", te: "నమస్కారం" })}{name ? `, ${name}` : ""}</h1>
+    </div>
+  );
+  // Several kinds of work: one at a time, chosen with chips in the order she picked them (UX problem 11).
+  const contexts = [...engines, ...(mode === "demo" && !engines.includes("salary") ? ["salary" as const] : [])];
+  const [ctx, setCtx] = useState<Engine>(() => {
+    const saved = localStorage.getItem("mh.todayCtx") as Engine | null;
+    return saved && contexts.includes(saved) ? saved : contexts[0];
+  });
+  const current: Engine = contexts.includes(ctx) ? ctx : contexts[0];
+  const pickCtx = (e: Engine) => { setCtx(e); localStorage.setItem("mh.todayCtx", e); haptic("selection"); };
   // Monthly pay or monthly fees with nobody added yet: adding them is the only thing to do.
   const onlyMonthly = engines.every((e) => e === "salary" || e === "fees");
   const primary = primaryOf(worker);
@@ -80,7 +106,7 @@ export function Today({ worker, households, mode, switchMode, submit, onAddJobs 
     };
     await addEntries([e]);
     tone("saved");
-    vibrate([30, 30, 60]);
+    haptic("success");
     note(tr({ en: `Saved: ${householdLabel(h, l)}, work done today`, hi: `Save hua: ${householdLabel(h, l)}, aaj kaam hua`, mr: `जतन: ${householdLabel(h, l)}, आज काम झाले`, kn: `ಉಳಿಸಲಾಗಿದೆ: ${householdLabel(h, l)}, ಇವತ್ತಿನ ಕೆಲಸ ಆಯ್ತು`, ta: `சேமிக்கப்பட்டது: ${householdLabel(h, l)}, இன்றைய வேலை முடிந்தது`, te: `సేవ్ అయింది: ${householdLabel(h, l)}, ఈరోజు పని అయింది` }));
   };
   const undo = async (es: Entry[]) => { for (const e of es) await deleteEntry(e.id); };
@@ -106,7 +132,7 @@ export function Today({ worker, households, mode, switchMode, submit, onAddJobs 
             const tasks = (work[0]?.tasks ?? h.agreed_tasks).map((tk) => taskLabelUi(tk, l)).join(", ");
             return (
               <li key={h.id} className="v4-today-row" data-testid={`today-${h.id}`}>
-                <Avatar name={householdLabel(h, l)} />
+                <span className="kind-badge tone-brand" aria-hidden="true"><Icon name="house" size={24} /></span>
                 <div className="v4-row-main">
                   <a className="v4-row-title" href={`#/people/${encodeURIComponent(h.id)}`}>{householdLabel(h, l)}</a>
                   <span className="v4-row-sub">{leave ? tr({ en: "Leave today", hi: "Aaj chhutti", mr: "आज सुट्टी", kn: "ಇವತ್ತು ರಜೆ", ta: "இன்று லீவு", te: "ఈరోజు సెలవు" }) : tasks}</span>
@@ -135,12 +161,21 @@ export function Today({ worker, households, mode, switchMode, submit, onAddJobs 
     <div className="v4-page" data-testid="idle">
       {flash && <div className="toast" role="status">{flash}</div>}
       {greet}
+      {data && <MoneySummary data={data} worker={worker} />}
 
-      {engines.map((e) => e === "salary" ? salaryCard
-        : e === "fees" ? <FeesCard key="fees" parties={fees} party={partyFor(worker, "fees")} />
-          : e === "jobs" || e === "credit" ? <JobsCard key={e} engine={e} onAdd={onAddJobs} />
-            : <SpendCard key="spend" />)}
-      {mode === "demo" && !engines.includes("salary") && salaryCard}
+      {contexts.length > 1 && (
+        <div className="v4-context" role="group" aria-label={tr({ en: "Your work", hi: "Aapka kaam", mr: "तुमचे काम", kn: "ನಿಮ್ಮ ಕೆಲಸ", ta: "உங்கள் வேலை", te: "మీ పని" })} data-testid="today-contexts">
+          {contexts.map((e) => (
+            <button key={e} className={`v4-chip ${current === e ? "on" : ""}`} aria-pressed={current === e} onClick={() => pickCtx(e)} data-testid={`ctx-${e}`}>
+              <Icon name={ENGINE_INFO[e].icon} size={18} />{tr(ENGINE_INFO[e].name)}
+            </button>
+          ))}
+        </div>
+      )}
+      {current === "salary" ? salaryCard
+        : current === "fees" ? <FeesCard key="fees" parties={fees} party={partyFor(worker, "fees")} />
+          : current === "jobs" || current === "credit" ? <JobsCard key={current} engine={current} onAdd={onAddJobs} />
+            : <SpendCard key="spend" />}
 
       {waiting.length > 0 && (
         <section className="v4-card" aria-labelledby="wait-h" data-testid="waiting">
@@ -163,6 +198,8 @@ export function Today({ worker, households, mode, switchMode, submit, onAddJobs 
         </section>
       )}
 
+      {data && (engines.includes("salary") || engines.includes("fees") || mode === "demo") && <RecentActivity data={data} />}
+
       {tries.length > 0 && <section className="v4-sec" aria-labelledby="try-h">
         <h2 id="try-h">{mode === "demo" ? tr({ en: "Try asking", hi: "Poochh kar dekhiye", mr: "विचारून पाहा", kn: "ಕೇಳಿ ನೋಡಿ", ta: "கேட்டுப் பாருங்கள்", te: "అడిగి చూడండి" }) : tr({ en: "Or tap the mic and say", hi: "Ya mic dabaakar boliye", mr: "किंवा माइक दाबून सांगा", kn: "ಅಥವಾ ಮೈಕ್ ಒತ್ತಿ ಹೇಳಿ", ta: "அல்லது மைக்கைத் தொட்டுச் சொல்லுங்கள்", te: "లేదా మైక్ నొక్కి చెప్పండి" })}</h2>
         <div className="v4-try">
@@ -172,5 +209,62 @@ export function Today({ worker, households, mode, switchMode, submit, onAddJobs 
         </div>
       </section>}
     </div>
+  );
+}
+
+/** "What money is outstanding?" (blueprint Screen 07): the Hisaab headline, one tap from the details. Hidden when
+ *  there is nothing outstanding, so a new diary never shows a made-up ₹0. */
+function MoneySummary({ data, worker }: { data: NonNullable<Awaited<ReturnType<typeof loadAll>>>; worker: Worker }) {
+  const l = getUi();
+  const thisMonth = monthKey(new Date());
+  const f = moneyFigures(data, worker, thisMonth, thisMonth);
+  if (f.hero.amount <= 0) return null;
+  const tillToday = f.primary === "credit" || f.primary === "jobs";
+  const scope = tillToday ? tr({ en: "till today", hi: "aaj tak", mr: "आजपर्यंत", kn: "ಇವತ್ತಿನವರೆಗೆ", ta: "இன்று வரை", te: "ఈరోజు వరకు" }) : monthLabelUi(thisMonth, l);
+  // Advances are part of what she received this month (one figure, from the same records), shown so payday adds up.
+  const advance = f.engines.includes("salary") ? advancesIn(data.entries, null, thisMonth).total : 0;
+  return (
+    <a className="v4-summary" href="#/overview" data-testid="today-summary">
+      <span className="v4-summary-label">{tillToday ? `${tr(f.hero.label)} · ${scope}` : `${scope} · ${tr(f.hero.label)}`}</span>
+      <span className="v4-summary-amt" data-testid="today-summary-amt">₹{formatINR(f.hero.amount)}</span>
+      {f.hero.tone === "owed" && f.parts.length > 1 && <span className="v4-summary-parts" data-testid="today-summary-parts">{f.parts.map((p) => `${tr(p.label)} ₹${formatINR(p.amount)}`).join(" · ")}</span>}
+      <span className="v4-summary-split">
+        {f.hero.tone === "owed"
+          ? <span><small>{tr({ en: "Received", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದ್ದು", ta: "கிடைத்தது", te: "వచ్చింది" })}</small><b data-testid="today-summary-got">₹{formatINR(f.received)}</b></span>
+          : <span><small>{scope}</small><b>{f.spendRows.length} {tr({ en: "entries", hi: "entries", mr: "नोंदी", kn: "ನಮೂದುಗಳು", ta: "பதிவுகள்", te: "నమోదులు" })}</b></span>}
+        {advance > 0 && f.hero.tone === "owed"
+          ? <span><small>{tr({ en: "Of which advance", hi: "Isme advance", mr: "त्यात उचल", kn: "ಅದರಲ್ಲಿ ಅಡ್ವಾನ್ಸ್", ta: "அதில் அட்வான்ஸ்", te: "అందులో అడ్వాన్స్" })}</small><b>₹{formatINR(advance)}</b></span>
+          : <span className="v4-summary-more">{tr({ en: "See details", hi: "Poora hisaab", mr: "पूर्ण हिशोब", kn: "ಪೂರ್ತಿ ಲೆಕ್ಕ", ta: "முழு கணக்கு", te: "పూర్తి లెక్క" })}<Icon name="right" size={18} /></span>}
+      </span>
+    </a>
+  );
+}
+
+/** The last few money entries (advance, salary, payments): monthly-pay cards show who worked, not the money. */
+function RecentActivity({ data }: { data: NonNullable<Awaited<ReturnType<typeof loadAll>>> }) {
+  const l = getUi();
+  const rows = buildRows(data).filter((r) => !r.deleted && r.confirmed && r.amount != null).slice(0, 3);
+  if (!rows.length) return null;
+  return (
+    <section className="v4-card" aria-labelledby="recent-h" data-testid="recent">
+      <div className="v4-sec-head">
+        <h2 id="recent-h">{tr({ en: "Recent", hi: "Haal ki entries", mr: "अलीकडच्या नोंदी", kn: "ಇತ್ತೀಚಿನ ನಮೂದುಗಳು", ta: "சமீபத்திய பதிவுகள்", te: "ఇటీవలి నమోదులు" })}</h2>
+        <a className="v4-link" href={recordsHref({})}>{tr({ en: "All", hi: "Sab", mr: "सर्व", kn: "ಎಲ್ಲಾ", ta: "எல்லாம்", te: "అన్నీ" })}</a>
+      </div>
+      <ul className="v4-list plain">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <a className="v4-row" href={recordsHref({ sel: r.key })}>
+              <KindBadge kind={BADGE[r.kind]} size={40} />
+              <span className="v4-row-main">
+                <span className="v4-row-title">{r.partyName}</span>
+                <span className="v4-row-sub">{KIND_LABEL[r.kind][l]}{r.items?.length ? ` · ${itemsLine(r.items)}` : ""} · {whenLabel(r.date, r.time, l)}</span>
+              </span>
+              <span className={`amt ${r.direction === "none" ? "" : r.direction}`}>{r.direction === "out" ? "−" : r.direction === "in" ? "+" : ""}₹{formatINR(r.amount ?? 0)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
