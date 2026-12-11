@@ -45,7 +45,7 @@ export function HousePage({ id, worker, households, say, collect = false }: { id
   const tm = termsFor(h, month);
   const el = empLang ?? h.employer_language;
   const summary = employerSummary(worker, h, p, el, APP_URL);
-  const message = collect ? feeReminder(h.display_name, worker.name ?? "", monthLabel(month, el), p.due, p.received, Math.max(0, p.balance), el) : summary;
+  const message = collect ? feeReminder(h.display_name, worker.name ?? "", monthLabel(month, el), p.agreed, p.got, p.balance, el) : summary;
   const note = (m: string) => { setFlash(m); setTimeout(() => setFlash(""), 2500); };
   const thisMonth = monthKey(new Date());
 
@@ -117,8 +117,8 @@ export function HousePage({ id, worker, households, say, collect = false }: { id
         <p className="v4-hero-label">{heroLabel}</p>
         <p className="v4-hero-amt" data-testid="balance">₹{formatINR(heroAmount)}</p>
         <div className="v4-hero-stats">
-          <div><small>{tr({ en: "Due", hi: "Banta", mr: "देय", kn: "ಬಾಕಿ", ta: "நிலுவை", te: "బాకీ" })}</small><b data-testid="owed">₹{formatINR(p.due)}</b></div>
-          <div><small>{t("received")}</small><b data-testid="received">₹{formatINR(p.received)}</b></div>
+          <div><small>{tr({ en: "Due", hi: "Banta", mr: "देय", kn: "ಬಾಕಿ", ta: "நிலுவை", te: "బాకీ" })}</small><b data-testid="owed">₹{formatINR(collect ? p.agreed : p.due)}</b></div>
+          <div><small>{t("received")}</small><b data-testid="received">₹{formatINR(collect ? p.got : p.received)}</b></div>
         </div>
       </section>
       {p.unconfirmed > 0 && (
@@ -356,18 +356,17 @@ function PayItem({ pm }: { pm: SalaryPayment }) {
 }
 
 /** A short, polite rent / fee reminder in the language the payer reads. */
-export function feeReminder(name: string, from: string, month: string, due: number, got: number, left: number, l: EmployerLang): string {
+export function feeReminder(name: string, from: string, month: string, due: number, got: number, balance: number, l: EmployerLang): string {
   const r = (n: number) => `₹${formatINR(n)}`;
   const by = from.trim() ? `\n— ${from.trim()}` : "";
-  const msg: Record<EmployerLang, string> = {
-    en: `Namaste ${name}. ${month}: ${r(due)} due, ${r(got)} received. Balance ${r(left)}. Please pay when you can.${by}`,
-    hi: `Namaste ${name}. ${month}: ${r(due)} dena tha, ${r(got)} mila. Baaki ${r(left)}. Kripya jaldi de dijiye.${by}`,
-    mr: `नमस्कार ${name}. ${month}: ${r(due)} देय, ${r(got)} मिळाले. बाकी ${r(left)}. कृपया लवकर द्या.${by}`,
-    kn: `ನಮಸ್ಕಾರ ${name}. ${month}: ${r(due)} ಕೊಡಬೇಕು, ${r(got)} ಸಿಕ್ಕಿದೆ. ಬಾಕಿ ${r(left)}. ದಯವಿಟ್ಟು ಬೇಗ ಕೊಡಿ.${by}`,
-    ta: `வணக்கம் ${name}. ${month}: ${r(due)} செலுத்த வேண்டியது, ${r(got)} கிடைத்தது. பாக்கி ${r(left)}. தயவுசெய்து விரைவில் செலுத்துங்கள்.${by}`,
-    te: `నమస్కారం ${name}. ${month}: ${r(due)} ఇవ్వాలి, ${r(got)} వచ్చింది. బాకీ ${r(left)}. దయచేసి త్వరగా ఇవ్వండి.${by}`,
-  };
-  return msg[l] ?? msg.en;
+  const head = { en: `Namaste ${name}. ${month}: ${r(due)} due, ${r(got)} received.`, hi: `Namaste ${name}. ${month}: ${r(due)} dena tha, ${r(got)} mila.`, mr: `नमस्कार ${name}. ${month}: ${r(due)} देय, ${r(got)} मिळाले.`, kn: `ನಮಸ್ಕಾರ ${name}. ${month}: ${r(due)} ಕೊಡಬೇಕು, ${r(got)} ಸಿಕ್ಕಿದೆ.`, ta: `வணக்கம் ${name}. ${month}: ${r(due)} செலுத்த வேண்டியது, ${r(got)} கிடைத்தது.`, te: `నమస్కారం ${name}. ${month}: ${r(due)} ఇవ్వాలి, ${r(got)} వచ్చింది.` };
+  // Nothing due: never ask them to pay. Paid more: say how much extra.
+  const tail = balance > 0
+    ? { en: `Balance ${r(balance)}. Please pay when you can.`, hi: `Baaki ${r(balance)}. Kripya jaldi de dijiye.`, mr: `बाकी ${r(balance)}. कृपया लवकर द्या.`, kn: `ಬಾಕಿ ${r(balance)}. ದಯವಿಟ್ಟು ಬೇಗ ಕೊಡಿ.`, ta: `பாக்கி ${r(balance)}. தயவுசெய்து விரைவில் செலுத்துங்கள்.`, te: `బాకీ ${r(balance)}. దయచేసి త్వరగా ఇవ్వండి.` }
+    : balance < 0
+      ? { en: `Nothing is due; you paid ${r(-balance)} extra. Thank you.`, hi: `Kuch baaki nahi; aapne ${r(-balance)} zyada diye. Dhanyavaad.`, mr: `काही बाकी नाही; तुम्ही ${r(-balance)} जास्त दिले. धन्यवाद.`, kn: `ಏನೂ ಬಾಕಿ ಇಲ್ಲ; ನೀವು ${r(-balance)} ಹೆಚ್ಚು ಕೊಟ್ಟಿದ್ದೀರಿ. ಧನ್ಯವಾದ.`, ta: `பாக்கி இல்லை; நீங்கள் ${r(-balance)} கூடுதலாகக் கொடுத்தீர்கள். நன்றி.`, te: `బాకీ ఏమీ లేదు; మీరు ${r(-balance)} ఎక్కువ ఇచ్చారు. ధన్యవాదాలు.` }
+      : { en: "Fully paid. Thank you.", hi: "Poora mil gaya. Dhanyavaad.", mr: "पूर्ण मिळाले. धन्यवाद.", kn: "ಪೂರ್ತಿ ಸಿಕ್ಕಿದೆ. ಧನ್ಯವಾದ.", ta: "முழுதும் கிடைத்தது. நன்றி.", te: "పూర్తిగా వచ్చింది. ధన్యవాదాలు." };
+  return `${head[l] ?? head.en} ${tail[l] ?? tail.en}${by}`;
 }
 
 const TAP_SEND = () => tr({ en: "WhatsApp is open: tap Send there.", hi: "WhatsApp khula hai: wahan Send dabao.", mr: "WhatsApp उघडले: तिथे Send दाबा.", kn: "WhatsApp ತೆರೆದಿದೆ: ಅಲ್ಲಿ Send ಒತ್ತಿ.", ta: "WhatsApp திறந்தது: அங்கே Send அழுத்துங்கள்.", te: "WhatsApp తెరిచింది: అక్కడ Send నొక్కండి." });

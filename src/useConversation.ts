@@ -17,8 +17,8 @@ import { saveServiceBatch, saveLedgerDraft, saveSalaryOnce, householdMonthEntrie
 import { resolve, withClarification, findParty, guessName, amountOf, type ConvContext, type Measure } from "./lib/assistant";
 import { answerMoney, ledgerReadBack, partyLabel, type Insight, type LedgerDraft } from "./lib/answers";
 import { openObligations, toPay as toPayFor } from "./lib/ledger";
-import { alreadyWritten, answers as R, detail, DETAIL_WORDS, entryReadBack, householdReadBack, paymentReadBack, personUpdateReadBack, salaryReadBack, saved as S, spokenAnswer, voice as V } from "./lib/replies";
-import { checkAnswer, diaryFacts, savedToday, type Diary, type Facts } from "./lib/facts";
+import { alreadyWritten, answers as R, dueNowAnswer, detail, DETAIL_WORDS, entryReadBack, householdReadBack, paymentReadBack, personUpdateReadBack, salaryReadBack, saved as S, spokenAnswer, voice as V } from "./lib/replies";
+import { checkAnswer, diaryFacts, dueNow, savedToday, type Diary, type Facts } from "./lib/facts";
 import { parseCommand, type Command } from "./lib/commands";
 import { localized, money as moneyText } from "./lib/services";
 import { normalize } from "./lib/normalize";
@@ -139,6 +139,9 @@ export interface VoiceControls {
 }
 
 const SESSION_MAX_TURNS = 40; // a hands-free session never runs forever
+
+/** A question about what is due ("kisko kitna dena baaki hai?", "who owes me?"), in any of her languages. */
+const DUE_WORDS = /baa?ki|बाकी|बकाया|\bdue\b|\bowe|lena|लेना|dena|देना|शिल्लक|येणे|घेणे|ಬಾಕಿ|ಬರಬೇಕು|ಕೊಡಬೇಕು|பாக்கி|வர வேண்டும்|தர வேண்டும்|బాకీ|రావాలి|ఇవ్వాలి/i;
 
 export function useConversation(spoken: Lang, households: Household[], scope = "real", controls: VoiceControls = {}) {
   const snap = SNAPSHOTS.get(scope);
@@ -921,6 +924,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         if (!check.ok) {
           console.info("[agent] answer not used: amounts not in her records", check.unknown);
           if (st.partyId || st.customer || st.partyName) return answerAsk({ kind: "ask", partyId: st.partyId, partyName: st.partyName, customer: st.customer, about: "summary", period: null });
+          // "kisko kitna dena baaki hai?": the app's own list (the same one the facts sheet gives)
+          if (DUE_WORDS.test(text)) return sayDueNow();
           return false;
         }
         voiceMode.current = false;
@@ -980,6 +985,14 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     }
   };
 
+  /** Everyone's dues right now and the total, from the one due-now list (rent / salary left + udhaar). */
+  const sayDueNow = async (): Promise<boolean> => {
+    const due = dueNow(await loadDiary(), new Date());
+    voiceMode.current = false;
+    await say(dueNowAnswer(due.items, due.total, heardRef.current), "answer", "llm");
+    return true;
+  };
+
   /** "Ramesh ka kitna baaki?", "kisne kitna udhaar liya?", "Sharma ji ka hisaab": the app's own sums, as before. */
   const answerAsk = async (st: Extract<Step, { kind: "ask" }>): Promise<boolean> => {
     const lng = heardRef.current;
@@ -996,7 +1009,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     }
     if (!st.partyId) {
       if (st.partyName) { await say(R.notSaved(st.partyName, lng), "answer", "llm"); return true; }
-      if (st.about === "they_owe_me" && book.length) { voiceMode.current = false; await say(CR.list(book, lng), "answer", "llm"); return true; }
+      if (st.about === "they_owe_me") return sayDueNow();
       if (st.about !== "i_owe" && st.about !== "spent") return false; // the rules answer the rest (totals, salary)
     }
     const h = st.partyId ? hhRef.current.find((x) => x.id === st.partyId) : undefined;

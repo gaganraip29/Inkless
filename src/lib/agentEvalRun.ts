@@ -3,7 +3,7 @@
 import { type AgentAction, type AgentState, type Step } from "./agent";
 import { agentDecide } from "./decide";
 import { EVAL, EVAL_DIARY, EVAL_STATE, FIELD_DIARY, FIELD_TODAY, THINK, type ThinkCase } from "./agentEval";
-import { checkAnswer, diaryFacts, numbersIn, type Diary } from "./facts";
+import { checkAnswer, diaryFacts, numbersIn, type Diary, type Facts } from "./facts";
 import { creditByCustomer } from "./categories";
 import { toPay } from "./ledger";
 import { isEmployer, type ScreenLang } from "./types";
@@ -24,7 +24,7 @@ function stateFor(diary: Diary, today: Date, base: Pick<AgentState, "engines">, 
 
 const FIELD_ENGINES: AgentState["engines"] = new Set(["fees", "credit", "spend"]);
 
-function judge(actions: AgentAction[], steps: Step[], want: AgentAction["tool"][], says: (number | string)[] = [], not: number[] = [], facts: string, text: string): { ok: boolean; why: string; answer?: string; native?: string } {
+function judge(actions: AgentAction[], steps: Step[], want: AgentAction["tool"][], says: (number | string)[] = [], not: number[] = [], facts: Facts, text: string): { ok: boolean; why: string; answer?: string; native?: string } {
   const first = actions[0];
   if (!first || !want.includes(first.tool)) return { ok: false, why: `wanted ${want.join("/")}, got ${actions.map((a) => a.tool).join(", ") || "nothing"}` };
   const st = steps.find((s) => s.kind === "answer") as Extract<Step, { kind: "answer" }> | undefined;
@@ -35,7 +35,7 @@ function judge(actions: AgentAction[], steps: Step[], want: AgentAction["tool"][
   const nums = numbersIn(all);
   const missing = says.filter((x) => (typeof x === "number" ? !nums.includes(x) : !all.toLowerCase().includes(x.toLowerCase())));
   const bad = not.filter((n) => nums.includes(n));
-  const check = checkAnswer(all, { numbers: numbersIn(facts) }, text);
+  const check = checkAnswer(all, facts, text);
   if (!check.ok) return { ok: false, why: `amounts not in her records: ${check.unknown.join(", ")}`, answer, native };
   if (missing.length) return { ok: false, why: `answer lacks ${missing.join(", ")}`, answer, native };
   if (bad.length) return { ok: false, why: `answer wrongly says ${bad.join(", ")}`, answer, native };
@@ -82,6 +82,6 @@ async function one(set: EvalRow["set"], c: ThinkCase, state: AgentState, keys: K
   const r = (await agentDecide(c.say, state, keys, diary)) ?? (await agentDecide(c.say, state, keys, diary));
   if (!r) return { set, say: c.say, ok: false, why: "no reply from the model in time", got: "", ms: null };
   const steps = r.steps;
-  const j = judge(r.actions, steps, c.want, c.says, c.not, state.facts ?? "", c.say);
+  const j = judge(r.actions, steps, c.want, c.says, c.not, diaryFacts(diary, state.today, { text: c.say, lastParty: state.lastParty ?? null }), c.say);
   return { set, say: c.say, ok: j.ok, why: j.why, answer: j.answer, native: j.native, got: JSON.stringify({ actions: r.actions, steps, replanned: r.replanned }), ms: r.ms };
 }

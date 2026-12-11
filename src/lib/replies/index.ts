@@ -427,6 +427,30 @@ export const voice = {
 
 // ---------------------------------------------------------------- the agent's thinking replies
 
+/**
+ * "Who owes me / kisko kitna dena baaki hai?" in the app's own words, from the same due-now list as the facts
+ * sheet: "Abhi aapko kul ₹12,000 lena baaki hai: Sharma ji ₹5,000, Rushikesh ₹2,000, Ayush ₹5,000 udhaar.
+ * Abhishek ne ₹200 zyada diye."
+ */
+export function dueNowAnswer(items: { name: string; together: number; left: number; udhaar: number; extra: number }[], total: number, lang: L): PhraseFn {
+  const open = items.filter((x) => x.together > 0);
+  const extra = items.filter((x) => x.extra > 0);
+  const UDH = { en: "udhaar", hi: "udhaar", mr: "उधार", kn: "ಸಾಲ", ta: "கடன்", te: "అప్పు" } as const;
+  return reply((l, sp) => {
+    const udh = l === "hi" && sp ? "उधार" : UDH[l];
+    const names = open.slice(0, 6).map((x) => `${x.name} ${rs(x.together, l, sp)}${!x.left && x.udhaar ? ` ${udh}` : ""}`).join(", ") + (open.length > 6 ? ", …" : "");
+    const t = rs(total, l, sp);
+    const head = !open.length
+      ? { en: "Nobody owes you anything right now.", hi: sp ? "अभी किसी से कुछ लेना बाकी नहीं।" : "Abhi kisi se kuch lena baaki nahi.", mr: "आत्ता कोणाकडूनही काही घेणे बाकी नाही.", kn: "ಈಗ ಯಾರಿಂದಲೂ ಏನೂ ಬರಬೇಕಿಲ್ಲ.", ta: "இப்போது யாரிடமிருந்தும் எதுவும் வர வேண்டியதில்லை.", te: "ఇప్పుడు ఎవరి నుండీ ఏమీ రావాల్సింది లేదు." }[l]
+      : { en: `Right now ${t} is due to you in all: ${names}.`, hi: sp ? `अभी आपको कुल ${t} लेना बाकी है: ${names}।` : `Abhi aapko kul ${t} lena baaki hai: ${names}.`, mr: `आत्ता एकूण ${t} घेणे बाकी आहे: ${names}.`, kn: `ಈಗ ಒಟ್ಟು ${t} ಬರಬೇಕು: ${names}.`, ta: `இப்போது மொத்தம் ${t} வர வேண்டும்: ${names}.`, te: `ఇప్పుడు మొత్తం ${t} రావాలి: ${names}.` }[l];
+    const more = extra.slice(0, 3).map((x) => {
+      const a = rs(x.extra, l, sp);
+      return { en: `${x.name} paid ${a} extra.`, hi: sp ? `${x.name} ने ${a} ज़्यादा दिए।` : `${x.name} ne ${a} zyada diye.`, mr: `${x.name} यांनी ${a} जास्त दिले.`, kn: `${x.name} ${a} ಹೆಚ್ಚು ಕೊಟ್ಟಿದ್ದಾರೆ.`, ta: `${x.name} ${a} கூடுதலாகக் கொடுத்தார்.`, te: `${x.name} ${a} ఎక్కువ ఇచ్చారు.` }[l];
+    });
+    return [head, ...more].join(" ");
+  }, lang);
+}
+
 const ASK_SAVE = (l: L, sp: boolean) => ({ en: "shall I save it?", hi: sp ? "लिख दूँ?" : "likh doon?", mr: "लिहू का?", kn: "ಬರೆಯಲಾ?", ta: "எழுதட்டுமா?", te: "రాయనా?" }[l]);
 
 /**

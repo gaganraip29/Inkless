@@ -31,7 +31,11 @@ export interface Facts {
   numbers: number[];
   /** The people the sentence is about, by display name. */
   focus: string[];
+  /** Each person's own amounts: an answer that names someone may only give amounts from that person's records. */
+  people?: PersonNumbers[];
 }
+
+export interface PersonNumbers { id: string; names: string[]; numbers: number[] }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const SHORT = MONTHS.map((m) => m.slice(0, 3));
@@ -80,6 +84,8 @@ export function diaryFacts(d: Diary, today: Date, opts: { text?: string; lastPar
   const creditOf = (h: Household) => book.find((c) => namesOf(h).some((n) => sameName(n, c.name)));
   const merged = new Set<string>();
   const people: string[] = [];
+  const own: PersonNumbers[] = [];
+  const ownOf = (name: string) => own.find((o) => o.names.some((n) => sameName(n, name)));
   const paidLine = (items: { date: string; amount: number; note?: string }[]) =>
     items.map((x) => `${rs(x.amount)} on ${dayName(x.date)}${x.note ? ` (${x.note})` : ""}`).join(", ");
 
@@ -101,10 +107,6 @@ export function diaryFacts(d: Diary, today: Date, opts: { text?: string; lastPar
       const status = bal > 0 ? `${rs(bal)} still to pay` : bal < 0 ? `paid ${rs(-bal)} MORE than due (${rs(-bal)} extra)` : "fully paid";
       if (!items.length) return `${label}: rent/fee ${rs(owed)}${p.extras ? ` (incl. ${rs(p.extras)} extra charges)` : ""}; nothing paid yet; ${status}.`;
       let s = `${label}: rent/fee ${rs(owed)}${p.extras ? ` (incl. ${rs(p.extras)} extra charges)` : ""}; paid ${rs(paid)} in all${full ? ` (${paidLine(items)})` : ""}; ${status}.`;
-      if (full && items.length) {
-        const lastPay = items[items.length - 1];
-        s += ` Before the latest payment (${rs(lastPay.amount)} on ${dayName(lastPay.date)}), ${bal + lastPay.amount > 0 ? `${rs(bal + lastPay.amount)} was still due` : "nothing was due"}.`;
-      }
       return s;
     }
     // a house she works for
@@ -142,9 +144,11 @@ export function diaryFacts(d: Diary, today: Date, opts: { text?: string; lastPar
       lines.push(`  Credit book (udhaar): took ${rs(c.given)}, paid back ${rs(c.paid)}; ${c.left > 0 ? `owes her ${rs(c.left)}` : "owes her nothing"}${full ? ` (${creditRows(d.jobs, c.name)})` : ""}.`);
     }
     people.push(lines.join("\n"));
+    own.push({ id: h.id, names: namesOf(h), numbers: numbersIn(lines.join(" ")) });
   }
   for (const c of book.filter((x) => !merged.has(x.key)).slice(0, 60)) {
     const full = small || focusCustomers.has(c.key);
+    own.push({ id: `credit:${c.key}`, names: [c.name], numbers: numbersIn(`${rs(c.given)} ${rs(c.paid)} ${rs(c.left)} ${creditRows(d.jobs, c.name)}`) });
     people.push(`- ${c.name}: customer (credit book / jobs): charged ${rs(c.given)}, received ${rs(c.paid)}; ${c.left > 0 ? `owes her ${rs(c.left)}` : "owes her nothing"}${full ? ` (${creditRows(d.jobs, c.name)})` : ""}.`);
   }
 
@@ -175,6 +179,7 @@ export function diaryFacts(d: Diary, today: Date, opts: { text?: string; lastPar
     recs.push({ date: r.date, at: r.created_at, who, text: t });
   }
   recs.sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
+  for (const r of recs) ownOf(r.who)?.numbers.push(...numbersIn(r.text));
   const todayIso = iso(today), yIso = iso(addDays(today, -1));
   const byDay = new Map<string, string[]>();
   for (const r of recs.slice(0, 30)) byDay.set(r.date, [...(byDay.get(r.date) ?? []), r.text]);
@@ -211,15 +216,53 @@ export function diaryFacts(d: Diary, today: Date, opts: { text?: string; lastPar
     sheOwes ? `she still owes others ${rs(sheOwes)}` : "",
   ].filter(Boolean);
 
+  // One ready-made list of what is due now (the same list the app says itself), so an answer never works a due
+  // out from the payments.
+  const due = dueNow(d, today);
+  for (const x of due.items) ownOf(x.name)?.numbers.push(x.left, x.extra, x.udhaar, x.together, x.agreed, x.got);
+  const dueLines = due.items.map((x) => `${x.name}: ${[
+    x.left ? `${rs(x.left)} ${x.collect ? "rent/fee still to pay her" : "salary still for her to get"}` : x.extra ? `nothing due this month (${rs(x.extra)} extra paid)` : x.agreed || x.got ? "nothing due this month (fully paid)" : "",
+    x.udhaar ? `owes her ${rs(x.udhaar)} udhaar` : "",
+    x.left && x.udhaar ? `together ${rs(x.together)}` : "",
+  ].filter(Boolean).join("; ")}`);
   const out = [
     `FACTS FROM HER DIARY (exact; the app did the sums). Today is ${dayName(todayIso)} ${todayIso.slice(0, 4)}; this month is ${monthName(month)}.`,
     people.length ? `People:\n${people.join("\n")}` : "People: nobody in her diary yet.",
     `Recent records (newest first):\n${recent.join("\n")}`,
     `This month so far: ${totals.length ? totals.join("; ") : "nothing written"}.`,
     overall.length ? `Right now: ${overall.join("; ")}.` : "",
+    dueLines.length ? `DUE NOW (use exactly these for any "how much is due / baaki" answer; never work a due out from the payments): ${dueLines.join("; ")}. Total still to come to her: ${rs(due.total)}${sheOwes ? `; she still owes others ${rs(sheOwes)}` : ""}.` : "",
   ].filter(Boolean).join("\n");
   const focusNames = [...hh.filter((h) => focus.has(h.id)).map((h) => h.display_name), ...book.filter((c) => focusCustomers.has(c.key) && !merged.has(c.key)).map((c) => c.name)];
-  return { text: out, numbers: numbersIn(out), focus: focusNames };
+  return { text: out, numbers: numbersIn(out), focus: focusNames, people: own.map((o) => ({ ...o, numbers: [...new Set(o.numbers)] })) };
+}
+
+/** One person's money right now: this month's rent / salary against what came in, and their udhaar. */
+export interface DueItem { id: string; name: string; collect: boolean; agreed: number; got: number; left: number; extra: number; udhaar: number; together: number }
+
+/**
+ * What is due to her right now, person by person, and the total: the one list behind the facts sheet's DUE NOW,
+ * the app's own "who owes me?" answer, and the check on the model's answers.
+ */
+export function dueNow(d: Diary, today: Date): { items: DueItem[]; total: number } {
+  const month = monthKey(today);
+  const hh = d.households.filter((h) => !h.demo && !h.id.startsWith("spend-"));
+  const entries = live(d.entries).filter((e) => e.confirmed !== false && e.date.startsWith(month));
+  const payments = live(d.payments).filter((p) => p.pay_month === month);
+  const book = creditByCustomer(d.jobs);
+  const used = new Set<string>();
+  const items: DueItem[] = [];
+  for (const h of hh) {
+    const c = book.find((x) => namesOf(h).some((n) => sameName(n, x.name)));
+    if (c) used.add(c.key);
+    const udhaar = c?.left ?? 0;
+    const p = isEmployer(h) ? computePayday(h, entries.filter((e) => e.household_id === h.id), month, payments.filter((x) => x.household_id === h.id)) : null;
+    if (!udhaar && (!p || (!p.agreed && !p.got))) continue;
+    const left = Math.max(0, p?.balance ?? 0);
+    items.push({ id: h.id, name: h.display_name, collect: !!h.collect, agreed: p?.agreed ?? 0, got: p?.got ?? 0, left, extra: Math.max(0, -(p?.balance ?? 0)), udhaar, together: left + udhaar });
+  }
+  for (const c of book.filter((x) => x.left > 0 && !used.has(x.key))) items.push({ id: `credit:${c.key}`, name: c.name, collect: false, agreed: 0, got: 0, left: 0, extra: 0, udhaar: c.left, together: c.left });
+  return { items, total: items.reduce((a, x) => a + x.together, 0) };
 }
 
 function creditRows(jobs: ServiceJob[], name: string): string {
@@ -244,22 +287,47 @@ export function numbersIn(s: string): number[] {
 }
 
 /**
- * The model's answer is spoken only if every amount in it is in the facts or her sentence, or is the sum or
- * difference of two of them ("₹3,000 - ₹2,800 = ₹200 extra"). Small numbers (dates, counts up to 31) and
- * years pass. Returns the amounts that came from nowhere.
+ * The model's answer is spoken only if every amount in it comes from her records. Rules, so every number it says
+ * tallies with the app:
+ *  - an amount must be in the facts or her sentence;
+ *  - a sum or difference ("₹3,000 mile, ₹200 zyada, to ₹2,800 banta tha") passes only when both parts are said in
+ *    the same sentence: a due silently worked out from the payments ("He still owes ₹2,800.") is caught;
+ *  - a clause that names a person ("Abhishek se ₹2,800") may only give that person's own amounts, or a total of
+ *    two named people's ("dono se kul ₹9,200"). A clause after a name ("he / unka …") may give that person's
+ *    amounts or a ready-made figure from the facts, but no sum of its own.
+ * Small numbers (dates, counts up to 31) and years pass. Returns the amounts that came from nowhere.
  */
-export function checkAnswer(reply: string, facts: Pick<Facts, "numbers">, herText = ""): { ok: boolean; unknown: number[] } {
-  const known = new Set([...facts.numbers, ...numbersIn(herText)]);
-  const base = [...known].filter((n) => n >= 10);
-  const unknown = numbersIn(reply).filter((n) => {
-    if (n <= 31 || (n >= 1990 && n <= 2100 && Number.isInteger(n))) return false;
-    if (known.has(n)) return false;
-    for (let i = 0; i < base.length; i++) for (let j = i; j < base.length; j++) {
-      if (base[i] + base[j] === n || Math.abs(base[i] - base[j]) === n) return false;
+export function checkAnswer(reply: string, facts: Pick<Facts, "numbers" | "people">, herText = ""): { ok: boolean; unknown: number[] } {
+  const hers = new Set(numbersIn(herText));
+  const known = new Set([...facts.numbers, ...hers]);
+  const small = (n: number) => n <= 31 || (n >= 1990 && n <= 2100 && Number.isInteger(n));
+  const pairOf = (n: number, pool: number[]) => pool.some((a, i) => pool.slice(i).some((b) => a + b === n || Math.abs(a - b) === n));
+  const people = facts.people ?? [];
+  const asParties = people.map((p) => ({ id: p.id, display_name: p.names[0], aliases: p.names.slice(1) }) as unknown as Household);
+  const unknown = new Set<number>();
+  let last: PersonNumbers[] = []; // the person the answer is talking about ("he", "unka")
+  // never split inside "₹9,200" or "₹2.5"
+  for (const sentence of ascii(reply).split(/[!?।\n]|\.(?!\d)/u)) {
+    const shown = [...new Set([...numbersIn(sentence), ...hers])].filter((n) => n >= 10 && known.has(n));
+    for (const clause of sentence.split(/[;:()]|,(?!\d)|—|\s-\s/u)) {
+      const amounts = numbersIn(clause).filter((n) => !small(n) && !hers.has(n));
+      let named = people.filter((p) => p.names.some((n) => n.trim().length > 1 && mentions(clause, n)));
+      if (!named.length && people.length && clause.trim()) { const hit = findParty(clause, asParties); if (hit) named = people.filter((p) => p.id === hit.id); }
+      if (named.length) last = named;
+      if (!amounts.length) continue;
+      if (named.length) {
+        const theirs = new Set(named.flatMap((p) => p.numbers));
+        const across = named.length > 1 ? named.flatMap((p, i) => named.slice(i + 1).flatMap((q) => p.numbers.flatMap((a) => q.numbers.map((b) => a + b)))) : [];
+        for (const n of amounts) if (!theirs.has(n) && !across.includes(n)) unknown.add(n);
+      } else if (last.length) {
+        const theirs = new Set(last.flatMap((p) => p.numbers));
+        for (const n of amounts) if (!theirs.has(n) && !known.has(n)) unknown.add(n);
+      } else {
+        for (const n of amounts) if (!known.has(n) && !pairOf(n, shown)) unknown.add(n);
+      }
     }
-    return true;
-  });
-  return { ok: unknown.length === 0, unknown };
+  }
+  return { ok: unknown.size === 0, unknown: [...unknown] };
 }
 
 /** Records already saved today for this person with this amount (the same money said again, in any book). */
