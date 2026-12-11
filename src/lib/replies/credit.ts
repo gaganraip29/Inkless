@@ -4,16 +4,22 @@
 // Machine-written for kn/ta/te/mr: needs a native-speaker review like the rest.
 import type { PhraseFn } from "../phrases";
 import type { ScreenLang } from "../types";
-import { nameFor, reply, rs, type Who } from "./index";
+import { nameFor, reply, rs, sumNote, type Who } from "./index";
+import { itemsText, type LineItem } from "../items";
+
 
 type L = ScreenLang;
 
 export const credit = {
-  /** "Ramesh ne ₹500 udhaar liya — likh doon?" */
-  took(name: string, amount: number, item: string, lang: L): PhraseFn {
+  /** "Ramesh ne ₹500 udhaar liya — likh doon?" / "Rushikesh ne 2 bun maska aur 1 chai li, ₹70 udhaar — likh doon?" */
+  took(name: string, amount: number, items: LineItem[] | undefined, lang: L, mismatch?: number): PhraseFn {
+    if (items?.length) return reply((l, sp) => {
+      const a = rs(amount, l, sp), list = itemsText(items, l, sp), note = sumNote(mismatch, l, sp);
+      return { en: `${name} took ${list} on credit, ${a}${note} — shall I save it?`, hi: sp ? `${name} ने ${list} लिए, ${a} उधार${note}, लिख दूँ?` : `${name} ne ${list} liye, ${a} udhaar${note} — likh doon?`, mr: `${name} यांनी ${list} उधार घेतले, ${a}${note}, लिहू का?`, kn: `${name} ${list} ಸಾಲ ತೆಗೆದುಕೊಂಡರು, ${a}${note}, ಬರೆಯಲಾ?`, ta: `${name} ${list} கடன் வாங்கினார், ${a}${note}, எழுதட்டுமா?`, te: `${name} ${list} అప్పు తీసుకున్నారు, ${a}${note}, రాయనా?` }[l];
+    }, lang);
     return reply((l, sp) => {
-      const a = rs(amount, l, sp), it = item ? ` (${item})` : "";
-      return { en: `${name} took ${a} on credit${it} — shall I save it?`, hi: sp ? `${name} ने ${a} उधार लिए${it}, लिख दूँ?` : `${name} ne ${a} udhaar liya${it} — likh doon?`, mr: `${name} यांनी ${a} उधार घेतले${it}, लिहू का?`, kn: `${name} ${a} ಸಾಲ ತೆಗೆದುಕೊಂಡರು${it}, ಬರೆಯಲಾ?`, ta: `${name} ${a} கடன் வாங்கினார்${it}, எழுதட்டுமா?`, te: `${name} ${a} అప్పు తీసుకున్నారు${it}, రాయనా?` }[l];
+      const a = rs(amount, l, sp);
+      return { en: `${name} took ${a} on credit — shall I save it?`, hi: sp ? `${name} ने ${a} उधार लिए, लिख दूँ?` : `${name} ne ${a} udhaar liya — likh doon?`, mr: `${name} यांनी ${a} उधार घेतले, लिहू का?`, kn: `${name} ${a} ಸಾಲ ತೆಗೆದುಕೊಂಡರು, ಬರೆಯಲಾ?`, ta: `${name} ${a} கடன் வாங்கினார், எழுதட்டுமா?`, te: `${name} ${a} అప్పు తీసుకున్నారు, రాయనా?` }[l];
     }, lang);
   },
   /** "Ramesh se ₹200 mile — likh doon?" (a customer paying, or paying back) */
@@ -22,6 +28,19 @@ export const credit = {
       const a = rs(amount, l, sp);
       return { en: `${name} paid you ${a} — shall I save it?`, hi: sp ? `${name} से ${a} मिले, लिख दूँ?` : `${name} se ${a} mile — likh doon?`, mr: `${name} यांच्याकडून ${a} मिळाले, लिहू का?`, kn: `${name} ಅವರಿಂದ ${a} ಸಿಕ್ಕಿತು, ಬರೆಯಲಾ?`, ta: `${name} இடமிருந்து ${a} கிடைத்தது, எழுதட்டுமா?`, te: `${name} నుండి ${a} వచ్చింది, రాయనా?` }[l];
     }, lang);
+  },
+  /** "Rushikesh ne 2 bun maska aur 1 chai li, ₹70 diye — likh doon?" A sale paid now (in full or in part). */
+  sold(name: string, items: LineItem[], price: number, got: number, lang: L, mismatch?: number): PhraseFn {
+    return reply((l, sp) => {
+      const list = itemsText(items, l, sp), a = rs(price, l, sp), g = rs(got, l, sp), note = sumNote(mismatch, l, sp);
+      if (got >= price) return { en: `${name} bought ${list} and paid ${a}${note} — shall I save it?`, hi: sp ? `${name} ने ${list} लिए, ${a} दिए${note}, लिख दूँ?` : `${name} ne ${list} liye, ${a} diye${note} — likh doon?`, mr: `${name} यांनी ${list} घेतले, ${a} दिले${note}, लिहू का?`, kn: `${name} ${list} ಕೊಂಡರು, ${a} ಕೊಟ್ಟರು${note}, ಬರೆಯಲಾ?`, ta: `${name} ${list} வாங்கினார், ${a} கொடுத்தார்${note}, எழுதட்டுமா?`, te: `${name} ${list} కొన్నారు, ${a} ఇచ్చారు${note}, రాయనా?` }[l];
+      const left = rs(price - got, l, sp);
+      return { en: `${name} bought ${list} for ${a}, paid ${g}, ${left} still to come${note} — shall I save it?`, hi: sp ? `${name} ने ${list} लिए, ${a} के, ${g} दिए, ${left} बाकी${note}, लिख दूँ?` : `${name} ne ${list} liye, ${a} ke, ${g} diye, ${left} baaki${note} — likh doon?`, mr: `${name} यांनी ${list} घेतले, ${a}, ${g} दिले, ${left} बाकी${note}, लिहू का?`, kn: `${name} ${list} ಕೊಂಡರು, ${a}, ${g} ಕೊಟ್ಟರು, ${left} ಬಾಕಿ${note}, ಬರೆಯಲಾ?`, ta: `${name} ${list} வாங்கினார், ${a}, ${g} கொடுத்தார், ${left} பாக்கி${note}, எழுதட்டுமா?`, te: `${name} ${list} కొన్నారు, ${a}, ${g} ఇచ్చారు, ${left} బాకీ${note}, రాయనా?` }[l];
+    }, lang);
+  },
+  /** "Total kitna hua?" — items were named but no total. */
+  total(lang: L): PhraseFn {
+    return reply((l, sp) => ({ en: "What was the total?", hi: sp ? "टोटल कितना हुआ?" : "Total kitna hua?", mr: "एकूण किती झाले?", kn: "ಒಟ್ಟು ಎಷ್ಟಾಯಿತು?", ta: "மொத்தம் எவ்வளவு?", te: "మొత్తం ఎంత అయింది?" }[l]), lang);
   },
   /** "Kisne liya?" */
   who(lang: L): PhraseFn {

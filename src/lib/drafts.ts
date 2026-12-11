@@ -1,5 +1,6 @@
 // Turning one confirmed draft into stored entries - shared by voice, typing and the quick buttons,
 // so every path saves the same way.
+import { stampTime } from "./when";
 import type { Draft, Entry, Lang } from "./types";
 import { EXTRA_TASKS } from "./parser";
 import { saveDraftEntries, uid } from "./db";
@@ -16,9 +17,11 @@ export function ensureDraftId(d: Draft): Draft {
 export function buildEntries(draft: Draft, opts: { source: Entry["source"]; confirmed: boolean; language: Lang; now?: string }): Entry[] {
   const d = ensureDraftId(draft);
   if (!d.household_id || !d.type) throw new Error("incomplete draft");
+  const time = stampTime(d.date, d.time, opts.now ? new Date(opts.now) : new Date());
   const base = {
     household_id: d.household_id, date: d.date, raw_text: d.raw_text, language: opts.language,
     confidence: d.confidence, confirmed: opts.confirmed, created_at: opts.now ?? new Date().toISOString(), source: opts.source,
+    ...(time ? { time } : {}),
   } as const;
   const parts: Omit<Entry, keyof typeof base | "id">[] = [];
   if (d.type === "advance" && d.tasks.length) {

@@ -2,7 +2,9 @@
 // card with big Save / Change / Cancel buttons. The buttons are always there: a person who did not hear the
 // read-back (noise, voice off, the voice failed) can still finish without speaking.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Pending, useConversation } from "../useConversation";
+import { pendingDate, type Pending, type useConversation } from "../useConversation";
+import { fmtTime, hm } from "../lib/when";
+import { iso } from "../lib/dates";
 import type { Household, ScreenLang } from "../lib/types";
 import { t, tr } from "../lib/i18n";
 import { headline, jobsTable, periodLabel, rupees, shareText, tableFor, whatsappText, type Headline } from "../lib/present";
@@ -98,6 +100,9 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
   const answer = !p && lastApp?.kind === "answer" && insight ? insight : null;
   const ah = answer ? headline(answer, l) : null;
   const dv = p ? draftView(p, households, l) : null;
+  // The time it will be saved with: the one she said, or now for today.
+  const pDay = p ? pendingDate(p) : null;
+  const pTime = p?.time ?? (pDay && pDay === iso(new Date()) ? hm(new Date()) : null);
   const saving = convo.saveState === "saving";
   const listening = convo.phase === "listening";
   const thinking = convo.phase === "thinking";
@@ -135,7 +140,7 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
             <KindBadge kind={dv.kind} size={56} />
             <div>
               <div className="v4-entry-what">{dv.what}</div>
-              <div className="v4-entry-who">{[dv.who, dv.when].filter(Boolean).join(" · ")}</div>
+              <div className="v4-entry-who" data-testid="draft-when">{[dv.who, dv.when + (pTime && pDay ? `, ${fmtTime(pTime)}` : "")].filter(Boolean).join(" · ")}</div>
             </div>
           </div>
           {dv.amount != null && <p className="v4-entry-amt" data-testid="figure" data-value={dv.amount}>{rupees(dv.amount)}</p>}

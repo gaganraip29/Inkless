@@ -10,6 +10,7 @@
 //
 // Each template is written per language, not translated: Hinglish on screen is Latin script (as workers
 // type on WhatsApp), Hindi speech is Devanagari (so the hi-IN voice pronounces it), Marathi is Marathi.
+import { itemsText, type LineItem } from "../items";
 import type { PhraseFn } from "../phrases";
 import type { Household, ScreenLang } from "../types";
 import { formatINR, spokenNumber } from "../numbers";
@@ -232,13 +233,22 @@ export function entryReadBack(d: EntryLike, who: Who, today: Date, lang: L): Phr
 }
 
 /** Money going out: "Ramesh bhai ko ₹500 dena hai, abhi diya nahi — likh doon?" / "Aaj Ramesh bhai ko ₹500 diye, ₹300 baaki rahega". */
-export function ledgerReadBackReply(d: { kind: "obligation" | "payment_out"; amount: number | null; date: string; label: string; isNew: boolean },
+/** " (the items add up to ₹80)" when the prices she said do not match her total (her total is kept). */
+export function sumNote(mismatch: number | undefined, l: L, sp: boolean): string {
+  if (!mismatch) return "";
+  const m = rs(mismatch, l, sp);
+  return { en: ` (the items add up to ${m})`, hi: sp ? ` (चीज़ों का जोड़ ${m} है)` : ` (cheezon ka jod ${m} hai)`, mr: ` (वस्तूंची बेरीज ${m})`, kn: ` (ವಸ್ತುಗಳ ಒಟ್ಟು ${m})`, ta: ` (பொருட்களின் கூட்டு ${m})`, te: ` (వస్తువుల మొత్తం ${m})` }[l];
+}
+
+export function ledgerReadBackReply(d: { kind: "obligation" | "payment_out"; amount: number | null; date: string; label: string; isNew: boolean; items?: LineItem[]; mismatch?: number },
   who: Who, today: Date, lang: L, leftAfter: number | null): PhraseFn {
   return reply((l, sp) => {
     const n = nameFor(who, l, sp), day = dayWord(d.date, today, l, sp), D = cap(day);
     const amt = rs(d.amount ?? 0, l, sp);
     const ask = { en: "shall I save it?", hi: sp ? "लिख दूँ?" : "likh doon?", mr: "लिहू का?", kn: "ಬರೆಯಲಾ?", ta: "எழுதட்டுமா?", te: "రాయనా?" }[l];
     const adv = d.label === "advance" ? { en: " advance", hi: sp ? " एडवांस" : " advance", mr: " उचल", kn: " ಅಡ್ವಾನ್ಸ್", ta: " அட்வான்ஸ்", te: " అడ్వాన్స్" }[l] : "";
+    // What it was for, item by item: "You paid … ₹300 for doodh, sabzi and aata".
+    const what = d.items?.length ? (l === "en" ? ` for ${itemsText(d.items, l, sp, true)}` : ` (${itemsText(d.items, l, sp, true)})`) + sumNote(d.mismatch, l, sp) : "";
     const fresh = d.isNew ? { en: " (new name)", hi: sp ? ", नया नाम" : " (naya naam)", mr: ", नवीन नाव", kn: ", ಹೊಸ ಹೆಸರು", ta: ", புதிய பெயர்", te: ", కొత్త పేరు" }[l] : "";
     if (d.kind === "obligation") {
       return { en: `You owe ${n} ${amt}${adv}, not paid yet${fresh} — ${ask}`, hi: sp ? `${n} को ${amt}${adv} देना है, अभी दिया नहीं${fresh}, ${ask}` : `${n} ko ${amt}${adv} dena hai, abhi diya nahi${fresh} — ${ask}`, mr: `${n} यांना ${amt}${adv} द्यायचे आहेत, अजून दिले नाहीत${fresh}, ${ask}`, kn: `${n} ಅವರಿಗೆ ${amt}${adv} ಕೊಡಬೇಕು, ಇನ್ನೂ ಕೊಟ್ಟಿಲ್ಲ${fresh}, ${ask}`, ta: `${n} அவர்களுக்கு ${amt}${adv} கொடுக்க வேண்டும், இன்னும் கொடுக்கவில்லை${fresh}, ${ask}`, te: `${n} గారికి ${amt}${adv} ఇవ్వాలి, ఇంకా ఇవ్వలేదు${fresh}, ${ask}` }[l];
@@ -246,7 +256,7 @@ export function ledgerReadBackReply(d: { kind: "obligation" | "payment_out"; amo
     const left = leftAfter == null ? "" : leftAfter === 0
       ? { en: "; that settles it", hi: sp ? ", सब चुक जाएगा" : ", sab chuk jayega", mr: ", सगळे चुकते होईल", kn: ", ಎಲ್ಲಾ ತೀರುತ್ತದೆ", ta: ", எல்லாம் தீர்ந்துவிடும்", te: ", అంతా తీరిపోతుంది" }[l]
       : { en: `; ${rs(leftAfter, l, sp)} will be left`, hi: sp ? `, ${rs(leftAfter, l, sp)} बाकी रहेंगे` : `, ${rs(leftAfter, l, sp)} baaki rahenge`, mr: `, ${rs(leftAfter, l, sp)} बाकी राहतील`, kn: `, ${rs(leftAfter, l, sp)} ಬಾಕಿ ಉಳಿಯುತ್ತದೆ`, ta: `, ${rs(leftAfter, l, sp)} மீதம் இருக்கும்`, te: `, ${rs(leftAfter, l, sp)} బాకీ ఉంటుంది` }[l];
-    return { en: `You paid ${n} ${amt}${adv} ${day}${left}${fresh} — ${ask}`, hi: sp ? `${day} ${n} को ${amt}${adv} दिए${left}${fresh}, ${ask}` : `${D} ${n} ko ${amt}${adv} diye${left}${fresh} — ${ask}`, mr: `${day} ${n} यांना ${amt}${adv} दिले${left}${fresh}, ${ask}`, kn: `${day} ${n} ಅವರಿಗೆ ${amt}${adv} ಕೊಟ್ಟಿದ್ದೀರಿ${left}${fresh}, ${ask}`, ta: `${day} ${n} அவர்களுக்கு ${amt}${adv} கொடுத்தீர்கள்${left}${fresh}, ${ask}`, te: `${day} ${n} గారికి ${amt}${adv} ఇచ్చారు${left}${fresh}, ${ask}` }[l];
+    return { en: `You paid ${n} ${amt}${adv}${what} ${day}${left}${fresh} — ${ask}`, hi: sp ? `${day} ${n} को ${amt}${adv} दिए${what}${left}${fresh}, ${ask}` : `${D} ${n} ko ${amt}${adv} diye${what}${left}${fresh} — ${ask}`, mr: `${day} ${n} यांना ${amt}${adv} दिले${what}${left}${fresh}, ${ask}`, kn: `${day} ${n} ಅವರಿಗೆ ${amt}${adv} ಕೊಟ್ಟಿದ್ದೀರಿ${what}${left}${fresh}, ${ask}`, ta: `${day} ${n} அவர்களுக்கு ${amt}${adv} கொடுத்தீர்கள்${what}${left}${fresh}, ${ask}`, te: `${day} ${n} గారికి ${amt}${adv} ఇచ్చారు${what}${left}${fresh}, ${ask}` }[l];
   }, lang);
 }
 

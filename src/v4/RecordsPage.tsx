@@ -1,3 +1,5 @@
+import { fmtTime, hm } from "../lib/when";
+import { fmtQty, itemsLine, type LineItem } from "../lib/items";
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { buildRows, filterRows, KIND_LABEL, loadAll, recordsHref, type RecordFilter, type RecordKind, type RecordRow } from "../lib/records";
@@ -9,7 +11,7 @@ import { iso, monthKey } from "../lib/dates";
 import { nameKey } from "../lib/services";
 import { Icon, KindBadge } from "./icons";
 
-const BADGE: Record<RecordKind, string> = { work: "work", leave: "leave", advance_in: "advance", extra: "extra", salary_in: "salary", to_pay: "to_pay", paid: "paid", job: "job" };
+const BADGE: Record<RecordKind, string> = { work: "work", leave: "leave", advance_in: "advance", extra: "extra", salary_in: "salary", to_pay: "to_pay", paid: "paid", job: "job", credit: "credit", credit_paid: "credit_paid", sale: "sale" };
 
 /** Every entry, newest first, grouped by day; search, quick filters, and one entry's full details. */
 export function RecordsPage({ query }: { query: Record<string, string> }) {
@@ -123,7 +125,10 @@ export function RecordsPage({ query }: { query: Record<string, string> }) {
                       <span className="v4-row-main">
                         <span className="v4-row-title">{r.partyName}</span>
                         <span className="v4-row-sub">
+                          {r.time && <span className="v4-time" data-testid="record-time">{fmtTime(r.time)} · </span>}
                           {KIND_LABEL[r.kind][l]}
+                          {r.kind === "credit" && r.left != null && r.left !== r.amount && <> · {r.left === 0 ? tr({ en: "paid in full", hi: "poora mil gaya", mr: "पूर्ण मिळाले", kn: "ಪೂರ್ತಿ ಬಂತು", ta: "முழுதும் கிடைத்தது", te: "పూర్తిగా వచ్చింది" }) : `${tr({ en: "left", hi: "baaki", mr: "बाकी", kn: "ಉಳಿದಿದೆ", ta: "மீதம்", te: "మిగిలింది" })} ₹${formatINR(r.left)}`}</>}
+                          {r.items?.length ? <> · <span data-testid="record-items">{itemsLine(r.items)}</span></> : null}
                           {!r.confirmed && <> · <span className="v4-status-warn">{tr({ en: "not confirmed", hi: "pakki nahi", mr: "पक्की नाही", kn: "ಖಚಿತಪಡಿಸಿಲ್ಲ", ta: "உறுதி செய்யவில்லை", te: "నిర్ధారించలేదు" })}</span></>}
                           {r.kind === "to_pay" && r.left != null && <> · {r.left === 0 ? tr({ en: "settled", hi: "chuk gaya", mr: "चुकते", kn: "ತೀರಿದೆ", ta: "தீர்ந்தது", te: "తీరింది" }) : `${tr({ en: "left", hi: "baaki", mr: "बाकी", kn: "ಉಳಿದಿದೆ", ta: "மீதம்", te: "మిగిలింది" })} ₹${formatINR(r.left)}`}</>}
                           {r.deleted && <> · {tr({ en: "deleted", hi: "hata diya", mr: "काढले", kn: "ಅಳಿಸಲಾಗಿದೆ", ta: "நீக்கப்பட்டது", te: "తొలగించబడింది" })}</>}
@@ -141,6 +146,23 @@ export function RecordsPage({ query }: { query: Record<string, string> }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** "11 Dec, 5:02 pm" for a moment saved as an ISO string. */
+function stamp(at: string): string {
+  const d = new Date(at);
+  return Number.isNaN(d.getTime()) ? at : `${fmtDate(iso(d))}, ${fmtTime(hm(d))}`;
+}
+
+/** Each item on its own line: "2 × Bun maska", "1 × Chai", with a price when she said one. */
+export function ItemList({ items }: { items: LineItem[] }) {
+  return (
+    <ul className="v4-items" data-testid="item-list">
+      {items.map((x, i) => (
+        <li key={i}><span className="v4-item-qty">{x.qty != null ? `${fmtQty(x.qty)}${x.unit ? " " + x.unit : ""} ×` : "•"}</span> <span>{x.name}</span>{x.price != null && <span className="v4-item-price">₹{formatINR(x.price)}</span>}</li>
+      ))}
+    </ul>
   );
 }
 
@@ -174,7 +196,14 @@ function RecordDetail({ r, close }: { r: RecordRow; close: () => void }) {
         </div>
         <dl className="v4-dl">
           <dt>{tr({ en: "Who", hi: "Kaun", mr: "कोण", kn: "ಯಾರು", ta: "யார்", te: "ఎవరు" })}</dt><dd>{who}</dd>
-          <dt>{tr({ en: "Date", hi: "Tareekh", mr: "तारीख", kn: "ದಿನಾಂಕ", ta: "தேதி", te: "తేదీ" })}</dt><dd>{fmtDate(r.date)}</dd>
+          <dt>{tr({ en: "When", hi: "Kab", mr: "केव्हा", kn: "ಯಾವಾಗ", ta: "எப்போது", te: "ఎప్పుడు" })}</dt><dd data-testid="detail-when">{fmtDate(r.date)}{r.time ? `, ${fmtTime(r.time)}` : ""}</dd>
+          {r.later && r.createdAt && <><dt>{tr({ en: "Written down", hi: "Likha gaya", mr: "लिहिले", kn: "ಬರೆದದ್ದು", ta: "எழுதியது", te: "రాసింది" })}</dt><dd className="v4-dd-quiet">{stamp(r.createdAt)}</dd></>}
+          {r.items?.length ? <><dt>{tr({ en: "What", hi: "Kya", mr: "काय", kn: "ಏನು", ta: "என்ன", te: "ఏమి" })}</dt><dd><ItemList items={r.items} /></dd></> : null}
+          {(r.kind === "credit" || r.kind === "sale") && <>
+            {r.kind === "sale" && <><dt>{tr({ en: "Price", hi: "Keemat", mr: "किंमत", kn: "ಬೆಲೆ", ta: "விலை", te: "ధర" })}</dt><dd>{r.charged == null ? "—" : `₹${formatINR(r.charged)}`}</dd></>}
+            <dt>{tr({ en: "Paid now", hi: "Abhi mile", mr: "आता मिळाले", kn: "ಈಗ ಬಂತು", ta: "இப்போது கிடைத்தது", te: "ఇప్పుడు వచ్చింది" })}</dt><dd>{r.kind === "sale" ? (r.amount == null ? "—" : `₹${formatINR(r.amount)}`) : `₹${formatINR((r.charged ?? 0) - (r.left ?? 0))}`}</dd>
+            {r.kind === "credit" && <><dt>{tr({ en: "Still to get", hi: "Lena baaki", mr: "घेणे बाकी", kn: "ಇನ್ನೂ ಬರಬೇಕು", ta: "இன்னும் வர வேண்டும்", te: "ఇంకా రావాలి" })}</dt><dd className="amt owed">₹{formatINR(r.left ?? 0)}</dd></>}
+          </>}
           {r.kind === "job" && <><dt>{tr({ en: "Price", hi: "Keemat", mr: "किंमत", kn: "ಬೆಲೆ", ta: "விலை", te: "ధర" })}</dt><dd>{r.charged == null ? "—" : `₹${formatINR(r.charged)}`}</dd></>}
           {r.kind === "to_pay" && <><dt>{tr({ en: "Still to pay", hi: "Dena baaki", mr: "द्यायचे बाकी", kn: "ಇನ್ನೂ ಕೊಡಬೇಕು", ta: "இன்னும் கொடுக்க வேண்டும்", te: "ఇంకా ఇవ్వాలి" })}</dt><dd>₹{formatINR(r.left ?? 0)}</dd></>}
           <dt>{tr({ en: "Status", hi: "Sthiti", mr: "स्थिती", kn: "ಸ್ಥಿತಿ", ta: "நிலை", te: "స్థితి" })}</dt>
@@ -182,7 +211,7 @@ function RecordDetail({ r, close }: { r: RecordRow; close: () => void }) {
         </dl>
         <p className="v4-group-title" style={{ margin: "14px 0 6px" }}>{tr({ en: "What you said", hi: "Aapne kya kaha", mr: "तुम्ही काय म्हणालात", kn: "ನೀವು ಹೇಳಿದ್ದು", ta: "நீங்கள் சொன்னது", te: "మీరు చెప్పింది" })}</p>
         <blockquote className="v4-quote">{r.raw ? `“${r.raw}”` : "—"}</blockquote>
-        {history.length > 0 && <ul className="v4-fine">{history.map((h, i) => <li key={i}>{new Date(h.at).toLocaleString()} · {h.note}{h.amount != null ? ` (₹${h.amount})` : ""}</li>)}</ul>}
+        {history.length > 0 && <ul className="v4-fine">{history.map((h, i) => <li key={i}>{stamp(h.at)} · {h.note}{h.amount != null ? ` (₹${h.amount})` : ""}</li>)}</ul>}
         {r.source === "ledger" && !r.deleted && (
           <form className="v4-inline-form" onSubmit={async (e) => { e.preventDefault(); const n = Math.round(Number(amount)); if (n > 0) { await editLedger(r.id, { amount: n }, "edited by hand"); setSaved(true); } }}>
             <label className="field">{tr({ en: "Correct the amount", hi: "Rakam sudhaarein", mr: "रक्कम दुरुस्त करा", kn: "ಮೊತ್ತ ಸರಿಪಡಿಸಿ", ta: "தொகையைத் திருத்து", te: "మొత్తం సరిచేయి" })}

@@ -199,9 +199,12 @@ export function JobDetail({ jobKey }: { jobKey: string }) {
   if (!rows.length) return <p className="card">{tr({ en: "No jobs saved with this name.", hi: "Is naam se koi kaam nahi.", mr: "या नावाने काम नाही.", kn: "ಈ ಹೆಸರಿನಲ್ಲಿ ಯಾವ ಕೆಲಸವೂ ಉಳಿಸಿಲ್ಲ.", ta: "இந்தப் பெயரில் எந்த வேலையும் சேமிக்கப்படவில்லை.", te: "ఈ పేరుతో ఏ పనీ సేవ్ కాలేదు." })}</p>;
   const received = rows.reduce((a, j) => a + (j.received ?? 0), 0);
   const charged = rows.filter((j) => j.charged != null).reduce((a, j) => a + (j.charged ?? 0), 0);
+  const left = Math.max(0, charged - received);
   return (
     <div className="job-detail">
       <h1>{rows[0].name}</h1>
+      {/* Still owed comes first: "₹70 lena baaki"; what came in is shown under it. */}
+      {left > 0 && <p className="answer-headline" data-testid="job-left"><span className="hl-figure dir-text-owed">₹{formatINR(left)}</span><span className="hl-rest"> · {tr({ en: "still to get", hi: "lena baaki", mr: "घेणे बाकी", kn: "ಬರಬೇಕು", ta: "வர வேண்டும்", te: "రావాలి" })}</span></p>}
       <p className="answer-headline" data-testid="job-received"><span className="hl-figure dir-text-in">₹{formatINR(received)}</span><span className="hl-rest"> · {copy.received[l]}{charged ? ` · ${copy.charged[l]} ₹${formatINR(charged)}` : ""}</span></p>
       {/* plan.md T4: price, received and balance per job */}
       <MoneyTable testid="job-table" model={jobsTable(rows, l, rows[0].name, { showJob: false })} />

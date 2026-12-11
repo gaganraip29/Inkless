@@ -9,6 +9,7 @@ import { isQuestion, mentions } from "./services";
 import { isEmployer, type Household } from "./types";
 import type { Engine } from "./categories";
 import type { Step } from "./agent";
+import { readItems, type LineItem } from "./items";
 
 const W = (s: string) => s.split("|").map((w) => normalize(w)).filter(Boolean);
 // Someone owes her: credit, udhaar, "will pay later", "owes me".
@@ -70,18 +71,24 @@ function nameIn(text: string, n: string, households: Household[], customers: { n
 export function creditRule(text: string, households: Household[], customers: { name: string }[], engines: Set<Engine>, today: Date): Extract<Step, { kind: "credit" }> | null {
   if (isQuestion(text) || OTHER.test(text)) return null;
   const n = normalize(text);
-  const amount = amountOf(text, today);
-  const nums = (n.match(/\d+/g) ?? []).filter((x) => !resolveDate(n, today).tokenIdx.length || Number(x) > 31);
-  if (new Set(nums).size > 1) return null; // a list of jobs or two amounts: not this rule's to read
   const who = nameIn(text, n, households, customers);
   if (!who) return null;
   if (who.house && isEmployer(who.house) && !who.house.collect) return null; // a house she works for: salary book
+  // "Rushikesh ne 2 bun maska aur 1 chai li, 70 rupaye": the things taken, and the total.
+  const read = readItems(text, [who.name], today);
+  const items: LineItem[] = read?.items ?? [];
+  const amount = read ? read.total : amountOf(text, today);
+  if (!read) {
+    const nums = (n.match(/\d+/g) ?? []).filter((x) => !resolveDate(n, today).tokenIdx.length || Number(x) > 31);
+    if (new Set(nums).size > 1) return null; // a list of jobs or two amounts: not this rule's to read
+  }
   // The words without the amount, so "Ramesh pe 500 baaki" reads as "pe baaki".
   const k = n.replace(/(^|\s)(\d+|₹|rs|rupaye|rupay|rupees?|रुपये|रुपए|ರೂಪಾಯಿ|ரூபாய்|రూపాయలు)(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
   const self = has(k, SELF, true), mine = has(k, MINE, true); // short pronouns: whole words only ("నా" is inside "తీసుకున్నాడు")
   const shop = engines.has("credit") || engines.has("jobs") || customers.some((c) => c.name === who.name);
   const date = resolveDate(text, today).date;
-  const step = (charged: number | null, received: number | null) => ({ kind: "credit" as const, name: who.name, charged, received, date, item: "", credit: true });
+  const mismatch = read?.mismatch ?? undefined;
+  const step = (charged: number | null, received: number | null, credit = true) => ({ kind: "credit" as const, name: who.name, charged, received, date, items, credit, ...(mismatch ? { mismatch } : {}) });
 
   if (has(k, RETURNED) && !self) return step(null, amount);
   if (has(k, CREDIT)) {
@@ -90,6 +97,16 @@ export function creditRule(text: string, households: Household[], customers: { n
     return step(amount, null);
   }
   if (has(k, ON_X) && !mine) return step(amount, null);
+  // A sale paid now: things named, and the customer gave money ("2 bun maska li, 70 diye"); "50 diye" of a
+  // ₹70 total leaves ₹20 on credit.
+  const toX = /(^|\s)(ko|को|ला|ಗೆ|க்கு|కి|కు)(\s|$)/.test(k);
+  // "Ramesh ko 2 kilo chawal diya": she gave the things, so Ramesh owes her.
+  if (items.length && shop && toX && has(k, GAVE) && !mine) return step(amount, null);
+  if (items.length && shop && !self && !mine && !toX && (has(k, CAME) || has(k, GAVE))) {
+    const paid = read?.others.length ? read.others[read.others.length - 1] : amount;
+    return { ...step(amount, paid != null && amount != null ? Math.min(paid, amount) : paid, false), sale: true };
+  }
+  if (items.length && shop && !self && !mine && has(k, TOOK)) return step(amount, null); // things taken, not paid: credit
   if (!shop || amount == null) return null;
   if (has(k, TOOK) && !self && !mine && !/(^|\s)(se|से|कडून)(\s|$)/.test(k)) return step(amount, null);
   if (customers.some((c) => c.name === who.name) && !self && (has(k, CAME) || has(k, GAVE))) return step(null, amount);

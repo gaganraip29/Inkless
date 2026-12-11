@@ -132,6 +132,10 @@ describe("format rules", () => {
     expect(t.total!.cells).toMatchObject({ price: "₹1,900", received: "₹2,000", balance: "₹200" });
     expect(t.rows.find((r) => r.id === "c")!.cells.balance).toBe("—");
     expect(whatsappText(null, t)).toContain("Price ₹1,200, Received ₹1,000, Balance ₹200");
+    // credit or an unpaid job: the whole price is still to come (it was "—", and the total said ₹0)
+    const credit = jobsTable([{ id: "d", name: "Rushikesh", charged: 70, received: null, unspecified: null, date: "2026-12-11", raw: "" }], "en", "Rushikesh");
+    expect(credit.rows[0].cells.balance).toBe("₹70");
+    expect(credit.total!.cells.balance).toBe("₹70");
   });
   it("T5 overview: every figure opens its records", () => {
     const t = overviewTable([{ key: "in", label: "Received (cash)", amount: 3800, dir: "in", opens: { text: "Records: money in", href: "#/records?dir=in" } }], "en", "Nov 2026");

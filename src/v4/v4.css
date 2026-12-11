@@ -710,3 +710,13 @@ button.v4-cal-day:disabled { cursor: default; }
   .v4-heads { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .v4-cat-grid, .v4-lang-grid { grid-template-columns: 1fr; }
 }
+
+/* Items on an entry (Phase 1): "2 × Bun maska", "1 × Chai" — one per line, the count in the brand colour. */
+.v4-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.v4-items li { display: flex; align-items: baseline; gap: 6px; }
+.v4-item-qty { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; min-width: 2.5ch; }
+.v4-item-price { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+/* Phase 2: the time of an entry, quiet beside its kind; "written down" later than it happened. */
+.v4-time { font-variant-numeric: tabular-nums; }
+.v4-dd-quiet { font-weight: 400 !important; color: var(--ink-2); }

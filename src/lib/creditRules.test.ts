@@ -59,3 +59,39 @@ describe("credit book without the model", () => {
     expect(read("Ravi ne 500 udhaar liye", salaryOnly)).not.toBeNull();
   });
 });
+
+describe("credit book without the model: what was taken, item by item", () => {
+  const names = (t: string) => read(t)?.items.map((x) => [x.qty, x.name.toLowerCase()]);
+  it("the shopkeeper's sentence in six languages: items kept, total owed", () => {
+    for (const t of [
+      "Rushikesh ne do bun maska aur ek chai li, aur uska total hua sattar rupaye",
+      "Rushikesh ne 2 bun maska aur 1 chai li, 70 rupaye udhaar",
+      "रुशिकेश ने दो बन मस्का और एक चाय ली, कुल सत्तर रुपये",
+      "रुशिकेशने दोन बन मस्का आणि एक चहा घेतला, एकूण सत्तर रुपये",
+      "ರುಶಿಕೇಶ್ ಎರಡು ಬನ್ ಮಸ್ಕಾ ಮತ್ತು ಒಂದು ಚಹಾ ತೆಗೆದುಕೊಂಡರು, ಒಟ್ಟು ಎಪ್ಪತ್ತು ರೂಪಾಯಿ",
+      "ருஷிகேஷ் இரண்டு பன் மஸ்கா மற்றும் ஒரு டீ வாங்கினார், மொத்தம் எழுபது ரூபாய்",
+      "రుషికేష్ రెండు బన్ మస్కా మరియు ఒక టీ తీసుకున్నాడు, మొత్తం 70 రూపాయలు",
+      "Rushikesh took 2 bun maska and 1 chai, total 70 rupees",
+    ]) {
+      const r = read(t);
+      expect(r, t).toMatchObject({ kind: "credit", charged: 70, received: null, credit: true });
+      expect(r!.items.map((x) => x.qty), t).toEqual([2, 1]);
+    }
+    expect(names("Rushikesh ne 2 bun maska aur 1 chai li, 70 rupaye udhaar")).toEqual([[2, "bun maska"], [1, "chai"]]);
+  });
+  it("items but no total: a credit entry waiting for the total", () => {
+    expect(read("Rushikesh ne do bun maska aur ek chai li")).toMatchObject({ name: "Rushikesh", charged: null, received: null, credit: true });
+  });
+  it("a cash sale: paid in full, or part paid with the rest on credit", () => {
+    expect(read("Rushikesh ne 2 bun maska aur 1 chai li, 70 diye")).toMatchObject({ charged: 70, received: 70, credit: false });
+    expect(read("Rushikesh ne 2 bun maska aur 1 chai li, total 70, 50 diye")).toMatchObject({ charged: 70, received: 50, credit: false });
+  });
+  it("she gave the things: they owe her", () => {
+    expect(read("Ramesh ko 2 kilo chawal diya, 80 rupaye")).toMatchObject({ name: "Ramesh", charged: 80, received: null, credit: true });
+  });
+  it("sentences without items read exactly as before", () => {
+    took("Ramesh ne 500 udhaar liya", RAMESH, 500);
+    paid("Ramesh ne 200 lauta diye", RAMESH, 200);
+    expect(read("Ramesh ne 500 udhaar liya")!.items).toEqual([]);
+  });
+});

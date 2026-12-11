@@ -8,10 +8,10 @@ const reply = (...calls: object[]) => ({ choices: [{ message: { role: "assistant
 describe("agent: reading the model's reply", () => {
   it("reads tool calls into checked actions", () => {
     const a = readReply(reply(call("credit_given", { party: "Ramesh", amount: 500, item: "rice" })));
-    expect(a).toEqual([{ tool: "credit_given", party: "Ramesh", amount: 500, item: "rice", when: null }]);
+    expect(a).toEqual([{ tool: "credit_given", party: "Ramesh", amount: 500, items: [{ name: "Rice", qty: null, price: null }], when: null }]);
   });
   it("drops what it cannot trust: bad amounts, bad dates, unknown tools, broken JSON", () => {
-    expect(readAction("credit_given", { party: "Ramesh", amount: -5, when: "kal" })).toEqual({ tool: "credit_given", party: "Ramesh", amount: null, item: "", when: null });
+    expect(readAction("credit_given", { party: "Ramesh", amount: -5, when: "kal" })).toEqual({ tool: "credit_given", party: "Ramesh", amount: null, items: [], when: null });
     expect(readAction("credit_given", { party: "null", amount: "₹1,200" })).toMatchObject({ party: null, amount: 1200 });
     expect(readAction("delete_everything", {})).toBeNull();
     expect(readAction("credit_given", "{not json")).toBeNull();
@@ -43,8 +43,23 @@ describe("agent: where each action goes", () => {
   const steps = (name: string, args: object, text = "") => planSteps(readReply(reply(call(name, args)))!, text, S);
 
   it("someone took money on credit -> the credit book, owed to her", () => {
-    expect(steps("credit_given", { party: "ramesh", amount: 500 })).toEqual([{ kind: "credit", name: "Ramesh", charged: 500, received: null, date: "2026-12-09", item: "", credit: true }]);
+    expect(steps("credit_given", { party: "ramesh", amount: 500 })).toEqual([{ kind: "credit", name: "Ramesh", charged: 500, received: null, date: "2026-12-09", items: [], credit: true }]);
     expect(steps("credit_given", { party: "vijay bhai", amount: 1200 })[0]).toMatchObject({ kind: "credit", name: "Vijay bhai", charged: 1200 });
+  });
+  it("items: what was taken goes with the credit, the total is hers; prices are summed only when every item has one", () => {
+    const st = steps("credit_given", { party: "Rushikesh", amount: 70, items: [{ name: "bun maska", qty: 2 }, { name: "chai", qty: 1 }] }, "Rushikesh ne do bun maska aur ek chai li, total sattar")[0];
+    expect(st).toMatchObject({ kind: "credit", name: "Rushikesh", charged: 70, credit: true, items: [{ name: "Bun maska", qty: 2, price: null }, { name: "Chai", qty: 1, price: null }] });
+    expect(st).not.toHaveProperty("mismatch");
+    // no total said, a price on every line: the app adds them up (the model never does sums)
+    expect(steps("credit_given", { party: "Ramesh", items: [{ name: "chawal", qty: 2, unit: "kilo", price: 80 }, { name: "tel", price: 150 }] })[0]).toMatchObject({ charged: 230 });
+    // her total differs from the prices: hers is kept, the difference is noted for the read-back
+    expect(steps("credit_given", { party: "Ramesh", amount: 200, items: [{ name: "chawal", price: 80 }, { name: "tel", price: 150 }] })[0]).toMatchObject({ charged: 200, mismatch: 230 });
+    // items with no total and not every price: the amount stays unknown, so the app asks for the total
+    expect(steps("credit_given", { party: "Ramesh", items: [{ name: "chai", qty: 1 }] })[0]).toMatchObject({ charged: null });
+  });
+  it("items on a job or a cash sale, and on her own spending", () => {
+    expect(steps("job_done", { party: "Rushikesh", price: 70, received: 70, items: [{ name: "bun maska", qty: 2 }, { name: "chai", qty: 1 }] })[0]).toMatchObject({ kind: "credit", charged: 70, received: 70, credit: false, items: [{ name: "Bun maska" }, { name: "Chai" }] });
+    expect(steps("i_paid", { party: "ration", items: [{ name: "doodh", price: 40 }, { name: "sabzi", price: 60 }] })[0]).toMatchObject({ kind: "ledger", money: "payment_out", amount: 100, items: [{ name: "Doodh", price: 40 }, { name: "Sabzi", price: 60 }] });
   });
   it("money received: an advance or salary from a workplace, rent from a tenant, a payment from a customer", () => {
     expect(steps("money_received", { party: "Sharma ji", amount: 500, what: "advance" })[0]).toMatchObject({ kind: "entry", householdId: "h-sharma", type: "advance", amount: 500 });

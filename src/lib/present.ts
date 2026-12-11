@@ -2,6 +2,8 @@
 // One answer object (Insight) becomes a headline line, a money table (templates T1–T5) and the WhatsApp text.
 // The spoken reply comes from the same answer (lib/answers.ts), so all four always carry the same figures
 // (present.test.ts checks this).
+import { fmtTime, timeOf } from "./when";
+import { itemsLine } from "./items";
 import type { BreakdownRow, Direction, Insight } from "./answers";
 import type { Measure } from "./assistant";
 import type { ScreenLang } from "./types";
@@ -53,6 +55,7 @@ const COL = {
   amount: { en: "Amount", hi: "Rakam", mr: "रक्कम", kn: "ಮೊತ್ತ", ta: "தொகை", te: "మొత్తం" },
   from: { en: "Received from", hi: "Kisse mila", mr: "कोणाकडून", kn: "ಯಾರಿಂದ ಸಿಕ್ಕಿತು", ta: "யாரிடமிருந்து கிடைத்தது", te: "ఎవరి నుండి వచ్చింది" },
   to: { en: "Paid to", hi: "Kisko diya", mr: "कोणाला", kn: "ಯಾರಿಗೆ ಕೊಟ್ಟಿದ್ದು", ta: "யாருக்குக் கொடுத்தது", te: "ఎవరికి ఇచ్చింది" },
+  items: { en: "What", hi: "Kya liya", mr: "काय", kn: "ಏನು", ta: "என்ன", te: "ఏమి" },
   words: { en: "Words she used", hi: "Aapke shabd", mr: "तुमचे शब्द", kn: "ಅವರು ಹೇಳಿದ ಮಾತು", ta: "அவர் சொன்ன வார்த்தைகள்", te: "ఆమె చెప్పిన మాటలు" },
   received: { en: "Received", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದ್ದು", ta: "கிடைத்தது", te: "వచ్చింది" },
   paid: { en: "Paid", hi: "Diya", mr: "दिले", kn: "ಕೊಟ್ಟಿದ್ದು", ta: "கொடுத்தது", te: "ఇచ్చింది" },
@@ -77,16 +80,17 @@ export function periodLabel(key: string, l: ScreenLang, today = new Date()): str
   if (key === iso(today)) return { en: "Today", hi: "Aaj", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" }[l];
   return `${d} ${shortMonth(m, l)}`;
 }
-function dateCell(key: string, l: ScreenLang): string {
+/** "11 Dec, 5:00 pm" (the time where known), "Dec 2026" for a whole month. */
+function dateCell(key: string, l: ScreenLang, time?: string | null): string {
   const [y, m, d] = key.split("-").map(Number);
   if (!y || !m) return key;
-  return d ? `${d} ${shortMonth(m, l)}` : `${shortMonth(m, l)} ${y}`;
+  return d ? `${d} ${shortMonth(m, l)}${time ? ", " + fmtTime(time) : ""}` : `${shortMonth(m, l)} ${y}`;
 }
 /** A row label on this screen: Hinglish (Latin) on the Hinglish screen, never Devanagari there. */
 export function rowLabel(r: BreakdownRow, l: ScreenLang): string {
   return l === "hi" ? (r.hl ?? r.label.en) : r.label[l];
 }
-const newestFirst = (rows: BreakdownRow[]) => [...rows].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+const newestFirst = (rows: BreakdownRow[]) => [...rows].sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? "").localeCompare(a.time ?? "") || a.id.localeCompare(b.id));
 
 /** The headline: amount · what · who · when. */
 export function headline(ins: Insight, l: ScreenLang, today = new Date()): Headline {
@@ -128,7 +132,7 @@ export function tableFor(ins: Insight, l: ScreenLang, today = new Date()): Money
       columns: [{ key: "date", label: COL.date[l] }, { key: "entry", label: COL.entry[l] }, { key: "status", label: COL.status[l] }, { key: "amount", label: COL.amount[l], num: true }],
       rows: newestFirst(ins.rows).map((r) => ({
         id: r.id, dir: r.direction,
-        cells: { date: dateCell(r.date, l), entry: everyone ? `${rowLabel(r, l)} · ${r.who?.[l] ?? r.partyName}` : rowLabel(r, l), status: status(r), amount: rupees(r.amount) },
+        cells: { date: dateCell(r.date, l, r.time), entry: (everyone ? `${rowLabel(r, l)} · ${r.who?.[l] ?? r.partyName}` : rowLabel(r, l)) + (r.items ? ` · ${r.items}` : ""), status: status(r), amount: rupees(r.amount) },
       })),
       total: total(`${h.what}, ${h.when}`, ins.amount, "date", { entry: "", status: "" }),
     };
@@ -143,7 +147,7 @@ export function tableFor(ins: Insight, l: ScreenLang, today = new Date()): Money
     ],
     rows: newestFirst(ins.rows).map((r) => ({
       id: r.id, dir: r.direction,
-      cells: { date: dateCell(r.date, l), who: r.who?.[l] ?? r.partyName, words: r.raw ? `“${r.raw}”` : rowLabel(r, l), amount: rupees(r.amount) },
+      cells: { date: dateCell(r.date, l, r.time), who: r.who?.[l] ?? r.partyName, words: (r.items ? `${r.items} · ` : "") + (r.raw ? `“${r.raw}”` : rowLabel(r, l)), amount: rupees(r.amount) },
     })),
     total: total(`${TOTAL[l]}, ${h.when}`, ins.amount, "date", { who: "", words: "" }),
   };
@@ -152,20 +156,22 @@ export function tableFor(ins: Insight, l: ScreenLang, today = new Date()): Money
 /** T4 — service jobs (one day or one vehicle). Unknown amounts stay "—" and are left out of the totals. */
 export function jobsTable(jobs: ServiceJob[], l: ScreenLang, caption: string, opts: { showJob?: boolean } = {}): MoneyTableModel {
   const sum = (f: (j: ServiceJob) => number | null) => jobs.reduce((a, j) => a + (f(j) ?? 0), 0);
-  const bal = (j: ServiceJob) => (j.charged != null && j.received != null ? j.charged - j.received : null);
+  // A price with nothing received yet (credit, a job not paid) is all still to come; no price, no balance.
+  const bal = (j: ServiceJob) => (j.charged != null ? j.charged - (j.received ?? 0) : null);
   const money = (n: number | null) => (n == null ? "—" : rupees(n));
   const showJob = opts.showJob ?? true;
+  const showItems = jobs.some((j) => j.items?.length);
   return {
     template: "T4", caption, empty: NO_ROWS[l],
     columns: [
-      { key: "date", label: COL.date[l] }, ...(showJob ? [{ key: "job", label: COL.job[l] }] : []), { key: "words", label: COL.words[l] },
+      { key: "date", label: COL.date[l] }, ...(showJob ? [{ key: "job", label: COL.job[l] }] : []), ...(showItems ? [{ key: "items", label: COL.items[l] }] : []), { key: "words", label: COL.words[l] },
       { key: "price", label: COL.price[l], num: true }, { key: "received", label: COL.received[l], num: true }, { key: "balance", label: COL.balance[l], num: true },
     ],
-    rows: [...jobs].sort((a, b) => b.date.localeCompare(a.date)).map((j) => ({
+    rows: [...jobs].sort((a, b) => b.date.localeCompare(a.date) || (timeOf(b) ?? "").localeCompare(timeOf(a) ?? "")).map((j) => ({
       id: j.id, dir: "in" as Direction,
-      cells: { date: dateCell(j.date, l), job: j.name, words: j.raw ? `“${j.raw}”` : "", price: money(j.charged), received: money(j.received), balance: money(bal(j)) },
+      cells: { date: dateCell(j.date, l, timeOf(j)), job: j.name, items: itemsLine(j.items), words: j.raw ? `“${j.raw}”` : "", price: money(j.charged), received: money(j.received), balance: money(bal(j)) },
     })),
-    total: jobs.length ? { id: "total", strong: true, cells: { date: TOTAL[l], job: "", words: "", price: rupees(sum((j) => j.charged)), received: rupees(sum((j) => j.received)), balance: rupees(sum(bal)) } } : undefined,
+    total: jobs.length ? { id: "total", strong: true, cells: { date: TOTAL[l], job: "", items: "", words: "", price: rupees(sum((j) => j.charged)), received: rupees(sum((j) => j.received)), balance: rupees(sum(bal)) } } : undefined,
   };
 }
 

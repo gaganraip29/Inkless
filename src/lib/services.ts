@@ -5,12 +5,15 @@ import { resolveDate } from "./dates";
 import type { ScreenLang } from "./types";
 import { southernScript } from "./langs";
 import type { PhraseFn } from "./phrases";
+import { itemsText, type LineItem } from "./items";
 
 export interface ServiceRow {
   name: string;
   charged: number | null;
   received: number | null;
   unspecified: number | null;
+  /** What was taken, sold or done, item by item (2 × Bun maska, 1 × Chai). The amounts above stay the totals. */
+  items?: LineItem[];
 }
 export interface ServiceBatch {
   id: string;
@@ -20,15 +23,27 @@ export interface ServiceBatch {
   rows: ServiceRow[];
   /** Credit book (udhaar): "price" is credit she gave, "received" is what came back. Read back as udhaar. */
   credit?: boolean;
-  /** What was taken on credit ("rice"), said in the read-back only. */
-  item?: string;
+  /** The item prices add up to this, not to the total she said: the read-back mentions it. */
+  mismatch?: number;
   /** The amount was not said: the next number she says goes in this column. */
   ask?: "charged" | "received";
+  /** A cash sale from the shop ("3 samosa li, 60 diye"), not a repair job. */
+  sale?: boolean;
+  /** A clock time she said ("shaam 5 baje"); otherwise the moment she confirms is used. */
+  time?: string;
 }
 export interface ServiceJob extends ServiceRow {
   id: string;
   date: string;
   raw: string;
+  /** When it happened, "HH:MM" 24-hour: the time she said, or the moment she confirmed it (today). */
+  time?: string;
+  /** When it was written down; missing on rows saved before Phase 2. */
+  created_at?: string;
+  /** Credit book (udhaar): charged = credit given, received = paid back. Missing on older rows. */
+  credit?: boolean;
+  /** A cash sale (bought and paid), not a repair job. */
+  sale?: boolean;
 }
 
 export function validMoney(n: unknown): n is number {
@@ -140,18 +155,24 @@ export function money(n: number, l: ScreenLang, speech: boolean) {
 }
 export function batchPhrase(batch: ServiceBatch): PhraseFn {
   const one = batch.rows.length === 1 ? batch.rows[0] : null;
+  const items = one?.items?.length ? one.items : undefined;
+  // Items were named but no total: ask for the total, not "how much did he take?".
+  if (one && items && one.name.trim() && one.charged == null && one.received == null && one.unspecified == null) return credit.total(batch.language);
+  // A sale with items paid now, in full or in part: "Rushikesh ne 2 bun maska aur 1 chai li, ₹70 diye".
+  if (one && items && one.name.trim() && one.charged != null && one.received != null) return credit.sold(one.name.trim(), items, one.charged, one.received, batch.language, batch.mismatch);
   if (batch.credit && one) {
     const name = one.name.trim();
     if (!name) return credit.who(batch.language);
     if (one.charged == null && one.received == null) return credit.howMuch(batch.ask === "received" ? null : name, batch.language);
-    if (one.charged != null && one.received == null) return credit.took(name, one.charged, batch.item ?? "", batch.language);
+    if (one.charged != null && one.received == null) return credit.took(name, one.charged, items, batch.language, batch.mismatch);
     if (one.received != null && one.charged == null) return credit.paid(name, one.received, batch.language);
   }
   if (one && batch.ask && one.charged == null && one.received == null && one.name.trim()) return credit.howMuch(null, batch.language);
   return localized((l, speech) => {
     const columns = ["charged", "received"] as const;
     const values = (r: ServiceRow) => columns.filter(k => r[k] !== null).map(k => money(r[k]!, l, speech) + " " + copy[k][l]);
-    const text = batch.rows.map(r => [r.name, ...values(r), ...(r.unspecified !== null ? [money(r.unspecified, l, speech)] : [])].join(" · "));
+    const label = (r: ServiceRow) => (r.items?.length ? `${r.name} (${itemsText(r.items, l, speech)})` : r.name);
+    const text = batch.rows.map(r => [label(r), ...values(r), ...(r.unspecified !== null ? [money(r.unspecified, l, speech)] : [])].join(" · "));
     for (const k of columns) if (batch.rows.some(r => r[k] !== null))
       text.push(copy.total[l] + " " + copy[k][l] + " " + money(batch.rows.reduce((a, r) => a + (r[k] ?? 0), 0), l, speech));
     if (batch.rows.some(r => !r.name.trim())) {

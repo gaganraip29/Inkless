@@ -1,12 +1,15 @@
 // One list of every saved record (household entries, salary received, money to pay / paid, service jobs),
 // so Records, People & jobs and Overview read the same rows and agree with the assistant's answers.
-import { db } from "./db";
+import { timeOf, writtenLater } from "./when";
+import type { LineItem } from "./items";
+import { db, getWorker } from "./db";
+import { enginesOf, type Engine } from "./categories";
 import { obligations } from "./ledger";
 import type { Entry, Household, LedgerEntry, SalaryPayment, ScreenLang } from "./types";
 import type { ServiceJob } from "./services";
 import { nameKey } from "./services";
 
-export type RecordKind = "work" | "leave" | "advance_in" | "extra" | "salary_in" | "to_pay" | "paid" | "job";
+export type RecordKind = "work" | "leave" | "advance_in" | "extra" | "salary_in" | "to_pay" | "paid" | "job" | "credit" | "credit_paid" | "sale";
 export type RecordDir = "in" | "out" | "owed" | "none";
 
 export interface RecordRow {
@@ -22,7 +25,15 @@ export interface RecordRow {
   amount: number | null; // null = not recorded
   left?: number; // obligations: still to pay
   charged?: number | null; // jobs
+  /** What was taken, sold or bought, item by item (credit, sales, jobs, spending). */
+  items?: LineItem[];
   raw: string;
+  /** "HH:MM" when it happened, where known (Phase 2). */
+  time: string | null;
+  /** When it was written down. */
+  createdAt?: string;
+  /** Written down on another day, or well after the time she said. */
+  later: boolean;
   confirmed: boolean;
   deleted: boolean;
   history: number;
@@ -37,6 +48,9 @@ export const KIND_LABEL: Record<RecordKind, Record<ScreenLang, string>> = {
   to_pay: { en: "Amount owed (planned)", hi: "Bakaya (abhi diya nahi)", mr: "बाकी (अजून दिले नाही)", kn: "ಕೊಡಬೇಕಾದ ಮೊತ್ತ (ಯೋಜಿತ)", ta: "கொடுக்க வேண்டிய தொகை (திட்டம்)", te: "ఇవ్వాల్సిన మొత్తం (అనుకున్నది)" },
   paid: { en: "Payment", hi: "Bhugtaan", mr: "भरणा", kn: "ಪಾವತಿ", ta: "கொடுத்த பணம்", te: "చెల్లింపు" },
   job: { en: "Service job", hi: "Service kaam", mr: "सेवेचे काम", kn: "ಸೇವಾ ಕೆಲಸ", ta: "சேவை வேலை", te: "సేవా పని" },
+  credit: { en: "Credit given (they owe you)", hi: "Udhaar diya (lena baaki)", mr: "उधार दिले (घेणे बाकी)", kn: "ಸಾಲ ಕೊಟ್ಟಿದ್ದು (ಬರಬೇಕು)", ta: "கடன் கொடுத்தது (வர வேண்டும்)", te: "అప్పు ఇచ్చింది (రావాలి)" },
+  credit_paid: { en: "Credit paid back", hi: "Udhaar wapas mila", mr: "उधारी परत मिळाली", kn: "ಸಾಲ ವಾಪಸ್ ಬಂತು", ta: "கடன் திரும்பக் கிடைத்தது", te: "అప్పు తిరిగి వచ్చింది" },
+  sale: { en: "Sale", hi: "Bikri", mr: "विक्री", kn: "ಮಾರಾಟ", ta: "விற்பனை", te: "అమ్మకం" },
 };
 
 export interface AllData {
@@ -45,13 +59,37 @@ export interface AllData {
   payments: SalaryPayment[];
   ledger: LedgerEntry[];
   services: ServiceJob[];
+  /** Her kinds of work: rows saved before Phase 2 carry no credit mark, so a credit-book-only shop's rows are credit. */
+  engines?: Set<Engine>;
 }
 
 export async function loadAll(): Promise<AllData> {
-  const [households, entries, payments, ledger, services] = await Promise.all([
-    db.households.toArray(), db.entries.toArray(), db.payments.toArray(), db.ledger.toArray(), db.services.toArray(),
+  const [households, entries, payments, ledger, services, worker] = await Promise.all([
+    db.households.toArray(), db.entries.toArray(), db.payments.toArray(), db.ledger.toArray(), db.services.toArray(), getWorker(),
   ]);
-  return { households, entries, payments, ledger, services };
+  return { households, entries, payments, ledger, services, engines: enginesOf(worker) };
+}
+
+/** What is still to come on each udhaar entry: everything a customer paid back settles their oldest udhaar first. */
+export function openCredit(rows: ServiceJob[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const byName = new Map<string, ServiceJob[]>();
+  for (const j of rows) byName.set(nameKey(j.name), [...(byName.get(nameKey(j.name)) ?? []), j]);
+  for (const list of byName.values()) {
+    let paid = list.reduce((a, j) => a + (j.received ?? 0), 0);
+    const given = list.filter((j) => j.charged != null).sort((a, b) => a.date.localeCompare(b.date) || (timeOf(a) ?? "").localeCompare(timeOf(b) ?? "") || a.id.localeCompare(b.id));
+    for (const j of given) {
+      const use = Math.min(paid, j.charged ?? 0);
+      paid -= use;
+      out.set(j.id, (j.charged ?? 0) - use);
+    }
+  }
+  return out;
+}
+
+/** Time fields of a record row. */
+function when(r: { date: string; time?: string; created_at?: string }): Pick<RecordRow, "time" | "createdAt" | "later"> {
+  return { time: timeOf(r), ...(r.created_at ? { createdAt: r.created_at } : {}), later: writtenLater(r) };
 }
 
 export function buildRows(d: AllData): RecordRow[] {
@@ -62,13 +100,13 @@ export function buildRows(d: AllData): RecordRow[] {
     rows.push({
       key: `entry:${e.id}`, source: "entry", id: e.id, date: e.date, partyId: e.household_id, jobKey: null, partyName: name(e.household_id), kind,
       direction: e.type === "advance" ? "in" : "none", amount: e.type === "advance" || e.type === "extra" ? e.amount : null,
-      raw: e.raw_text, confirmed: e.confirmed, deleted: !!e.deleted, history: e.history?.length ?? 0,
+      raw: e.raw_text, ...when(e), confirmed: e.confirmed, deleted: !!e.deleted, history: e.history?.length ?? 0,
     });
   }
   for (const p of d.payments) {
     rows.push({
       key: `salary:${p.id}`, source: "salary", id: p.id, date: p.date, partyId: p.household_id, jobKey: null, partyName: name(p.household_id), kind: "salary_in",
-      direction: "in", amount: p.amount, raw: p.note, confirmed: true, deleted: !!p.deleted, history: p.history?.length ?? 0,
+      direction: "in", amount: p.amount, raw: p.note, ...when(p), confirmed: true, deleted: !!p.deleted, history: p.history?.length ?? 0,
     });
   }
   const left = new Map(obligations(d.ledger).map((s) => [s.o.id, s.left]));
@@ -76,16 +114,23 @@ export function buildRows(d: AllData): RecordRow[] {
     rows.push({
       key: `ledger:${l.id}`, source: "ledger", id: l.id, date: l.date, partyId: l.party_id, jobKey: null, partyName: name(l.party_id),
       kind: l.kind === "obligation" ? "to_pay" : "paid", direction: l.kind === "obligation" ? "owed" : "out", amount: l.amount,
-      left: l.kind === "obligation" ? left.get(l.id) ?? l.amount : undefined, raw: l.raw_text, confirmed: true, deleted: !!l.deleted, history: l.history?.length ?? 0,
+      left: l.kind === "obligation" ? left.get(l.id) ?? l.amount : undefined, raw: l.raw_text, ...when(l), confirmed: true, deleted: !!l.deleted, history: l.history?.length ?? 0, ...(l.items?.length ? { items: l.items } : {}),
     });
   }
+  const isCredit = (j: ServiceJob) => !!j.credit || (!j.sale && !j.created_at && !!d.engines?.has("credit") && !d.engines.has("jobs"));
+  const creditLeft = openCredit(d.services.filter(isCredit));
   for (const j of d.services) {
+    // Credit book rows say what they are: udhaar given (they owe her), paid back, or a cash sale.
+    const creditBook = isCredit(j);
+    const kind: RecordKind = creditBook ? (j.charged != null ? "credit" : "credit_paid") : j.sale ? "sale" : "job";
+    const owed = kind === "credit";
     rows.push({
-      key: `service:${j.id}`, source: "service", id: j.id, date: j.date, partyId: null, jobKey: nameKey(j.name), partyName: j.name, kind: "job",
-      direction: j.received !== null ? "in" : "none", amount: j.received, charged: j.charged, raw: j.raw, confirmed: true, deleted: false, history: 0,
+      key: `service:${j.id}`, source: "service", id: j.id, date: j.date, partyId: null, jobKey: nameKey(j.name), partyName: j.name, kind,
+      direction: owed ? "owed" : j.received !== null ? "in" : "none", amount: owed ? j.charged : j.received, charged: j.charged,
+      ...(owed ? { left: creditLeft.get(j.id) ?? Math.max(0, (j.charged ?? 0) - (j.received ?? 0)) } : {}), raw: j.raw, ...when(j), confirmed: true, deleted: false, history: 0, ...(j.items?.length ? { items: j.items } : {}),
     });
   }
-  return rows.sort((a, b) => b.date.localeCompare(a.date) || a.key.localeCompare(b.key));
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? "").localeCompare(a.time ?? "") || a.key.localeCompare(b.key));
 }
 
 export interface RecordFilter {
@@ -116,7 +161,7 @@ export function filterRows(rows: RecordRow[], f: RecordFilter): RecordRow[] {
     if (f.kind && r.kind !== f.kind) return false;
     if (f.open && !(r.kind === "to_pay" && (r.left ?? 0) > 0)) return false;
     // A job row matches on its own name/amount: several jobs share one spoken sentence.
-    if (q && !`${r.partyName} ${r.kind === "job" ? "" : r.raw} ${r.amount ?? ""} ${r.date}`.toLowerCase().includes(q)) return false;
+    if (q && !`${r.partyName} ${r.kind === "job" ? "" : r.raw} ${r.amount ?? ""} ${r.date} ${(r.items ?? []).map((x) => x.name).join(" ")}`.toLowerCase().includes(q)) return false;
     return true;
   });
 }

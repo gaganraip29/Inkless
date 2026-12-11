@@ -5,6 +5,8 @@
 //   jobs    Add job + today's jobs
 //   credit  Add credit + who owes the most, one "Got" per customer
 //   spend   One tap per head (Ration, Rent…) and an amount
+import { fmtTime, timeOf, whenLabel } from "../lib/when";
+import { itemsLine } from "../lib/items";
 import { useState, type FormEvent } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Household, ScreenLang, Worker } from "../lib/types";
@@ -16,6 +18,7 @@ import { computePayday } from "../lib/payday";
 import { householdLabel } from "../lib/phrases";
 import { formatINR } from "../lib/numbers";
 import { categoriesOf, categoryOf, creditByCustomer, PARTY, SPEND_HEADS, spendPartyId, type Engine, type PartyKind } from "../lib/categories";
+import { nameKey } from "../lib/services";
 import { tone, vibrate } from "../lib/speech";
 import { Avatar, Icon, type IconName } from "./icons";
 
@@ -131,9 +134,18 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
   const [toast, say] = useToast();
   const todays = all.filter((j) => j.date === today);
   const owe = creditByCustomer(all).filter((c) => c.left > 0);
+  // The last udhaar each one took: what and when ("2 × Bun maska · 1 × Chai · 11 Dec, 5:00 pm").
+  const lastCredit = (key: string) => all.filter((j) => j.charged != null && nameKey(j.name) === key)
+    .sort((a, b) => b.date.localeCompare(a.date) || (timeOf(b) ?? "").localeCompare(timeOf(a) ?? "") || b.id.localeCompare(a.id))[0];
+  const lastLine = (key: string) => {
+    const j = lastCredit(key);
+    if (!j) return "";
+    const t = timeOf(j);
+    return [j.items?.length ? itemsLine(j.items) : "", whenLabel(j.date, t, getUi())].filter(Boolean).join(" · ");
+  };
   const credit = engine === "credit";
   const pay = async (name: string, n: number) => {
-    await saveServiceBatch({ id: uid("job"), date: today, raw: "(tap)", language: getUi(), rows: [{ name, charged: null, received: n, unspecified: null }] });
+    await saveServiceBatch({ id: uid("job"), date: today, raw: "(tap)", language: getUi(), ...(engine === "credit" ? { credit: true } : {}), rows: [{ name, charged: null, received: n, unspecified: null }] });
     say(tr({ en: `Saved: got ${inr(n)} from ${name}`, hi: `Save hua: ${name} se ${inr(n)} mila`, mr: `जतन: ${name} कडून ${inr(n)} मिळाले`, kn: `ಉಳಿಸಲಾಗಿದೆ: ${name} ಅವರಿಂದ ${inr(n)} ಸಿಕ್ಕಿತು`, ta: `சேமிக்கப்பட்டது: ${name} இடமிருந்து ${inr(n)} கிடைத்தது`, te: `సేవ్ అయింది: ${name} నుండి ${inr(n)} వచ్చింది` }));
   };
   const head: Tr = credit
@@ -158,6 +170,7 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
                 <div className="v4-row-main">
                   <a className="v4-row-title" href={`#/people/job/${encodeURIComponent(c.key)}`}>{c.name}</a>
                   <span className="v4-row-sub amt owed">{inr(c.left)}</span>
+                  {lastLine(c.key) && <span className="v4-row-sub" data-testid="credit-items">{lastLine(c.key)}</span>}
                 </div>
                 <QuickAmount label={tr({ en: "Got", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿತು", ta: "கிடைத்தது", te: "వచ్చింది" })} initial={c.left} onSave={(n) => pay(c.name, n)} testid="credit-got" icon="check" />
               </li>
@@ -173,6 +186,7 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
                 <Avatar name={j.name} kind="job" size={40} />
                 <div className="v4-row-main">
                   <span className="v4-row-title">{j.name}</span>
+                  {(j.items?.length || timeOf(j)) ? <span className="v4-row-sub" data-testid="job-items">{[timeOf(j) ? fmtTime(timeOf(j)!) : "", j.items?.length ? itemsLine(j.items) : ""].filter(Boolean).join(" · ")}</span> : null}
                   <span className="v4-row-sub">{j.charged != null && <>{tr({ en: "Charged", hi: "Liya", mr: "घेतले", kn: "ಕೇಳಿದ್ದು", ta: "கேட்டது", te: "అడిగింది" })} {inr(j.charged)} · </>}{tr({ en: "Got", hi: "Mila", mr: "मिळाले", kn: "ಸಿಕ್ಕಿದ್ದು", ta: "கிடைத்தது", te: "వచ్చింది" })} {inr(j.received ?? 0)}</span>
                 </div>
               </div>
@@ -228,7 +242,8 @@ export function SpendCard() {
         <ul className="v4-list plain" style={{ marginTop: 10 }}>
           {spends.map((r) => (
             <li key={r.id}><div className="v4-row">
-              <span className="v4-row-main"><span className="v4-row-title">{nameOf(r.party_id)}</span></span>
+              <span className="v4-row-main"><span className="v4-row-title">{nameOf(r.party_id)}</span>
+                {(timeOf(r) || r.items?.length) && <span className="v4-row-sub" data-testid="spend-detail">{[timeOf(r) ? fmtTime(timeOf(r)!) : "", r.items?.length ? itemsLine(r.items) : ""].filter(Boolean).join(" · ")}</span>}</span>
               <span className="amt out">{inr(r.amount)}</span>
               <button className="v4-undo" onClick={() => void deleteLedger(r.id)} data-testid="spend-undo">{tr({ en: "Undo", hi: "Wapas lo", mr: "परत घ्या", kn: "ರದ್ದು", ta: "செயல்தவிர்", te: "రద్దు" })}</button>
             </div></li>

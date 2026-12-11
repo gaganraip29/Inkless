@@ -1,7 +1,9 @@
 // FR-14 on-device storage: IndexedDB through Dexie. No server, no account.
 // An entry is written the moment it is confirmed, so closing the tab loses nothing.
+import { stampTime, validTime } from "./when";
 import { clearVoiceCache } from "./voicecache";
 import { completeRow, type ServiceJob, type ServiceBatch } from "./services";
+import { validItems, type LineItem } from "./items";
 import Dexie, { type Table } from "dexie";
 import { isLang, isScreenLang } from "./langs";
 import { FROM_START, type Entry, type EntryVersion, type Household, type Lang, type LedgerEntry, type PayTerms, type PaymentVersion, type SalaryPayment, type ScreenLang, type Worker } from "./types";
@@ -57,6 +59,12 @@ export let db = new HisaabDB();
 /** Tests only: point the app at a fresh database. */
 export function _useDb(next: HisaabDB) {
   db = next;
+}
+
+/** { time } to spread into a row being saved, or nothing when only the day is known. */
+function withTime(date: string, said?: string): { time?: string } {
+  const t = stampTime(date, said);
+  return t ? { time: t } : {};
 }
 
 export function uid(prefix = "e"): string {
@@ -195,7 +203,7 @@ export function householdMonthPayments(householdId: string, month: string): Prom
 }
 
 export async function addPayment(p: Omit<SalaryPayment, "id" | "created_at"> & { id?: string }): Promise<SalaryPayment> {
-  const rec: SalaryPayment = { ...p, id: p.id ?? uid("p"), amount: Math.max(0, Math.round(p.amount)), created_at: new Date().toISOString() };
+  const rec: SalaryPayment = { ...p, ...withTime(p.date, p.time), id: p.id ?? uid("p"), amount: Math.max(0, Math.round(p.amount)), created_at: new Date().toISOString() };
   await db.payments.put(rec);
   return rec;
 }
@@ -254,6 +262,8 @@ export interface LedgerDraftSave {
   raw_text: string;
   language: ScreenLang;
   source: LedgerEntry["source"];
+  items?: LineItem[];
+  time?: string; // a clock time she said
 }
 
 /** Saves one confirmed draft exactly once (and the new person it names, if any) in one transaction. */
@@ -263,6 +273,10 @@ export async function saveLedgerDraft(d: LedgerDraftSave): Promise<LedgerEntry> 
     const prev = await db.ledger.get(d.id);
     if (prev) return prev;
     let party = d.party_id;
+    // A spending head ("spend-ration") is made the first time something is spent on it, as saveSpend does.
+    if (party?.startsWith("spend-") && !(await db.households.get(party))) {
+      await db.households.put(newHousehold((d.new_party_name ?? party.slice(6)).trim() || party.slice(6), 0, { id: party, role: "person", agreed_tasks: [], terms: [] }));
+    }
     if (!party) {
       const name = (d.new_party_name ?? "").trim();
       if (!name) throw new Error("no party");
@@ -274,8 +288,9 @@ export async function saveLedgerDraft(d: LedgerDraftSave): Promise<LedgerEntry> 
       if (!o || o.kind !== "obligation" || o.party_id !== party) throw new Error("bad settle target");
     }
     const row: LedgerEntry = {
-      id: d.id, party_id: party, kind: d.kind, amount: d.amount, date: d.date, label: d.label, note: "", settles: d.kind === "payment_out" ? d.settles : null,
+      id: d.id, party_id: party, kind: d.kind, amount: d.amount, date: d.date, ...withTime(d.date, d.time), label: d.label, note: "", settles: d.kind === "payment_out" ? d.settles : null,
       raw_text: d.raw_text, language: d.language, created_at: new Date().toISOString(), source: d.source,
+      ...(d.items?.length ? { items: d.items } : {}),
     };
     await db.ledger.add(row);
     return row;
@@ -309,7 +324,7 @@ export async function saveSpend(head: string, name: string, amount: number, date
   return db.transaction("rw", db.ledger, db.households, async () => {
     if (!(await db.households.get(party))) await db.households.put(newHousehold(name, 0, { id: party, role: "person", agreed_tasks: [], terms: [] }));
     const row: LedgerEntry = {
-      id: uid("l"), party_id: party, kind: "payment_out", amount, date, label: "spend", note: "", settles: null,
+      id: uid("l"), party_id: party, kind: "payment_out", amount, date, ...withTime(date), label: "spend", note: "", settles: null,
       raw_text: "(tap)", language, created_at: new Date().toISOString(), source: "manual",
     };
     await db.ledger.add(row);
@@ -321,7 +336,7 @@ export async function saveSpend(head: string, name: string, amount: number, date
 export async function saveSalaryOnce(p: Omit<SalaryPayment, "created_at">): Promise<void> {
   await db.transaction("rw", db.payments, async () => {
     if (await db.payments.get(p.id)) return;
-    await db.payments.add({ ...p, amount: Math.max(0, Math.round(p.amount)), created_at: new Date().toISOString() });
+    await db.payments.add({ ...p, ...withTime(p.date, p.time), amount: Math.max(0, Math.round(p.amount)), created_at: new Date().toISOString() });
   });
 }
 
@@ -330,7 +345,9 @@ export async function saveSalaryOnce(p: Omit<SalaryPayment, "created_at">): Prom
 export async function saveServiceBatch(batch: ServiceBatch): Promise<void> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(batch.date) || !batch.rows.length || !batch.rows.every(completeRow)) throw new Error("Incomplete job");
   await db.transaction("rw", db.services, async () => {
-    const rows = batch.rows.map((row, i) => ({ ...row, id: batch.id + "/" + i, date: batch.date, raw: batch.raw }));
+    const created_at = new Date().toISOString();
+    const flags = { ...(batch.credit ? { credit: true } : {}), ...(batch.sale ? { sale: true } : {}) };
+    const rows: ServiceJob[] = batch.rows.map((row, i) => ({ ...row, id: batch.id + "/" + i, date: batch.date, ...withTime(batch.date, batch.time), raw: batch.raw, created_at, ...flags }));
     if (await db.services.get(rows[0].id)) return; // an earlier attempt committed the whole transaction
     await db.services.bulkAdd(rows);
   });
@@ -414,7 +431,7 @@ export function parseBackup(text: string): BackupCheck {
       tasks: Array.isArray(e.tasks) ? e.tasks.filter(isStr) : [], amount: Math.round(e.amount),
       raw_text: isStr(e.raw_text) ? e.raw_text : "", language: isLang(e.language) ? e.language : "hi",
       confidence: isNum(e.confidence) ? e.confidence : 1, confirmed: e.confirmed === true,
-      created_at: isStr(e.created_at) ? e.created_at : new Date().toISOString(),
+      created_at: isStr(e.created_at) ? e.created_at : new Date().toISOString(), ...(validTime(e.time) ? { time: e.time } : {}),
       source: e.source === "manual" || e.source === "typed" ? e.source : "voice",
       deleted: e.deleted === true ? true : undefined,
       history: Array.isArray(e.history) ? (e.history as EntryVersion[]) : undefined,
@@ -427,7 +444,7 @@ export function parseBackup(text: string): BackupCheck {
     }
     payments.push({
       id: p.id, household_id: p.household_id, pay_month: p.pay_month as string, date: p.date as string,
-      amount: Math.round(p.amount), note: isStr(p.note) ? p.note : "", created_at: isStr(p.created_at) ? p.created_at : new Date().toISOString(),
+      amount: Math.round(p.amount), note: isStr(p.note) ? p.note : "", created_at: isStr(p.created_at) ? p.created_at : new Date().toISOString(), ...(validTime(p.time) ? { time: p.time } : {}),
       deleted: p.deleted === true ? true : undefined, history: Array.isArray(p.history) ? (p.history as PaymentVersion[]) : undefined,
     });
   }
@@ -437,7 +454,9 @@ export function parseBackup(text: string): BackupCheck {
   for (const row of jobs) {
     if (!row || !isStr(row.id) || !isDate(row.date) || !isStr(row.raw) || !isStr(row.name) || !completeRow(row))
       return {ok:false,error:"service"};
-    services.push({id:row.id,date:row.date,raw:row.raw,name:row.name,charged:row.charged,received:row.received,unspecified:null});
+    const items = validItems(row.items);
+    services.push({id:row.id,date:row.date,raw:row.raw,name:row.name,charged:row.charged,received:row.received,unspecified:null,...(items?{items}:{}),
+      ...(validTime(row.time)?{time:row.time}:{}), ...(isStr(row.created_at)?{created_at:row.created_at}:{}), ...(row.credit===true?{credit:true}:{}), ...(row.sale===true?{sale:true}:{})});
   }
   const ledger: LedgerEntry[] = [];
   const ls = version < 4 ? [] : raw.ledger ?? [];
@@ -451,10 +470,11 @@ export function parseBackup(text: string): BackupCheck {
       label: isStr(r.label) ? r.label : "", note: isStr(r.note) ? r.note : "",
       settles: r.kind === "payment_out" && isStr(r.settles) ? r.settles : null,
       raw_text: isStr(r.raw_text) ? r.raw_text : "", language: isScreenLang(r.language) ? r.language : "hi",
-      created_at: isStr(r.created_at) ? r.created_at : new Date().toISOString(),
+      created_at: isStr(r.created_at) ? r.created_at : new Date().toISOString(), ...(validTime(r.time) ? { time: r.time } : {}),
       source: r.source === "manual" || r.source === "typed" ? r.source : "voice",
       deleted: r.deleted === true ? true : undefined,
       history: Array.isArray(r.history) ? (r.history as LedgerEntry["history"]) : undefined,
+      items: validItems(r.items),
     });
   }
   const w = raw.worker as Record<string, unknown> | null | undefined;

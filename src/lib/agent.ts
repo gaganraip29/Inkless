@@ -14,19 +14,27 @@ import { mentions, nameKey } from "./services";
 import { isEmployer, type Household } from "./types";
 import type { Engine } from "./categories";
 import { sarvamFetch, type Keys } from "./upgrades";
+import { cleanItems, itemsSum, type LineItem } from "./items";
 
 export const SARVAM_AGENT_MODEL = "sarvam-105b-conversations"; // Sarvam's model for voice agents: tool calling, no thinking delay
 export const AGENT_TIMEOUT_MS = 7000;
 
 // ---------------------------------------------------------------- the tools
 
-type Prop = { type: string; description?: string; enum?: string[]; items?: { type: string } };
+type Prop = { type: string; description?: string; enum?: string[]; items?: Record<string, unknown> };
 const fn = (name: string, description: string, properties: Record<string, Prop>, required: string[] = []) => ({
   type: "function" as const,
   function: { name, description, parameters: { type: "object", properties, required } },
 });
 const party: Prop = { type: "string", description: "The person, house, customer or shop, as she named them (use the diary's spelling when it is one of hers). Omit if she did not say and the conversation does not make it clear." };
 const amount: Prop = { type: "number", description: "Whole rupees, only if she said an amount. Never guess." };
+// What was taken, sold, done or bought, line by line. The model copies her words; the app adds nothing.
+const items: Prop = {
+  type: "array",
+  description: "Each thing she named, in her words, one row per thing: '2 bun maska aur 1 chai' = [{name: 'bun maska', qty: 2}, {name: 'chai', qty: 1}]. " +
+    "qty and unit (kilo, litre, packet, plate) only if she said them; price = rupees for that row only if she said a price for it. Never guess a price. Omit when she named no things.",
+  items: { type: "object", properties: { name: { type: "string" }, qty: { type: "number" }, unit: { type: "string" }, price: { type: "number" } }, required: ["name"] },
+};
 const when: Prop = { type: "string", description: "YYYY-MM-DD, only if she named a day (aaj, kal, parso, Monday, 5 tarikh…). Omit for today." };
 
 export const AGENT_TOOLS = [
@@ -34,7 +42,7 @@ export const AGENT_TOOLS = [
     "Someone now OWES HER money: they took goods or money on credit (udhaar), borrowed from her, or will pay later. " +
     "E.g. 'Ramesh ne 500 udhaar liya', 'Ramesh 500 ka saaman le gaya, baad mein dega', 'Ramesh ko 500 udhaar diya', " +
     "'Suresh owes me 500', 'Ramesh pe 500 baaki', 'रमेश ने 500 उधार लिए', 'ರಮೇಶ್ 500 ಸಾಲ ತೆಗೆದುಕೊಂಡರು', 'ரமேஷ் 500 கடன் வாங்கினார்', 'రమేష్ 500 అప్పు తీసుకున్నాడు'.",
-    { party, amount, item: { type: "string", description: "What was taken, if she said (rice, oil, cash…)." }, when }, ["party"]),
+    { party, amount: { ...amount, description: "The total in whole rupees, only if she said it (total, kul, milake…, or one amount for everything). Omit if she gave only item prices." }, items, when }, ["party"]),
   fn("money_received",
     "Money CAME TO HER from someone: salary, an advance from an employer, rent or a fee, or a customer paying or paying back. " +
     "E.g. 'Sharma ji se 2000 mile', 'Ramesh ne 200 lauta diye', 'Mehta ne kiraya diya 5000', 'Sharma ji ne 500 advance diya', 'ರಮೇಶ್ 200 ಕೊಟ್ಟರು'.",
@@ -45,10 +53,11 @@ export const AGENT_TOOLS = [
   fn("i_paid",
     "SHE paid or spent money: paid someone back, paid a shop, bought something, rent, travel, medicine. E.g. 'Maine Sharma ji ko 500 diye', 'doodh wale ko 300 diye', 'dawai pe 200 kharch', 'ಶರ್ಮಾ ಅವರಿಗೆ 500 ಕೊಟ್ಟೆ'. " +
     "Not for credit she gives a customer (that is credit_given).",
-    { party: { ...party, description: party.description + " For spending with no person, the thing (medicine, travel, ration, rent, bills)." }, amount, reason: { type: "string", description: "What it was for, if she said." }, when }, ["party"]),
+    { party: { ...party, description: party.description + " For spending with no person, the thing (medicine, travel, ration, rent, bills)." }, amount: { ...amount, description: "The total in whole rupees, only if she said it. Omit if she gave only item prices." }, reason: { type: "string", description: "What it was for, if she said." }, items: { ...items, description: "The things bought, one row each ('doodh 40, sabzi 60'). " + items.description }, when }, ["party"]),
   fn("job_done",
-    "She did a paid job for a customer (repair, service, laundry, extra work at a house): the price, and what she received if she said. E.g. 'Splendor ki servicing 800, 500 mile', 'Mehta ji ke yahan party ka kaam 300'.",
-    { party: { ...party, description: "The customer or the thing worked on (Splendor, Mehta ji)." }, price: { type: "number", description: "The price or charge, if said." }, received: { type: "number", description: "Money received now, if said." }, when }, ["party"]),
+    "She did a paid job for a customer (repair, service, laundry, extra work at a house), or SOLD something that was paid for now (a cash sale): the price, and what she received if she said. " +
+    "E.g. 'Splendor ki servicing 800, 500 mile', 'Mehta ji ke yahan party ka kaam 300', 'Splendor mein puncture aur oil change, 400', 'Rushikesh ne 2 bun maska aur 1 chai li, 70 diye'. Sold on credit (paid later) is credit_given.",
+    { party: { ...party, description: "The customer or the thing worked on (Splendor, Mehta ji, Rushikesh)." }, price: { type: "number", description: "The total price or charge, if said." }, received: { type: "number", description: "Money received now, if said. For a sale paid in full, the same as price." }, items: { ...items, description: "The parts of the job or the things sold, one row each, as she said them. " + items.description }, when }, ["party"]),
   fn("work_day",
     "Domestic work at a house she works for: she worked, or took leave/chutti/was absent. E.g. 'Sharma ji ke yahan jhaadu bartan kiya', 'aaj Mehta ji ke yahan chutti', 'ಇವತ್ತು ಶರ್ಮಾ ಮನೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡಿದೆ'.",
     { party, leave: { type: "boolean", description: "true if she did not work (leave, chutti, absent)." }, tasks: { type: "array", items: { type: "string" }, description: "Tasks named (jhaadu, pocha, bartan, kapde, khana…)." }, when }, ["party"]),
@@ -79,11 +88,11 @@ export const TOOL_NAMES = AGENT_TOOLS.map((t) => t.function.name);
 // ---------------------------------------------------------------- what the model returns
 
 export type AgentAction =
-  | { tool: "credit_given"; party: string | null; amount: number | null; item: string; when: string | null }
+  | { tool: "credit_given"; party: string | null; amount: number | null; items: LineItem[]; when: string | null }
   | { tool: "money_received"; party: string | null; amount: number | null; what: "salary" | "advance" | "rent_or_fee" | "payment" | "other"; when: string | null }
   | { tool: "i_owe"; party: string | null; amount: number | null; reason: string; when: string | null }
-  | { tool: "i_paid"; party: string | null; amount: number | null; reason: string; when: string | null }
-  | { tool: "job_done"; party: string | null; price: number | null; received: number | null; when: string | null }
+  | { tool: "i_paid"; party: string | null; amount: number | null; reason: string; items: LineItem[]; when: string | null }
+  | { tool: "job_done"; party: string | null; price: number | null; received: number | null; items: LineItem[]; when: string | null }
   | { tool: "work_day"; party: string | null; leave: boolean; tasks: string[]; when: string | null }
   | { tool: "add_person"; name: string | null; kind: "workplace" | "tenant_or_student" | "customer" | "person_i_pay" | null; monthly: number | null }
   | { tool: "ask_money"; party: string | null; about: "they_owe_me" | "i_owe" | "received" | "spent" | "advance" | "summary"; period: "this_month" | "last_month" | "all_time" | null }
@@ -110,6 +119,14 @@ const day = (v: unknown): string | null => {
   return s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
 };
 
+/** Items from the model (checked), or the older single "item" text as one row. */
+const itemsOf = (a: Record<string, unknown>): LineItem[] => {
+  const list = cleanItems(a.items);
+  if (list.length) return list;
+  const one = str(a.item);
+  return one ? cleanItems([{ name: one }]) : [];
+};
+
 /** One tool call -> a checked action, or null when the name or a required field is wrong. */
 export function readAction(name: string, args: unknown): AgentAction | null {
   let a: Record<string, unknown> = {};
@@ -118,11 +135,11 @@ export function readAction(name: string, args: unknown): AgentAction | null {
   if (!a || typeof a !== "object") return null;
   const p = str(a.party);
   switch (name) {
-    case "credit_given": return { tool: name, party: p, amount: rupees(a.amount), item: str(a.item) ?? "", when: day(a.when) };
+    case "credit_given": return { tool: name, party: p, amount: rupees(a.amount), items: itemsOf(a), when: day(a.when) };
     case "money_received": return { tool: name, party: p, amount: rupees(a.amount), what: oneOf(a.what, ["salary", "advance", "rent_or_fee", "payment", "other"] as const) ?? "payment", when: day(a.when) };
     case "i_owe": return { tool: name, party: p, amount: rupees(a.amount), reason: str(a.reason) ?? "", when: day(a.when) };
-    case "i_paid": return { tool: name, party: p, amount: rupees(a.amount), reason: str(a.reason) ?? "", when: day(a.when) };
-    case "job_done": return { tool: name, party: p, price: rupees(a.price), received: rupees(a.received), when: day(a.when) };
+    case "i_paid": return { tool: name, party: p, amount: rupees(a.amount), reason: str(a.reason) ?? "", items: itemsOf(a), when: day(a.when) };
+    case "job_done": return { tool: name, party: p, price: rupees(a.price), received: rupees(a.received), items: itemsOf(a), when: day(a.when) };
     case "work_day": return { tool: name, party: p, leave: a.leave === true || a.leave === "true", tasks: Array.isArray(a.tasks) ? a.tasks.map(str).filter((t): t is string => !!t).slice(0, 8) : [], when: day(a.when) };
     case "add_person": return { tool: name, name: str(a.name), kind: oneOf(a.kind, ["workplace", "tenant_or_student", "customer", "person_i_pay"] as const), monthly: rupees(a.monthly) };
     case "ask_money": {
@@ -224,8 +241,9 @@ export function agentPrompt(s: AgentState): string {
     "1. Decide the DIRECTION of money carefully. Someone took/borrowed/will pay later/owes her = credit_given. Money came to her = money_received. She must pay later = i_owe. She paid or spent = i_paid.",
     "   'X ne liya / le gaya / udhaar liya / baad mein dega / X pe baaki / X owes me' = credit_given. 'X ko udhaar diya' (she lent) = credit_given. 'X ko diye' (she paid X) = i_paid. 'X se mile / X ne diye / X ne lautaye' = money_received. 'X ko dene hai / X ka baaki hai mera' = i_owe.",
     "2. Use names exactly as in her diary when she means one of them; a new name is fine. Never invent an amount, a person or a day she did not say; leave it out and the app will ask.",
-    "3. One call per fact: 'Ramesh ne 500 liye aur Suresh ne 200 diye' is two calls. A question is ask_money / ask_day, never a record.",
-    "4. If it is not for her diary, or too unclear, call nothing_to_do. Do not write any text reply.",
+    "3. When she names THINGS (2 bun maska, 1 chai; doodh 40, sabzi 60; puncture aur oil change), put each one in items, in her words, with the quantity and any price she said. Only the total she said goes in amount/price; never add up or guess prices yourself.",
+    "4. One call per fact: 'Ramesh ne 500 liye aur Suresh ne 200 diye' is two calls. A question is ask_money / ask_day, never a record.",
+    "5. If it is not for her diary, or too unclear, call nothing_to_do. Do not write any text reply.",
   ].filter(Boolean).join("\n");
 }
 
@@ -269,10 +287,10 @@ export async function agentPlan(text: string, state: AgentState, keys: Keys, sig
 // ---------------------------------------------------------------- actions -> steps the app runs
 
 export type Step =
-  | { kind: "credit"; name: string | null; charged: number | null; received: number | null; date: string; item: string; credit: boolean }
+  | { kind: "credit"; name: string | null; charged: number | null; received: number | null; date: string; items: LineItem[]; credit: boolean; mismatch?: number; /** a cash sale at a shop, not a repair job */ sale?: boolean }
   | { kind: "entry"; householdId: string | null; guess: string | null; type: "work" | "leave" | "advance" | "extra"; amount: number | null; tasks: string[]; date: string }
   | { kind: "salary"; householdId: string; amount: number | null; date: string }
-  | { kind: "ledger"; money: "obligation" | "payment_out"; partyId: string | null; partyName: string | null; amount: number | null; date: string; label: string }
+  | { kind: "ledger"; money: "obligation" | "payment_out"; partyId: string | null; partyName: string | null; amount: number | null; date: string; label: string; items?: LineItem[]; mismatch?: number }
   | { kind: "add"; name: string | null; role: "employer" | "person"; collect: boolean; monthly: number | null }
   | { kind: "ask"; partyId: string | null; partyName: string | null; customer: string | null; about: Extract<AgentAction, { tool: "ask_money" }>["about"]; period: "this_month" | "last_month" | "all_time" | null }
   | { kind: "day"; date: string }
@@ -303,6 +321,9 @@ export function findCustomer(name: string | null, customers: { name: string }[])
   return customers.find((c) => nameKey(c.name) === k)?.name ?? customers.find((c) => nameKey(c.name).split(" ")[0] === k.split(" ")[0] && k.length > 2)?.name ?? null;
 }
 
+/** The item prices add up to something else than the total she said: keep hers, note theirs. */
+const diff = (said: number | null, sum: number | null): { mismatch?: number } => (said != null && sum != null && said !== sum ? { mismatch: sum } : {});
+
 const tidy = (s: string | null) => (s ? s.replace(/[?.!।,]+$/g, "").trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : null);
 
 const PRONOUN = /(^|[^\p{L}])(uska|uski|uske|unka|unki|unke|iska|iski|inka|usne|unhone|his|her|their|him|them|उसका|उसकी|उसके|उनका|उनकी|उनके|उसने|उन्होंने|त्याचे|त्याची|त्यांचे|त्यांची)(?=$|[^\p{L}])|ಅವರ|ಅವನ|ಅವಳ|அவர்|அவன்|அவள்|அவங்க|వారి|అతని|ఆమె/u;
@@ -332,7 +353,8 @@ export function planSteps(actions: AgentAction[], text: string, s: Pick<AgentSta
       case "credit_given": {
         const h = house(a.party);
         const name = h?.display_name ?? findCustomer(a.party ?? s.lastParty, s.customers) ?? tidy(a.party);
-        steps.push({ kind: "credit", name, charged: a.amount, received: null, date, item: a.item, credit: true });
+        const sum = itemsSum(a.items);
+        steps.push({ kind: "credit", name, charged: a.amount ?? sum, received: null, date, items: a.items, credit: true, ...diff(a.amount, sum) });
         break;
       }
       case "money_received": {
@@ -342,20 +364,28 @@ export function planSteps(actions: AgentAction[], text: string, s: Pick<AgentSta
           else steps.push({ kind: "salary", householdId: h.id, amount: a.amount, date });
         } else {
           const name = findCustomer(a.party ?? s.lastParty, s.customers) ?? h?.display_name ?? tidy(a.party);
-          steps.push({ kind: "credit", name, charged: null, received: a.amount, date, item: "", credit: s.engines.has("credit") });
+          steps.push({ kind: "credit", name, charged: null, received: a.amount, date, items: [], credit: s.engines.has("credit") });
         }
         break;
       }
       case "i_owe":
       case "i_paid": {
         const h = house(a.party);
-        steps.push({ kind: "ledger", money: a.tool === "i_owe" ? "obligation" : "payment_out", partyId: h?.id ?? null, partyName: h?.display_name ?? tidy(a.party), amount: a.amount, date, label: a.reason });
+        const list = a.tool === "i_paid" ? a.items : [];
+        const sum = itemsSum(list);
+        steps.push({ kind: "ledger", money: a.tool === "i_owe" ? "obligation" : "payment_out", partyId: h?.id ?? null, partyName: h?.display_name ?? tidy(a.party), amount: a.amount ?? sum, date, label: a.reason, ...(list.length ? { items: list } : {}), ...diff(a.amount, sum) });
         break;
       }
       case "job_done": {
         const h = house(a.party);
         if (h && isEmployer(h) && !h.collect) steps.push({ kind: "entry", householdId: h.id, guess: null, type: "extra", amount: a.price ?? a.received, tasks: [], date });
-        else steps.push({ kind: "credit", name: findCustomer(a.party, s.customers) ?? tidy(a.party), charged: a.price, received: a.received, date, item: "", credit: false });
+        else {
+          const sum = itemsSum(a.items);
+          const price = a.price ?? sum;
+          // A sale with no money said as received is paid in full only when she said so; otherwise it stays a price.
+          steps.push({ kind: "credit", name: findCustomer(a.party, s.customers) ?? tidy(a.party), charged: price, received: a.received, date, items: a.items, credit: false, ...diff(a.price, sum),
+            ...(a.items.length && s.engines.has("credit") && !s.engines.has("jobs") ? { sale: true } : {}) });
+        }
         break;
       }
       case "work_day": {
@@ -394,10 +424,19 @@ export function planSteps(actions: AgentAction[], text: string, s: Pick<AgentSta
 /** A one-line, English description of a step, for the next call's "on screen" and history. */
 export function describeStep(st: Step): string {
   switch (st.kind) {
-    case "credit": return st.charged != null && st.credit ? `credit_given ${st.name ?? "?"} ₹${st.charged}` : st.received != null && st.charged == null ? `money_received ${st.name ?? "?"} ₹${st.received}` : `job_done ${st.name ?? "?"} price ₹${st.charged ?? "?"} received ₹${st.received ?? "?"}`;
+    case "credit": return describeCredit(st) + itemsNote(st.items);
+    case "ledger": return `${st.money === "obligation" ? "i_owe" : "i_paid"} ${st.partyName ?? "?"} ₹${st.amount ?? "?"}` + itemsNote(st.items);
+    default: return describeOther(st);
+  }
+}
+const itemsNote = (items: LineItem[] | undefined) => (items?.length ? ` [${items.map((x) => (x.qty != null ? `${x.qty} ` : "") + x.name.toLowerCase()).join(", ")}]` : "");
+function describeCredit(st: Extract<Step, { kind: "credit" }>): string {
+  return st.charged != null && st.credit ? `credit_given ${st.name ?? "?"} ₹${st.charged}` : st.received != null && st.charged == null ? `money_received ${st.name ?? "?"} ₹${st.received}` : `job_done ${st.name ?? "?"} price ₹${st.charged ?? "?"} received ₹${st.received ?? "?"}`;
+}
+function describeOther(st: Step): string {
+  switch (st.kind) {
     case "entry": return `${st.type} at ${st.guess ?? st.householdId ?? "?"}${st.amount != null ? ` ₹${st.amount}` : ""} on ${st.date}`;
     case "salary": return `money_received salary ₹${st.amount ?? "?"}`;
-    case "ledger": return `${st.money === "obligation" ? "i_owe" : "i_paid"} ${st.partyName ?? "?"} ₹${st.amount ?? "?"}`;
     case "add": return `add_person ${st.name ?? "?"}`;
     default: return st.kind;
   }

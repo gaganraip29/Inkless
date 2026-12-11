@@ -42,7 +42,8 @@ import { getKeys, llmParse, recordWithSarvam, sarvamKeyterms } from "./lib/upgra
 import { agentPlan, describeStep, planSteps, type AgentState, type Step } from "./lib/agent";
 import { creditRule } from "./lib/creditRules";
 import { readReplyLock } from "./lib/replyLang";
-import { creditByCustomer, enginesOf } from "./lib/categories";
+import { creditByCustomer, enginesOf, spendPartyId } from "./lib/categories";
+import { jobItems, spendItems } from "./lib/itemRules";
 import { getWorker } from "./lib/db";
 import { credit as CR, agentSay } from "./lib/replies/credit";
 import { requestSend } from "./lib/whatsapp";
@@ -53,8 +54,14 @@ import { b64ToBlob, canTapeBesideRecognizer, startTape } from "./lib/audio";
 import { isNative } from "./native/echo";
 import { takeNativeAudio } from "./native/speechShims";
 import { monthKey } from "./lib/dates";
+import { takeTime, whenLabel, whenSpeech } from "./lib/when";
 import { draftComplete, ensureDraftId, saveDraftOnce } from "./lib/drafts";
 import type { StrKey } from "./lib/i18n";
+
+/** Her words as she said them, time included, when the time was read separately. */
+function saidOf(p: Pending, raw: string): string {
+  return p.said && raw.trim() === p.said.rest.trim() ? p.said.raw : raw;
+}
 
 export type Phase = "idle" | "listening" | "thinking" | "speaking";
 export type Awaiting = "command" | "confirm" | "correction" | "household" | "amount" | "type" | "name" | "pay" | "party" | "direction";
@@ -85,6 +92,15 @@ export interface Pending {
   draft?: Draft;
   hd?: HouseholdDraft;
   readBack: PhraseFn | null; // null while a field is still missing
+  /** A clock time she said ("shaam 5 baje"), saved as the entry's time instead of the moment she confirms. */
+  time?: string;
+  /** Her whole sentence, when the time was taken out of it before reading the amount. */
+  said?: { raw: string; rest: string };
+}
+
+/** The day a pending entry is for. */
+export function pendingDate(p: Pending): string | null {
+  return p.ledger?.date ?? p.salary?.date ?? p.batch?.date ?? p.draft?.date ?? null;
 }
 
 export type VoiceStatus = "idle" | "loading" | "playing" | "done" | "unsure" | "failed" | "muted" | "interrupted";
@@ -208,7 +224,16 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
 
   const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
   const setAwait = (a: Awaiting) => { awaiting.current = a; setAwaitingState(a); };
-  const setPend = (p: Pending | null) => {
+  /** The time said in this turn, waiting for the entry it belongs to. */
+  const turnTime = useRef<{ time: string; raw: string; rest: string } | null>(null);
+  const setPend = (next: Pending | null) => {
+    let p = next;
+    if (p) {
+      const prev = pendingRef.current;
+      const t = turnTime.current;
+      if (t && p.time === undefined) { p = { ...p, time: t.time, said: { raw: t.raw, rest: t.rest } }; turnTime.current = null; }
+      else if (p.time === undefined && prev?.time && prev.kind === p.kind) p = { ...p, time: prev.time, said: prev.said }; // a correction keeps it
+    }
     offer([]);
     pendingRef.current = p;
     setPending(p);
@@ -390,7 +415,14 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   }, []);
 
   /** Speak a question, then - in voice mode, and only if the phone reported it played - listen for the answer. */
-  const ask = useCallback(async (fn: PhraseFn, next: Awaiting) => {
+  const ask = useCallback(async (fnIn: PhraseFn, next: Awaiting) => {
+    const pt = pendingRef.current;
+    const day = pt?.time ? pendingDate(pt) : null;
+    // She said a time: it is read back first ("कल शाम 5 बजे: …"), so a wrong hour is heard before saving.
+    const fn: PhraseFn = next === "confirm" && pt?.time && day ? (l) => {
+      const ph = fnIn(l);
+      return { ...ph, display: whenLabel(day, pt.time, l) + ": " + ph.display, speech: whenSpeech(day, pt.time!, l) + ", " + ph.speech, ...(ph.en ? { en: whenLabel(day, pt.time, "en") + ": " + ph.en } : {}) };
+    } : fnIn;
     setAwait(next);
     lastQuestion.current = fn;
     const g = turnGen.current;
@@ -428,7 +460,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       setSaveState("saving");
       let row;
       try {
-        row = await saveLedgerDraft({ id: d.id, kind: d.kind, party_id: d.party_id, new_party_name: d.party_id ? null : d.party_name, amount: d.amount, date: d.date, label: d.label, settles: d.settles, raw_text: d.raw_text, language: d.language, source: sourceRef.current });
+        row = await saveLedgerDraft({ id: d.id, kind: d.kind, party_id: d.party_id, new_party_name: d.party_id && !d.party_id.startsWith("spend-") ? null : d.party_name, amount: d.amount, date: d.date, label: d.label, settles: d.settles, raw_text: saidOf(p, d.raw_text), language: d.language, source: sourceRef.current, items: d.items, time: p.time });
       } catch {
         saving.current = false;
         setSaveState("failed");
@@ -451,7 +483,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       saving.current = true;
       setSaveState("saving");
       try {
-        await saveSalaryOnce({ id: p.salary.id, household_id: p.salary.household_id, pay_month: p.salary.pay_month, date: p.salary.date, amount: p.salary.amount, note: "hisaab barabar" });
+        await saveSalaryOnce({ id: p.salary.id, household_id: p.salary.household_id, pay_month: p.salary.pay_month, date: p.salary.date, amount: p.salary.amount, note: "hisaab barabar", ...(p.time ? { time: p.time } : {}) });
       } catch {
         saving.current = false;
         setSaveState("failed");
@@ -471,7 +503,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       saving.current=true;
       setSaveState("saving");
       try {
-        await saveServiceBatch(p.batch);
+        await saveServiceBatch({ ...p.batch, raw: saidOf(p, p.batch.raw), ...(p.time ? { time: p.time } : {}) });
       } catch {
         setSaveState("failed");
         await say(x=>P.saveFailed[x],"error");
@@ -497,7 +529,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       if (!draftComplete(p.draft)) { setNotice(p.draft.household_id ? "missingAmount" : "chooseHouse"); return; }
       saving.current = true;
       setSaveState("saving");
-      const d = ensureDraftId(p.draft);
+      const d = { ...ensureDraftId(p.draft), raw_text: saidOf(p, p.draft.raw_text), ...(p.time ? { time: p.time } : {}) };
       try {
         await saveDraftOnce(d, { source: sourceRef.current, confirmed: true, language: l });
       } catch {
@@ -676,8 +708,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     const hh = hhRef.current;
     const owes = hh.filter((h) => !isEmployer(h)).map((h) => ({ partyId: h.id, left: toPayFor(ledger.filter((r) => r.party_id === h.id), h.id).left })).filter((o) => o.left > 0);
     const p = pendingRef.current;
-    const pend = p?.batch ? p.batch.rows.map((r) => describeStep({ kind: "credit", name: r.name, charged: r.charged, received: r.received, date: p.batch!.date, item: "", credit: !!p.batch!.credit })).join("; ")
-      : p?.ledger ? describeStep({ kind: "ledger", money: p.ledger.kind, partyId: p.ledger.party_id, partyName: p.ledger.party_name, amount: p.ledger.amount, date: p.ledger.date, label: p.ledger.label })
+    const pend = p?.batch ? p.batch.rows.map((r) => describeStep({ kind: "credit", name: r.name, charged: r.charged, received: r.received, date: p.batch!.date, items: r.items ?? [], credit: !!p.batch!.credit })).join("; ")
+      : p?.ledger ? describeStep({ kind: "ledger", money: p.ledger.kind, partyId: p.ledger.party_id, partyName: p.ledger.party_name, amount: p.ledger.amount, date: p.ledger.date, label: p.ledger.label, items: p.ledger.items })
       : p?.draft ? describeStep({ kind: "entry", householdId: null, guess: hh.find((h) => h.id === p.draft!.household_id)?.display_name ?? p.draft.household_guess, type: p.draft.type ?? "work", amount: p.draft.amount, tasks: p.draft.tasks, date: p.draft.date })
       : p?.salary ? `money_received ${hh.find((h) => h.id === p.salary!.household_id)?.display_name ?? "?"} ₹${p.salary.amount}`
       : p?.hd ? `add_person ${p.hd.display_name}` : null;
@@ -766,8 +798,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     switch (st.kind) {
       case "credit": {
         const batch: ServiceBatch = {
-          id: p?.batch?.id ?? uid("job"), date: st.date, raw: text, language: lng, credit: st.credit || undefined, item: st.item || undefined,
-          rows: [{ name: st.name ?? "", charged: st.charged, received: st.received, unspecified: null }],
+          id: p?.batch?.id ?? uid("job"), date: st.date, raw: text, language: lng, credit: st.credit || undefined, ...(st.sale ? { sale: true } : {}), mismatch: st.mismatch,
+          rows: [{ name: st.name ?? "", charged: st.charged, received: st.received, unspecified: null, ...(st.items.length ? { items: st.items } : {}) }],
           ask: st.charged == null && st.received == null ? (st.credit ? "charged" : "received") : undefined,
         };
         if (st.name) ctxRef.current = { ...ctxRef.current, partyId: null, partyName: st.name, at: Date.now() };
@@ -797,7 +829,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         return true;
       }
       case "ledger": {
-        await completeLedger({ id: p?.ledger?.id ?? uid("l"), kind: st.money, party_id: st.partyId, party_name: st.partyName, amount: st.amount, date: st.date, label: st.label, settles: undefined as unknown as null, raw_text: text, language: lng });
+        await completeLedger({ id: p?.ledger?.id ?? uid("l"), kind: st.money, party_id: st.partyId, party_name: st.partyName, amount: st.amount, date: st.date, label: st.label, settles: undefined as unknown as null, raw_text: text, language: lng, ...(st.items?.length ? { items: st.items } : {}), ...(st.mismatch ? { mismatch: st.mismatch } : {}) });
         return true;
       }
       case "add": {
@@ -1063,7 +1095,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
 
   const handleCore = useCallback(async (raw: string, source: "voice" | "typed", g: number) => {
     if (g !== turnGen.current) return;
-    const text = raw.trim();
+    let text = raw.trim();
     const today = new Date();
     const ctx = { households: voiceHouseholds(), today };
     const mode = awaiting.current;
@@ -1085,6 +1117,21 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       return;
     }
     addTurn({ who: "me", text });
+    // A clock time ("shaam 5 baje") is taken out before anything reads the amount: 5 baje is never ₹5.
+    const spoken = takeTime(text, serviceDate(text, today), today);
+    turnTime.current = null;
+    if (spoken && !spoken.rest.trim() && pendingRef.current) {
+      // Only a time, with an entry on screen: it is the time of that entry ("nahi, shaam 6 baje").
+      const cur = { ...pendingRef.current, time: spoken.time };
+      setPend(cur);
+      setPhase("thinking");
+      if (cur.readBack) return ask(cur.readBack, "confirm");
+      return ask(lastQuestion.current, awaiting.current);
+    }
+    if (spoken && spoken.rest.trim()) {
+      turnTime.current = { time: spoken.time, raw: text, rest: spoken.rest };
+      text = spoken.rest;
+    }
     const prevFails = fails.current;
     fails.current = 0;
     const failed = async () => {
@@ -1264,6 +1311,18 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     }
     if (!question && r.intent !== "add_household" && !ctx.households.some(h=>[h.display_name,...h.aliases].some(n=>mentions(text,n))) &&
       !/ji\b|जी|chutti|छुट्टी|सुट्टी|bartan|jhaadu/i.test(text)) {
+      // Her own spending, item by item: "doodh 40, sabzi 60 aur aata 200 ka kharcha".
+      const sp = spendItems(text, today);
+      if (sp) {
+        return completeLedger({ id: uid("l"), kind: "payment_out", party_id: spendPartyId(sp.head), party_name: sp.headName, amount: sp.total, date: serviceDate(text, today), label: "spend", settles: null, raw_text: text, language: heardRef.current, items: sp.items, ...(sp.mismatch ? { mismatch: sp.mismatch } : {}) });
+      }
+      // A job with its parts: "Splendor mein puncture aur oil change, 400".
+      const jb = enginesOf(await getWorker()).has("jobs") ? jobItems(text, today) : null;
+      if (g !== turnGen.current) return;
+      if (jb) {
+        return reviewBatch({ id: uid("job"), date: serviceDate(text, today), raw: text, language: heardRef.current,
+          rows: [{ name: jb.name, charged: jb.kind === "charged" ? jb.amount : null, received: jb.kind === "received" ? jb.amount : null, unspecified: jb.kind === "unspecified" ? jb.amount : null, items: jb.items }] });
+      }
       const rows=parseServices(text);
       if(rows) return reviewBatch({id:uid("job"),date:serviceDate(text,today),raw:text,rows,language:heardRef.current});
     }

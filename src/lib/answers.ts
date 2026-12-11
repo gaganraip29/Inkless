@@ -1,6 +1,7 @@
 // Answers to money questions, computed from saved records only (a draft on screen is never counted).
 // Each answer carries the figure itself and the records behind it, so the screen can show
 // "₹300 left to pay" next to the ₹800 obligation and the ₹500 payment that explain it.
+import { timeOf } from "./when";
 import { db, entriesBetween } from "./db";
 import { fromIso, iso, monthKey, monthLabel } from "./dates";
 import { formatINR } from "./numbers";
@@ -9,6 +10,7 @@ import { answers as R, ledgerReadBackReply, nameFor, type Who } from "./replies"
 import { advancesIn, balanceDue, openObligations, paidOut, salaryIn, toPay } from "./ledger";
 import type { ConvContext, Measure, PartyHit } from "./assistant";
 import type { Entry, Household, LedgerEntry, SalaryPayment, ScreenLang } from "./types";
+import { itemsLine, type LineItem } from "./items";
 
 export type Direction = "in" | "out" | "owed" | "none";
 export interface BreakdownRow {
@@ -23,6 +25,8 @@ export interface BreakdownRow {
   hl?: string; // Hinglish (Latin) label, for "aur batao" on the Hinglish screen
   who?: Record<ScreenLang, string>; // the person, as the screen shows them (Marathi name on the Marathi screen)
   left?: number; // money to pay: what is still open on this obligation
+  items?: string; // "2 × Bun maska · 1 × Chai", when the entry has items
+  time?: string; // "HH:MM" when it happened, where known
 }
 export interface Insight {
   title: Record<ScreenLang, string>;
@@ -72,11 +76,17 @@ export function partyLabel(h: Household | undefined, l: ScreenLang, fallback = "
 
 const whoOf = (h: Household | undefined, fallback = "?") => all3((l) => (h ? householdLabel(h, l) : fallback));
 
+/** { time } of a saved row, for its line in a table. */
+function tm(r: { date: string; time?: string; created_at?: string }): { time?: string } {
+  const t = timeOf(r);
+  return t ? { time: t } : {};
+}
+
 function ledgerRow(r: LedgerEntry, parties: Household[], left?: number): BreakdownRow {
   const h = parties.find((p) => p.id === r.party_id);
   const adv = r.label === "advance";
   return {
-    id: r.id, date: r.date, partyName: h?.display_name ?? "?", amount: r.amount, raw: r.raw_text, who: whoOf(h), left: r.kind === "obligation" ? left : undefined,
+    id: r.id, date: r.date, ...tm(r), partyName: h?.display_name ?? "?", amount: r.amount, raw: r.raw_text, who: whoOf(h), left: r.kind === "obligation" ? left : undefined, ...(r.items?.length ? { items: itemsLine(r.items) } : {}),
     direction: r.kind === "obligation" ? "owed" : "out",
     hl: r.kind === "obligation" ? (adv ? "Advance bakaya" : "Bakaya") : (adv ? "Advance diya" : "Diya"),
     label: r.kind === "obligation"
@@ -90,7 +100,7 @@ function ledgerRow(r: LedgerEntry, parties: Household[], left?: number): Breakdo
 
 function entryRow(e: Entry, parties: Household[]): BreakdownRow {
   const h = parties.find((p) => p.id === e.household_id);
-  return { id: e.id, date: e.date, partyName: h?.display_name ?? "?", who: whoOf(h), amount: e.amount, direction: "in", raw: e.raw_text, hl: "Advance mila", label: { en: "Advance", hi: "एडवांस", mr: "उचल", kn: "ಅಡ್ವಾನ್ಸ್", ta: "அட்வான்ஸ்", te: "అడ్వాన్స్" } };
+  return { id: e.id, date: e.date, ...tm(e), partyName: h?.display_name ?? "?", who: whoOf(h), amount: e.amount, direction: "in", raw: e.raw_text, hl: "Advance mila", label: { en: "Advance", hi: "एडवांस", mr: "उचल", kn: "ಅಡ್ವಾನ್ಸ್", ta: "அட்வான்ஸ்", te: "అడ్వాన్స్" } };
 }
 
 type Query = { measure: Measure; partyId: string | null; partyName: string | null; period: string; periodGiven: boolean; candidates?: PartyHit[] };
@@ -169,7 +179,7 @@ async function answerInner(q: Query, parties: Household[], today: Date, lang: Sc
       insight: {
         title: all3((l) => `${{ en: "Salary received", hi: "मिली तनख्वाह", mr: "मिळालेला पगार", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" }[l]} · ${name(l)}`),
         amount: si.recorded ? si.total : null, direction: "in", partyName: h.display_name, period: all3((l) => periodWords(period, today, l)),
-        rows: si.items.map((p) => ({ id: p.id, date: p.date, partyName: h.display_name, who: whoOf(h), amount: p.amount, direction: "in" as const, raw: p.note, hl: "Tankhwah", label: { en: "Salary", hi: "तनख्वाह", mr: "पगार", kn: "ಸಂಬಳ", ta: "சம்பளம்", te: "జీతం" } })),
+        rows: si.items.map((p) => ({ id: p.id, date: p.date, ...tm(p), partyName: h.display_name, who: whoOf(h), amount: p.amount, direction: "in" as const, raw: p.note, hl: "Tankhwah", label: { en: "Salary", hi: "तनख्वाह", mr: "पगार", kn: "ಸಂಬಳ", ta: "சம்பளம்", te: "జీతం" } })),
         excluded: draftNote, measure: "salary_received", periodKey: period, who: whoOf(h),
       },
     };
@@ -243,11 +253,15 @@ export interface LedgerDraft {
   settles: string | null;
   raw_text: string;
   language: ScreenLang;
+  /** The things bought ("doodh 40, sabzi 60"), if she named them. */
+  items?: LineItem[];
+  /** The item prices add up to this, not to her total. */
+  mismatch?: number;
 }
 
 export function ledgerReadBack(d: LedgerDraft, parties: Household[], open: { id: string; left: number; amount: number }[], today = new Date()): PhraseFn {
   const h = parties.find((p) => p.id === d.party_id);
   const target = d.settles ? open.find((o) => o.id === d.settles) : undefined;
   const leftAfter = d.kind === "payment_out" && target ? Math.max(0, target.left - (d.amount ?? 0)) : null;
-  return ledgerReadBackReply({ kind: d.kind, amount: d.amount, date: d.date, label: d.label, isNew: !h }, { h, name: d.party_name ?? "?" }, today, d.language, leftAfter);
+  return ledgerReadBackReply({ kind: d.kind, amount: d.amount, date: d.date, label: d.label, isNew: !h && !d.party_id?.startsWith("spend-"), items: d.items, mismatch: d.mismatch }, { h, name: d.party_name ?? "?" }, today, d.language, leftAfter);
 }
