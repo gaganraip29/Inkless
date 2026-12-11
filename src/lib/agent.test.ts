@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { agentPrompt, planSteps, readAction, readReply, stepDate, AGENT_TOOLS, TOOL_NAMES } from "./agent";
+import { addRequest, addStep, describeStep, monthlyRequest, oweDirection, personIn, agentPrompt, planSteps, readAction, readReply, stepDate, AGENT_TOOLS, TOOL_NAMES } from "./agent";
+import { sameName } from "./services";
+import { resolve } from "./assistant";
+import { creditRule } from "./creditRules";
 import { EVAL_STATE as S } from "./agentEval";
 
 const call = (name: string, args: object) => ({ type: "function", function: { name, arguments: JSON.stringify(args) } });
@@ -95,12 +98,172 @@ describe("agent: the prompt", () => {
   it("lists her people with what they owe, the day, the screen entry and the conversation", () => {
     const p = agentPrompt({ ...S, pending: "credit_given Ramesh ₹500", history: [{ who: "her", text: "Ramesh ne 500 liye" }], lastParty: "Ramesh" });
     expect(p).toContain("Sharma ji: workplace, pays her ₹3000/month");
-    expect(p).toContain("Mehta ji: pays her rent/fee ₹6000/month");
-    expect(p).toContain("Kirana wala: person she pays/owes; she owes them ₹200");
+    expect(p).toContain("Mehta ji: tenant/student, pays her rent/fee ₹6000/month");
+    expect(p).toContain("Kirana wala: person (customer / someone she deals with); she owes them ₹200");
     expect(p).toContain("Ramesh: customer, owes her ₹300");
     expect(p).toContain("Today is 2026-12-09");
     expect(p).toContain("credit_given Ramesh ₹500");
     expect(p).toContain("Her: Ramesh ne 500 liye");
     expect(p).toContain("credit book");
+  });
+});
+
+describe("agent: 'make a record for X' and small talk", () => {
+  it("reads plain requests to add someone, in Hinglish, Hindi and English", () => {
+    const cases: [string, string][] = [
+      ["Sharma ji ka record banao", "Sharma ji"],
+      ["sharmaji ka record banao", "Sharmaji"],
+      ["Ramesh ka khata kholo", "Ramesh"],
+      ["Gupta ji ka naya account bana do", "Gupta ji"],
+      ["Sunita ko add karo", "Sunita"],
+      ["Sunita ko diary mein jodo", "Sunita"],
+      ["शर्मा जी का रिकॉर्ड बनाओ", "Sharma ji"],
+      ["रमेश का खाता खोलो", "Ramesh"],
+      ["make a record for Sharma ji", "Sharma ji"],
+      ["add customer Ravi", "Ravi"],
+      ["Add Ravi Kumar to my diary.", "Ravi Kumar"],
+      ["naya grahak Mohan", "Mohan"],
+    ];
+    for (const [text, name] of cases) expect(addRequest(text)?.name, text).toBe(name);
+    expect(addRequest("शर्मा जी का रिकॉर्ड बनाओ")?.aliases).toContain("शर्मा जी");
+  });
+  it("words before the request are not part of the name", () => {
+    expect(addRequest("haan Sunita ko add karo")?.name).toBe("Sunita");
+    expect(addRequest("achha, aur Gupta ji ka khata kholo")?.name).toBe("Gupta ji");
+    expect(addRequest("please add Ravi")?.name).toBe("Ravi");
+  });
+  it("never reads money, questions or other talk as 'add someone'", () => {
+    for (const text of ["Ramesh ne 500 udhaar liya", "add 500 to Ramesh", "Sharma ji ka hisaab batao", "Sharma ji ka kitna baaki hai?", "records dikhao", "mera record banao", "uska khata kholo", "add karo", "Ramesh ka record dikhao",
+      "add expense", "add a payment", "add kharcha", "udhaar ka record banao", "ji ka record banao", "add new entry"]) {
+      expect(addRequest(text), text).toBeNull();
+    }
+  });
+  it("adds the person when the model read 'record banao' as a lookup or a page, unless they are already in the diary", () => {
+    const asLookup = planSteps([{ tool: "ask_money", party: "Sharma ji", about: "summary", period: null }], "Naresh ji ka record banao", S);
+    expect(asLookup).toHaveLength(1);
+    expect(asLookup[0]).toMatchObject({ kind: "add", name: "Naresh ji" });
+    const asNothing = planSteps([{ tool: "nothing_to_do", why: "unclear" }], "Naresh ji ka record banao", S);
+    expect(asNothing[0]).toMatchObject({ kind: "add", name: "Naresh ji" });
+    const known = S.households.find((h) => !h.demo)!.display_name;
+    expect(planSteps([{ tool: "open_page", page: "person", party: known }], `${known} ka record banao`, S)[0].kind).toBe("open");
+  });
+  it("a new person's kind follows what she does, unless she said it", () => {
+    expect(addStep("Ravi", null, null, new Set(["credit"]))).toMatchObject({ role: "person", collect: false });
+    expect(addStep("Rohit", null, null, new Set(["fees"]))).toMatchObject({ role: "employer", collect: true });
+    expect(addStep("Mehta ji", "workplace", 4000, new Set(["credit"]))).toMatchObject({ role: "employer", collect: false, monthly: 4000 });
+  });
+  it("greetings and 'what can you do' are actions the app answers", () => {
+    expect(readAction("nothing_to_do", { why: "greeting" })).toEqual({ tool: "nothing_to_do", why: "greeting" });
+    expect(readAction("nothing_to_do", { why: "help" })).toEqual({ tool: "nothing_to_do", why: "help" });
+    expect(planSteps([{ tool: "nothing_to_do", why: "greeting" }], "hi how are you", S)).toEqual([{ kind: "none", why: "greeting" }]);
+    expect(agentPrompt(S)).toMatch(/record \/ khata \/ account banao/);
+  });
+});
+
+describe("agent: who has to pay whom", () => {
+  it("the first one named with 'ko' pays", () => {
+    expect(oweDirection("Rushikesh ko mujhe 2000 aur dena hai")).toBe("they_owe");
+    expect(oweDirection("rushikesh ko muje 2000 aur dena hai")).toBe("they_owe");
+    expect(oweDirection("रुशिकेश को मुझे 2000 और देने हैं")).toBe("they_owe");
+    expect(oweDirection("Mujhe Rushikesh ko 2000 dena hai")).toBe("i_owe");
+    expect(oweDirection("मुझे रमेश को 500 देना है")).toBe("i_owe");
+    expect(oweDirection("Ramesh mujhe kal 500 dega")).toBe("they_owe");
+    expect(oweDirection("Ramesh se 500 lena hai")).toBe("they_owe");
+    expect(oweDirection("Ramesh ko 500 dena hai")).toBeNull(); // no "mujhe": the model decides
+    expect(oweDirection("Ramesh ne mujhe 500 diye")).toBeNull();
+  });
+  it("leaves unclear or already-paid sentences to the model", () => {
+    expect(oweDirection("Rushikesh ko 2000 dena hai mujhe")).toBeNull(); // "mujhe" added at the end = she pays
+    expect(oweDirection("Rushikesh ko mujhe 2000 dena tha, de diya")).toBeNull(); // already paid
+    expect(oweDirection("Ramesh ko mujhe 500 dena hai.")).toBe("they_owe"); // punctuation
+  });
+  it("never flips a sentence with two money facts", () => {
+    const two = planSteps([
+      { tool: "i_owe", party: "Ramesh", amount: 500, reason: "", when: null },
+      { tool: "credit_given", party: "Suresh", amount: 300, item: "", when: null },
+    ], "Mujhe Ramesh ko 500 dena hai aur Suresh ne 300 udhaar liya", S);
+    expect(two.map((x) => x.kind)).toEqual(["ledger", "credit"]);
+  });
+  it("corrects the model when it flips the direction", () => {
+    const flipped = planSteps([{ tool: "i_owe", party: "Rushikesh", amount: 2000, reason: "", when: null }], "Rushikesh ko mujhe 2000 aur dena hai", S);
+    expect(flipped[0]).toMatchObject({ kind: "credit", name: "Rushikesh", charged: 2000, received: null, credit: true });
+    const kept = planSteps([{ tool: "i_owe", party: "Kirana wala", amount: 300, reason: "", when: null }], "Mujhe Kirana wala ko 300 dena hai", S);
+    expect(kept[0]).toMatchObject({ kind: "ledger", money: "obligation", amount: 300 });
+  });
+});
+
+// Field failures on the vivo, 2026-12-11. One test per root cause (see docs/AGENT-DESIGN.md).
+describe("field failures 2026-12-11", () => {
+  it("one person, whatever the script: Abhishek = अभिषेक = ಅಭಿಷೇಕ್ (no duplicates, one balance)", () => {
+    for (const [a, b] of [["Abhishek", "अभिषेक"], ["Abhishek", "ಅಭಿಷೇಕ್"], ["अभिषेक", "ಅಭಿಷೇಕ್"], ["Sharma ji", "शर्मा जी"], ["Rushikesh", "ऋषिकेश"], ["Abhishek", "abhishek ji"]]) {
+      expect(sameName(a, b), `${a} = ${b}`).toBe(true);
+    }
+    for (const [a, b] of [["Sharma", "Sharma aunty"], ["Ramesh", "Rajesh"], ["Ramesh", "Suresh"], ["Abhishek", "Abhinav"]]) {
+      expect(sameName(a, b), `${a} != ${b}`).toBe(false);
+    }
+  });
+  it("the model sees one line per person, with their udhaar written in another script", () => {
+    const p = agentPrompt(S);
+    expect(p).toMatch(/- Abhishek: tenant\/student, pays her rent\/fee ₹4000\/month; owes her ₹5000 udhaar/);
+    expect(p).not.toContain("- अभिषेक: customer");
+  });
+  it("a question about a person finds them in any script", () => {
+    for (const party of ["ಅಭಿಷೇಕ್", "अभिषेक", "Abhishek"]) {
+      const st = planSteps([{ tool: "ask_money", party, about: "summary", period: null }], `${party} ka kitna hua`, S);
+      expect(st[0], party).toMatchObject({ kind: "ask", partyId: "h-abhishek" });
+    }
+  });
+  it("new details for someone already there are kept (tenant, ₹10,000 a month), and shown to the model", () => {
+    const st = planSteps([{ tool: "add_person", name: "ಅಭಿಷೇಕ್", kind: "tenant_or_student", monthly: 10000 }], "ಅಭಿಷೇಕ್ ಅವರು ತಿಂಗಳಿಗೆ 10,000 ಬಾಡಿಗೆ ಕೊಡಬೇಕು", S);
+    expect(st[0]).toMatchObject({ kind: "add", monthly: 10000, collect: true, role: "employer" });
+    // the entry on screen carries its amount, so "10,000 a month" is new information, not a repeat
+    expect(describeStep(st[0])).toBe("add_person ಅಭಿಷೇಕ್ tenant_or_student ₹10000/month");
+    expect(describeStep({ kind: "add", name: "ಅಭಿಷೇಕ್", role: "employer", collect: true, monthly: null })).not.toBe(describeStep(st[0]));
+  });
+  it("'make a record for X' in Marathi, Kannada, Tamil and Telugu, without the model", () => {
+    const cases: [string, string][] = [
+      ["ನವೀನ್ ಅವರ ಖಾತೆ ಮಾಡಿ", "ನವೀನ್"], ["ನವೀನ್ ಅವರದು ಹೊಸ ರೆಕಾರ್ಡ್ ಮಾಡಿ", "ನವೀನ್"], ["ನವೀನ್ ಅವರನ್ನು ಸೇರಿಸಿ", "ನವೀನ್"],
+      ["सुनीता यांचे खाते उघडा", "सुनीता"], ["सुनीताला जोडा", "सुनीता"],
+      ["நவீன் கணக்கு தொடங்கு", "நவீன்"], ["నవీన్ గారి ఖాతా తెరువు", "నవీన్"],
+      ["नवीन का एक रिकॉर्ड बनाओ", "नवीन"],
+    ];
+    for (const [text, native] of cases) {
+      const r = addRequest(text);
+      expect(r, text).not.toBeNull();
+      expect(r!.aliases, text).toContain(native); // the spoken spelling is kept, the name is in Latin letters
+      expect(r!.name, text).toMatch(/^[A-Z][a-z]/);
+    }
+    expect(addRequest("ಹೊಸ ಖಾತೆ ಮಾಡಿ")).toBeNull();
+  });
+  it("'X pays 10,000 rent a month' about someone in the diary, in any language, without the model", () => {
+    const hh = S.households;
+    expect(monthlyRequest("ಅಭಿಷೇಕ್ ಅವರು ತಿಂಗಳಿಗೆ 10,000 ಬಾಡಿಗೆ ಕೊಡಬೇಕು", hh)).toEqual({ partyName: "Abhishek", monthly: 10000, rent: true });
+    expect(monthlyRequest("Abhishek tenant hai, har mahine 10000 kiraya dega", hh)).toEqual({ partyName: "Abhishek", monthly: 10000, rent: true });
+    expect(monthlyRequest("Sharma ji ab 3500 mahina denge", hh)).toEqual({ partyName: "Sharma ji", monthly: 3500, rent: false });
+    expect(monthlyRequest("Abhishek ne is mahine ka 10000 kiraya diya", hh)).toBeNull(); // a payment, not the amount
+    expect(monthlyRequest("Abhishek ne 500 udhaar liya", hh)).toBeNull();
+    expect(monthlyRequest("Gopal har mahine 2000 dega", hh)).toBeNull(); // not in the diary: the model's job
+    // "this month ... still due" is a balance, not the monthly amount (found by scanning the test sentences)
+    expect(monthlyRequest("ಈ ತಿಂಗಳು ಶರ್ಮಾ ಅವರಿಂದ ಇನ್ನೂ 2700 ರೂಪಾಯಿ ಬರಬೇಕು.", hh)).toBeNull();
+    expect(monthlyRequest("இந்த மாதம் ஷர்மா அவர்களிடமிருந்து இன்னும் 2700 ரூபாய் வர வேண்டும்.", hh)).toBeNull();
+    expect(monthlyRequest("Is mahine Sharma ji se ₹2,700 milna baaki hai.", hh)).toBeNull();
+    // someone only in the credit book gets their own record, with the amount (and the spoken spelling)
+    expect(monthlyRequest("ನವೀನ್ ಅವರು ತಿಂಗಳಿಗೆ 10,000 ಬಾಡಿಗೆ ಕೊಡಬೇಕು", hh, [{ name: "नवीन" }])).toMatchObject({ partyName: "Navin", monthly: 10000, rent: true, aliases: expect.arrayContaining(["नवीन"]) });
+  });
+  it("finds the person in a question, with endings stuck on and in any script", () => {
+    const cust = [{ name: "नवीन" }];
+    expect(personIn("ನವೀನ್ದು ಎಷ್ಟಾಯ್ತು?", [], cust)).toEqual({ customer: "नवीन" });
+    expect(personIn("Naveen ka kitna hua?", [], cust)).toEqual({ customer: "नवीन" });
+    expect(personIn("ಅಭಿಷೇಕ್ ಅವರಿಗೆ ಎಷ್ಟು ಕೊಡೋಕ್ಕೆ ಬಾಕಿ ಇದೆ?", S.households, [])).toMatchObject({ partyId: "h-abhishek" });
+    expect(personIn("aaj kitna kaam hua?", S.households, cust)).toBeNull();
+  });
+  it("offline, 'X ko mujhe 5000 dena hai' is never her debt, even when X is a house she works for", () => {
+    const ctx = { today: S.today, jobNames: [], owedParties: new Set<string>(), advanceParties: new Set<string>() };
+    expect(resolve("शर्मा जी को मुझे 5000 देना है", S.households, {}, ctx).kind).not.toBe("record");
+    expect(resolve("Mujhe Sharma ji ko 5000 dena hai", S.households, {}, ctx)).toMatchObject({ kind: "record", money: "obligation", amount: 5000 });
+    expect(creditRule("शर्मा जी को मुझे 5000 देना है", S.households, [], S.engines, S.today)).toMatchObject({ kind: "credit", name: "Sharma ji", charged: 5000 });
+  });
+  it("the correction 'nahi, usko mujhe 5000 dena hai' is read as Abhishek owing her", () => {
+    expect(oweDirection("नहीं, उसको मुझे 5000 देना है")).toBe("they_owe");
   });
 });

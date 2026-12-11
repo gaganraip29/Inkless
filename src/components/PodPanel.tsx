@@ -1,7 +1,7 @@
 // "Echo Pod" screen: scan for the Bluetooth LE microphone, connect, and talk through it.
 // Hold the pod button, speak, release: the words go into the diary exactly as if spoken to the phone.
 import type { ScreenLang } from "../lib/types";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Echo, type PodSpeech, type PodState } from "../native/echo";
 import { usePodScan } from "../native/pod";
 import { tr } from "../lib/i18n";
@@ -25,8 +25,8 @@ function stateLine(s: PodState): string {
 
 function speechLine(s: PodSpeech | null): string | null {
   if (!s) return null;
-  if (s.phase === "listening") return tr({ en: "Pod is listening… release the button when done", hi: "Pod sun raha hai… bolkar button chhodiye", mr: "पॉड ऐकत आहे… बोलून झालं की बटण सोडा", kn: "ಪಾಡ್ ಕೇಳುತ್ತಿದೆ… ಮುಗಿದಾಗ ಬಟನ್ ಬಿಡಿ", ta: "பாட் கேட்கிறது… முடிந்ததும் பட்டனை விடுங்கள்", te: "పాడ్ వింటోంది… అయిపోయాక బటన్ వదలండి" });
-  if (s.phase === "transcribing") return tr({ en: "Turning pod audio into words…", hi: "Pod ki aawaz likh raha hai…", mr: "पॉडचा आवाज लिहित आहे…", kn: "ಪಾಡ್ ಧ್ವನಿಯನ್ನು ಪದಗಳಾಗಿ ಮಾಡುತ್ತಿದೆ…", ta: "பாட் ஒலியை வார்த்தைகளாக மாற்றுகிறது…", te: "పాడ్ ఆడియోను మాటలుగా మారుస్తోంది…" });
+  if (s.phase === "listening") return tr({ en: "Pod is listening… speak now", hi: "Pod sun raha hai… boliye", mr: "पॉड ऐकत आहे… बोला", kn: "ಪಾಡ್ ಕೇಳುತ್ತಿದೆ… ಈಗ ಮಾತಾಡಿ", ta: "பாட் கேட்கிறது… இப்போது பேசுங்கள்", te: "పాడ్ వింటోంది… ఇప్పుడు మాట్లాడండి" });
+  if (s.phase === "transcribing" || s.phase === "audio") return tr({ en: "Turning pod audio into words…", hi: "Pod ki aawaz likh raha hai…", mr: "पॉडचा आवाज लिहित आहे…", kn: "ಪಾಡ್ ಧ್ವನಿಯನ್ನು ಪದಗಳಾಗಿ ಮಾಡುತ್ತಿದೆ…", ta: "பாட் ஒலியை வார்த்தைகளாக மாற்றுகிறது…", te: "పాడ్ ఆడియోను మాటలుగా మారుస్తోంది…" });
   if (s.phase === "done") return `“${s.text}”`;
   return null;
 }
@@ -45,7 +45,17 @@ export function PodPanel({ native, state, speech }: { native: boolean; state: Po
   const talk = async () => {
     if (talking) { setTalking(false); await Echo.podStopListen(); return; }
     setTalking(true);
-    try { await Echo.podListen(); } catch { setTalking(false); }
+    try { await Echo.podListen({ auto: true }); } catch { setTalking(false); } // stops by itself when she has finished
+  };
+
+  // Speaker: replies on the pod, and how loud. The slider sends its value once it stops moving.
+  const [volume, setVolume] = useState<number>(state.volume ?? 70);
+  const volTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => { if (state.volume != null) setVolume(state.volume); }, [state.volume]);
+  const changeVolume = (v: number) => {
+    setVolume(v);
+    clearTimeout(volTimer.current);
+    volTimer.current = setTimeout(() => void Echo.podSettings({ volume: v }).catch(() => undefined), 250);
   };
   // The pod finished listening (released, timed out or transcribed): the button goes back to "Talk".
   useEffect(() => { if (speech && speech.phase !== "listening") setTalking(false); }, [speech]);
@@ -83,6 +93,39 @@ export function PodPanel({ native, state, speech }: { native: boolean; state: Po
               <button className="v4-text-btn" onClick={() => void Echo.podFind()}>{tr({ en: "Find my pod (beep)", hi: "Pod dhoondho (beep)", mr: "पॉड शोधा (बीप)", kn: "ನನ್ನ ಪಾಡ್ ಹುಡುಕಿ (ಬೀಪ್)", ta: "என் பாடைக் கண்டுபிடி (பீப்)", te: "నా పాడ్ వెతుకు (బీప్)" })}</button>
             </>
           )}
+        </div>
+      )}
+
+      {native && connected && (
+        <div className="pod-speaker" data-testid="pod-speaker">
+          <label className="pod-switch">
+            <input
+              type="checkbox"
+              checked={state.speakerMode === true}
+              onChange={(e) => void Echo.podSettings({ speaker: e.target.checked }).catch(() => undefined)}
+              data-testid="pod-speaker-toggle"
+            />{" "}
+            {tr({ en: "Speak replies on the pod", hi: "Jawab pod se boliye", mr: "उत्तरं पॉडवर ऐकवा", kn: "ಉತ್ತರಗಳನ್ನು ಪಾಡ್‌ನಲ್ಲಿ ಕೇಳಿಸು", ta: "பதில்களை பாடில் ஒலிக்கவும்", te: "జవాబులు పాడ్‌లో వినిపించు" })}
+          </label>
+          {state.speakerMode && (
+            <label className="pod-volume">
+              {tr({ en: "Volume", hi: "Aawaz", mr: "आवाज", kn: "ಧ್ವನಿ", ta: "ஒலி அளவு", te: "శబ్దం" })} {volume}%
+              <input type="range" min={10} max={100} step={5} value={volume} onChange={(e) => changeVolume(Number(e.target.value))} data-testid="pod-volume" />
+            </label>
+          )}
+          {state.speakerMode && (
+            <button className="v4-text-btn" onClick={() => void Echo.podChime().catch(() => undefined)} data-testid="pod-chime">
+              {tr({ en: "Test sound", hi: "Aawaz jaanchiye", mr: "आवाज तपासा", kn: "ಧ್ವನಿ ಪರೀಕ್ಷೆ", ta: "ஒலி சோதனை", te: "శబ్ద పరీక్ష" })}
+            </button>
+          )}
+          {state.firmware != null && state.firmware > 0 && state.firmware < 5 && (
+            <p className="v4-fine">{tr({ en: `The pod has old software (v${state.firmware}). Update it to v5 for clean sound and one-press listening.`, hi: `Pod mein purana software hai (v${state.firmware}). Saaf aawaz ke liye v5 daaliye.`, mr: `पॉडमध्ये जुनं सॉफ्टवेअर आहे (v${state.firmware}). स्वच्छ आवाजासाठी v5 टाका.`, kn: `ಪಾಡ್‌ನಲ್ಲಿ ಹಳೆಯ ಸಾಫ್ಟ್‌ವೇರ್ ಇದೆ (v${state.firmware}). ಸ್ಪಷ್ಟ ಧ್ವನಿಗೆ v5 ಹಾಕಿ.`, ta: `பாடில் பழைய மென்பொருள் உள்ளது (v${state.firmware}). தெளிவான ஒலிக்கு v5 போடுங்கள்.`, te: `పాడ్‌లో పాత సాఫ్ట్‌వేర్ ఉంది (v${state.firmware}). స్పష్టమైన శబ్దానికి v5 వేయండి.` })}</p>
+          )}
+        </div>
+      )}
+
+      {native && (
+        <div className="pod-actions">
           {(connected || state.state === "connecting" || state.saved) && (
             <button className="v4-text-btn" onClick={() => void Echo.podDisconnect()} data-testid="pod-forget">
               {tr({ en: "Disconnect and forget", hi: "Hataiye", mr: "काढून टाका", kn: "ಸಂಪರ್ಕ ತೆಗೆದು ಮರೆತುಬಿಡಿ", ta: "இணைப்பைத் துண்டித்து மறந்துவிடு", te: "కనెక్షన్ తీసేసి మర్చిపో" })}
@@ -111,8 +154,10 @@ export function PodPanel({ native, state, speech }: { native: boolean; state: Po
       <h2>{tr({ en: "How to use it", hi: "Kaise use karein", mr: "कसं वापरायचं", kn: "ಹೇಗೆ ಬಳಸುವುದು", ta: "எப்படிப் பயன்படுத்துவது", te: "ఎలా వాడాలి" })}</h2>
       <ul className="v4-fine pod-help">
         <li>{tr({ en: "Hold the pod button and speak, e.g. “Sharma ji, jhaadu-bartan ho gaya”. Let go when done.", hi: "Pod ka button dabaakar boliye, jaise “Sharma ji, jhaadu-bartan ho gaya”. Bolkar chhod dijiye.", mr: "पॉडचं बटण दाबून बोला, उदा. “शर्मा जी, झाडू-भांडी झाली”. बोलून झालं की सोडा.", kn: "ಪಾಡ್ ಬಟನ್ ಒತ್ತಿ ಹಿಡಿದು ಮಾತಾಡಿ, ಉದಾ. “ಶರ್ಮಾ ಮನೆ, ಕಸ ಪಾತ್ರೆ ಆಯ್ತು”. ಮುಗಿದಾಗ ಬಿಡಿ.", ta: "பாட் பட்டனை அழுத்திப் பிடித்துப் பேசுங்கள், எ.கா. “சர்மா வீட்டில் பெருக்கல், பாத்திரம் முடிந்தது”. முடிந்ததும் விடுங்கள்.", te: "పాడ్ బటన్ నొక్కి పట్టి మాట్లాడండి, ఉదా. “శర్మ ఇంట్లో ఊడ్చడం, గిన్నెలు అయ్యాయి”. అయిపోయాక వదలండి." })}</li>
-        <li>{tr({ en: "One click starts listening; another click stops it.", hi: "Ek click se sunna shuru, dusre click se band.", mr: "एक क्लिक ऐकणं सुरू, दुसरा क्लिक बंद.", kn: "ಒಂದು ಕ್ಲಿಕ್ ಕೇಳಲು ಶುರು ಮಾಡುತ್ತದೆ; ಇನ್ನೊಂದು ಕ್ಲಿಕ್ ನಿಲ್ಲಿಸುತ್ತದೆ.", ta: "ஒரு கிளிக் கேட்கத் தொடங்கும்; இன்னொரு கிளிக் நிறுத்தும்.", te: "ఒక క్లిక్ వినడం మొదలుపెడుతుంది; ఇంకో క్లిక్ ఆపుతుంది." })}</li>
-        <li>{tr({ en: "The app answers out loud and asks “Sahi hai?” as usual. Answer through the pod too.", hi: "App bolkar jawab deta hai aur “Sahi hai?” poochta hai. Jawab bhi pod se dijiye.", mr: "ॲप बोलून उत्तर देतो आणि “बरोबर आहे का?” विचारतो. उत्तरही पॉडमधून द्या.", kn: "ಆ್ಯಪ್ ಜೋರಾಗಿ ಉತ್ತರಿಸಿ ಎಂದಿನಂತೆ “ಸರಿನಾ?” ಎಂದು ಕೇಳುತ್ತದೆ. ಪಾಡ್ ಮೂಲಕವೇ ಉತ್ತರಿಸಿ.", ta: "ஆப் சத்தமாகப் பதில் சொல்லி வழக்கம்போல் “சரியா?” என்று கேட்கும். பாட் வழியாகவே பதில் சொல்லுங்கள்.", te: "యాప్ గట్టిగా జవాబు చెప్పి ఎప్పటిలాగే “సరేనా?” అని అడుగుతుంది. పాడ్ ద్వారానే జవాబు చెప్పండి." })}</li>
+        <li>{tr({ en: "One press: it listens until you stop speaking (1 buzz to start, 2 when done).", hi: "Ek baar dabaiye: aap bolna band karein tab tak sunta hai (shuru par 1 buzz, khatam par 2).", mr: "एकदा दाबा: तुम्ही बोलणं थांबवेपर्यंत ऐकतो (सुरुवातीला 1 कंप, झाल्यावर 2).", kn: "ಒಮ್ಮೆ ಒತ್ತಿ: ನೀವು ಮಾತು ನಿಲ್ಲಿಸುವವರೆಗೆ ಕೇಳುತ್ತದೆ (ಶುರುವಿಗೆ 1 ಕಂಪನ, ಮುಗಿದಾಗ 2).", ta: "ஒரு முறை அழுத்துங்கள்: நீங்கள் பேசி முடிக்கும் வரை கேட்கும் (தொடக்கத்தில் 1 அதிர்வு, முடிந்ததும் 2).", te: "ఒకసారి నొక్కండి: మీరు మాట్లాడడం ఆపేవరకు వింటుంది (మొదట్లో 1 వైబ్రేషన్, అయ్యాక 2)." })}</li>
+        <li>{tr({ en: "The app answers on the pod and asks “Sahi hai?”. Just answer: the pod is already listening.", hi: "App pod par jawab deta hai aur “Sahi hai?” poochta hai. Bas jawab dijiye: pod sun raha hota hai.", mr: "ॲप पॉडवर उत्तर देतो आणि “बरोबर आहे का?” विचारतो. फक्त उत्तर द्या: पॉड ऐकत असतो.", kn: "ಆ್ಯಪ್ ಪಾಡ್‌ನಲ್ಲಿ ಉತ್ತರಿಸಿ “ಸರಿನಾ?” ಎಂದು ಕೇಳುತ್ತದೆ. ಸುಮ್ಮನೆ ಉತ್ತರಿಸಿ: ಪಾಡ್ ಕೇಳುತ್ತಿರುತ್ತದೆ.", ta: "ஆப் பாடில் பதில் சொல்லி “சரியா?” என்று கேட்கும். பதில் சொல்லுங்கள்: பாட் ஏற்கனவே கேட்டுக்கொண்டிருக்கும்.", te: "యాప్ పాడ్‌లో జవాబు చెప్పి “సరేనా?” అని అడుగుతుంది. జవాబు చెప్పండి: పాడ్ ఇప్పటికే వింటూ ఉంటుంది." })}</li>
+        <li>{tr({ en: "Press twice: hear the last answer again. Press while it talks: it stops.", hi: "Do baar dabaiye: pichhla jawab phir suniye. Bolte waqt dabaiye: chup ho jayega.", mr: "दोनदा दाबा: मागचं उत्तर पुन्हा ऐका. बोलत असताना दाबा: थांबेल.", kn: "ಎರಡು ಸಲ ಒತ್ತಿ: ಕೊನೆಯ ಉತ್ತರ ಮತ್ತೆ ಕೇಳಿ. ಮಾತಾಡುವಾಗ ಒತ್ತಿ: ನಿಲ್ಲುತ್ತದೆ.", ta: "இரண்டு முறை அழுத்துங்கள்: கடைசி பதிலை மீண்டும் கேளுங்கள். பேசும்போது அழுத்தினால்: நின்றுவிடும்.", te: "రెండుసార్లు నొక్కండి: చివరి జవాబు మళ్ళీ వినండి. మాట్లాడుతున్నప్పుడు నొక్కితే: ఆగిపోతుంది." })}</li>
+        <li>{tr({ en: "Press three times: replies on the pod speaker on / off. Hold 15 seconds to switch the pod off; press to switch it on.", hi: "Teen baar dabaiye: pod ke speaker par jawab chalu / band. Pod band karne ke liye 15 second dabaaye rakhiye; chalu karne ke liye ek baar dabaiye.", mr: "तीनदा दाबा: पॉडच्या स्पीकरवर उत्तरं चालू / बंद. पॉड बंद करायला 15 सेकंद दाबून ठेवा; चालू करायला एकदा दाबा.", kn: "ಮೂರು ಸಲ ಒತ್ತಿ: ಪಾಡ್ ಸ್ಪೀಕರ್‌ನಲ್ಲಿ ಉತ್ತರ ಆನ್ / ಆಫ್. ಪಾಡ್ ಆಫ್ ಮಾಡಲು 15 ಸೆಕೆಂಡ್ ಒತ್ತಿ ಹಿಡಿಯಿರಿ; ಆನ್ ಮಾಡಲು ಒಮ್ಮೆ ಒತ್ತಿ.", ta: "மூன்று முறை அழுத்துங்கள்: பாட் ஸ்பீக்கரில் பதில் ஆன் / ஆஃப். பாடை அணைக்க 15 விநாடி அழுத்திப் பிடியுங்கள்; இயக்க ஒரு முறை அழுத்துங்கள்.", te: "మూడుసార్లు నొక్కండి: పాడ్ స్పీకర్‌లో జవాబులు ఆన్ / ఆఫ్. పాడ్ ఆపడానికి 15 సెకన్లు నొక్కి పట్టండి; ఆన్ చేయడానికి ఒకసారి నొక్కండి." })}</li>
         <li>{tr({ en: "The pod reconnects by itself next time you open the app.", hi: "Agli baar app kholne par pod apne aap jud jayega.", mr: "पुढच्या वेळी ॲप उघडल्यावर पॉड आपोआप जोडला जाईल.", kn: "ಮುಂದಿನ ಸಲ ಆ್ಯಪ್ ತೆರೆದಾಗ ಪಾಡ್ ತಾನಾಗಿಯೇ ಸಂಪರ್ಕವಾಗುತ್ತದೆ.", ta: "அடுத்த முறை ஆப்பைத் திறக்கும்போது பாட் தானாக இணையும்.", te: "తర్వాతిసారి యాప్ తెరిచినప్పుడు పాడ్ దానంతట అదే కనెక్ట్ అవుతుంది." })}</li>
       </ul>
     </div>

@@ -16,6 +16,7 @@ export type Command =
   | { kind: "pause" } // "ruko", "ek minute": someone needs her; stop listening, keep everything
   | { kind: "continue" } // "aur ek": keep the session open for the next entry
   | { kind: "help" }
+  | { kind: "greeting"; thanks: boolean } // "hello", "kaise ho", "thank you": a friendly answer, never a lookup
   | { kind: "language"; lang: ScreenLang }
   | { kind: "navigate"; to: Destination; partyId?: string; partyName?: string };
 
@@ -28,6 +29,17 @@ const END = P("bas|bas karo|bas itna|bas ho gaya|band karo|that's all|thats all|
 const PAUSE = P("ruko|ruk jao|ruko zara|zara ruko|thoda ruko|ek minute|ek min|ek second|ek sec|ek minute ruko|do minute|baad mein|baad me|abhi nahi|wait|wait a minute|hold on|one minute|one second|रुको|रुक जाओ|ज़रा रुको|जरा रुको|थोड़ा रुको|एक मिनट|एक सेकंड|बाद में|अभी नहीं|थांबा|जरा थांबा|थांब जरा|एक मिनिट|नंतर|ಸ್ವಲ್ಪ ನಿಲ್ಲಿ|ಒಂದು ನಿಮಿಷ|ತಾಳಿ|ಇರಿ|கொஞ்சம் இருங்க|ஒரு நிமிஷம்|இருங்க|ఒక్క నిమిషం|ఆగండి|కాసేపు ఆగు");
 const CONTINUE = P("aur ek|ek aur entry|aur likhna hai|haan aur ek|next|one more entry|और एक|एक और एंट्री|आणखी एक नोंद|ಇನ್ನೊಂದು|ಇನ್ನೊಂದು ನಮೂದು|இன்னொன்று|இன்னொரு பதிவு|ఇంకొకటి|ఇంకో నమోదు");
 const HELP = P("help|madad|madad karo|kya bolu|kya bol sakti hoon|kya bol sakta hoon|kya bolna hai|what can i say|how does this work|मदद|क्या बोलूं|क्या बोल सकती हूँ|मदत|काय बोलू|काय बोलू शकते|ಸಹಾಯ|ಏನು ಹೇಳಲಿ|ಹೆಲ್ಪ್|உதவி|என்ன சொல்லணும்|ஹெல்ப்|సహాయం|ఏం చెప్పాలి|హెల్ప్");
+// A greeting is a short sentence made only of these words, with at least one GREET_CORE word in it.
+const GREET_CORE = new Set(P("good morning|good evening|good afternoon|good night|suprabhat|सुप्रभात|hi|hii|hello|helo|hallo|hey|namaste|namastey|namaskar|namaskaar|namaskara|namaskaram|vanakkam|salaam|salam|kaise|kaisi|kaisa|haal|how|thank|thanks|thankyou|shukriya|dhanyavaad|dhanyavad|dhanyawad|dhanyawaad|नमस्ते|नमस्कार|हेलो|हैलो|हाय|कैसे|कैसी|हाल|धन्यवाद|शुक्रिया|थैंक्यू|ಹಲೋ|ನಮಸ್ಕಾರ|ಹೇಗಿದ್ದೀರಾ|ಹೇಗಿದ್ದೀರಿ|ಧನ್ಯವಾದ|ಧನ್ಯವಾದಗಳು|வணக்கம்|ஹலோ|எப்படி|நன்றி|నమస్కారం|నమస్తే|హలో|ఎలా|ధన్యవాదాలు|థాంక్స్").flatMap((w) => w.split(" ")).filter((w) => w !== "good"));
+const GREET_WORDS = new Set([...GREET_CORE, ...P("ji|jee|didi|bhaiya|bhai|madam|sir|aap|ap|tum|tu|ho|hain|hai|hoon|ho aap|kya|kaa|chal|raha|rahi|rahe|theek|thik|are|you|u|doing|good|morning|evening|afternoon|night|very|much|so|ok|okay|bahut|bohot|jai|shri|ram|krishna|hare|sab|badhiya|बढ़िया|जी|दीदी|भैया|आप|तुम|हो|हैं|है|क्या|चल|रहा|रही|ठीक|बहुत|सब|सुप्रभात|ಹೇಗಿದ್ದೀರ|ಚೆನ್ನಾಗಿದ್ದೀರಾ|ಹೇಗೆ|ಇದ್ದೀರಾ|ಅಕ್ಕ|ಅಣ್ಣ|ಇருக்கீங்க|இருக்கீங்களா|எப்படி|அக்கா|அண்ணா|ఉన్నారు|ఎలా ఉన్నారు|బాగున్నారా|అక్క|అన్న|గారు").flatMap((w) => w.split(" "))]);
+const THANKS = new Set(P("thank|thanks|thankyou|shukriya|dhanyavaad|dhanyavad|dhanyawad|dhanyawaad|धन्यवाद|शुक्रिया|थैंक्यू|ಧನ್ಯವಾದ|ಧನ್ಯವಾದಗಳು|நன்றி|ధన్యవాదాలు|థాంక్స్"));
+export function greetingOf(text: string): { thanks: boolean } | null {
+  const tokens = normalize(text).split(" ").filter(Boolean);
+  if (!tokens.length || tokens.length > 7) return null;
+  if (!tokens.every((t) => GREET_WORDS.has(t)) || !tokens.some((t) => GREET_CORE.has(t))) return null;
+  if (tokens.includes("how") && !tokens.includes("you") && !tokens.includes("u")) return null; // "how" alone is a question
+  return { thanks: tokens.some((t) => THANKS.has(t)) };
+}
 const LANG: [ScreenLang, string[]][] = [
   ["mr", P("marathi mein bolo|marathi me bolo|marathi mein|marathi me|marathi please|speak marathi|in marathi|मराठी में बोलो|मराठी में|मराठीत बोला|मराठीत|मराठी बोला")],
   ["hi", P("hindi mein bolo|hindi me bolo|hindi mein|hindi me|hindi please|speak hindi|in hindi|हिंदी में बोलो|हिंदी में|हिंदीत बोला|हिंदीत")],
@@ -63,6 +75,8 @@ export function parseCommand(text: string, parties: Household[] = []): Command |
   if (whole(n, END)) return { kind: "end" };
   if (whole(n, CONTINUE)) return { kind: "continue" };
   if (whole(n, HELP)) return { kind: "help" };
+  const greet = greetingOf(text);
+  if (greet) return { kind: "greeting", thanks: greet.thanks };
   for (const [lang, words] of LANG) if (whole(n, words)) return { kind: "language", lang };
   for (const [to, words] of NAV) if (whole(n, words)) return { kind: "navigate", to };
   // "Sharma ji kholo", "open Ramesh bhai", "रमेश भाऊ दाखवा"

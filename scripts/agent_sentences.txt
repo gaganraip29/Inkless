@@ -1,0 +1,22 @@
+# Sentences for `python scripts/app_check.py --agent`: what she says  =>  what the app must make of it.
+# The right side is one or more pieces (separated by ;) that must all appear in the app's reading:
+#   add <name>                 a new person, waiting for details / her yes
+#   credit <name> charged=N    someone owes her N (udhaar)       credit <name> received=N   they paid her N
+#   obligation <name> N        she has to pay N                  payment_out <name> N       she paid / spent N
+#   reply; <words>             no entry, the app answered (greeting, help, a question) with these words in it
+# {A} is replaced by the first person in the phone's diary. Nothing is saved: every entry is cancelled.
+
+Hi, how are you? => reply; namaste
+thank you => reply; welcome
+tum kya kar sakti ho? => reply; try
+Naresh ji ka record banao => add Naresh ji
+Sunita ko diary mein jodo => add Sunita
+naya grahak Mohan => add Mohan
+शर्मा जी का रिकॉर्ड बनाओ => add Sharma
+{A} ko mujhe 2000 aur dena hai => credit {A}; charged=2000
+Mujhe {A} ko 500 dena hai => obligation; 500
+Ramesh ne 500 rupaye udhaar liye, baad mein dega => credit Ramesh; charged=500
+Ramesh ne 200 lauta diye => credit Ramesh; received=200
+maine doodh wale ko 300 diye => payment_out; 300
+dawai pe 200 kharch kiye => payment_out; 200
+{A} ka kitna baaki hai? => reply; {A}

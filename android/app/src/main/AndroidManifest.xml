@@ -26,6 +26,12 @@
 
         </activity>
 
+        <!-- Keeps the app running while the Echo Pod is connected (its button works with the phone in a pocket). -->
+        <service
+            android:name=".echo.PodKeepAlive"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -53,6 +59,11 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Echo Pod link in the background (PodKeepAlive). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Keeps the processor awake during a pod turn with the screen off (at most a minute after the last press). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The pod is optional: the app works with the phone microphone alone -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />

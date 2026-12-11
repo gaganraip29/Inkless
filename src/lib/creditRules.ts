@@ -8,7 +8,7 @@ import { resolveDate } from "./dates";
 import { isQuestion, mentions } from "./services";
 import { isEmployer, type Household } from "./types";
 import type { Engine } from "./categories";
-import type { Step } from "./agent";
+import { oweDirection, type Step } from "./agent";
 
 const W = (s: string) => s.split("|").map((w) => normalize(w)).filter(Boolean);
 // Someone owes her: credit, udhaar, "will pay later", "owes me".
@@ -75,7 +75,8 @@ export function creditRule(text: string, households: Household[], customers: { n
   if (new Set(nums).size > 1) return null; // a list of jobs or two amounts: not this rule's to read
   const who = nameIn(text, n, households, customers);
   if (!who) return null;
-  if (who.house && isEmployer(who.house) && !who.house.collect) return null; // a house she works for: salary book
+  // A house she works for goes to the salary book, except "Sharma ji ko mujhe 500 dena hai" (they owe her).
+  if (who.house && isEmployer(who.house) && !who.house.collect && !(amount != null && oweDirection(text) === "they_owe")) return null;
   // The words without the amount, so "Ramesh pe 500 baaki" reads as "pe baaki".
   const k = n.replace(/(^|\s)(\d+|₹|rs|rupaye|rupay|rupees?|रुपये|रुपए|ರೂಪಾಯಿ|ரூபாய்|రూపాయలు)(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
   const self = has(k, SELF, true), mine = has(k, MINE, true); // short pronouns: whole words only ("నా" is inside "తీసుకున్నాడు")
@@ -84,6 +85,8 @@ export function creditRule(text: string, households: Household[], customers: { n
   const step = (charged: number | null, received: number | null) => ({ kind: "credit" as const, name: who.name, charged, received, date, item: "", credit: true });
 
   if (has(k, RETURNED) && !self) return step(null, amount);
+  // "Rushikesh ko mujhe 2000 aur dena hai", "Ramesh mujhe kal dega": they still owe her.
+  if (amount != null && oweDirection(text) === "they_owe") return step(amount, null);
   if (has(k, CREDIT)) {
     if (mine) return null; // "mera udhaar", "mujhe udhaar dena hai": she owes
     if (self && has(k, TOOK)) return null; // "maine udhaar liya": she borrowed

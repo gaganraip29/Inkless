@@ -13,6 +13,10 @@ export interface PodState {
   micFault?: boolean;
   linkOk?: boolean;
   saved?: boolean; // a pod is remembered and will reconnect
+  speakerMode?: boolean; // replies play on the pod speaker
+  volume?: number; // pod speaker volume 0-100
+  firmware?: number; // pod firmware version (5 = Mera Hisaab firmware)
+  playing?: boolean; // the pod speaker is playing right now
 }
 
 export interface FoundPod {
@@ -22,9 +26,12 @@ export interface FoundPod {
 }
 
 export type PodSpeech =
-  | { phase: "listening" }
+  | { phase: "listening"; by?: "pod" | "app" } // app: the app itself asked the pod to listen (an answer to its question)
   | { phase: "transcribing"; seconds?: number }
-  | { phase: "done"; text: string; engine: string; audio?: string } // audio: base64 16 kHz WAV (Test lab only)
+  // audio: base64 16 kHz WAV (Test lab only). auto + text "": hands-free listening heard nothing.
+  | { phase: "done"; text: string; engine: string; audio?: string; auto?: boolean }
+  // Logged in: the app turns this pod recording (base64 16 kHz WAV) into words through the server.
+  | { phase: "audio"; audio: string; seconds?: number; auto?: boolean }
   | { phase: "error"; error: string; engine?: string; audio?: string };
 
 export interface NativeInfo {
@@ -37,7 +44,7 @@ export interface NativeInfo {
 
 export interface EchoPlugin {
   getInfo(): Promise<NativeInfo>;
-  setOptions(o: { lang?: string; sarvamKey?: string | null; keyterms?: string[]; capturePod?: boolean; capturePhone?: boolean }): Promise<void>;
+  setOptions(o: { lang?: string; sarvamKey?: string | null; keyterms?: string[]; capturePod?: boolean; capturePhone?: boolean; podAudioToApp?: boolean }): Promise<void>;
   // Test lab: run a recording (base64 16 kHz WAV) through one engine: "auto" | "android" | "android-on-device"
   transcribeAudio(o: { audio: string; lang: string; engine: string }): Promise<{ text: string; engine: string; error?: string | null; ms: number }>;
   // Test lab: write a file to the app's cache in pieces, then open the share sheet for it
@@ -64,9 +71,15 @@ export interface EchoPlugin {
   podConnect(o: { address: string; name: string }): Promise<void>;
   podDisconnect(): Promise<void>;
   podGetState(): Promise<PodState>;
-  podListen(): Promise<void>;
-  podStopListen(): Promise<void>;
+  // auto: stops by itself when she has finished speaking (or after noSpeechMs of silence)
+  podListen(o?: { auto?: boolean; noSpeechMs?: number }): Promise<void>;
+  podStopListen(o?: { discard?: boolean }): Promise<void>;
   podFind(): Promise<void>;
+  podChime(): Promise<void>;
+  // A reply clip (base64 WAV, any rate) played on the pod speaker; resolves when it has finished playing.
+  podPlay(o: { audio: string }): Promise<{ played: boolean; stopped?: boolean }>;
+  podStopPlayback(): Promise<void>;
+  podSettings(o: { speaker?: boolean; volume?: number }): Promise<PodState>;
 
   addListener(e: "recognition", fn: (ev: { type: "start" | "partial" | "final" | "error" | "audio" | "end"; text?: string; error?: string; audio?: string }) => void): Promise<PluginListenerHandle>;
   addListener(e: "tts", fn: (ev: { id: string; type: "start" | "end" | "error"; error?: string }) => void): Promise<PluginListenerHandle>;

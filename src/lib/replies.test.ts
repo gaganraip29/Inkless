@@ -79,6 +79,13 @@ describe("the brief's examples", () => {
     expect(ph.speech).toBe("आज शर्मा जी से, पांच सौ रुपये एडवांस मिला, लिख दूँ?".replace(", पांच", " पांच"));
     expect(ph.en).toBe("Sharma ji gave you an advance of ₹500 today — shall I save it?");
   });
+  it("'you owe' says who pays, so it can't be heard the other way round", () => {
+    const owe = SAMPLES.find((x) => x.id === "owe-read-back")!;
+    expect(owe.phrase("hi")("hi").display).toMatch(/^Aapko .+ ko ₹800 dena hai/);
+    expect(owe.phrase("hi")("hi").speech).toMatch(/^आपको /);
+    expect(owe.phrase("hi")("hi").en).toMatch(/^You owe /);
+    for (const [l, w] of [["mr", "तुम्हाला"], ["kn", "ನೀವು"], ["ta", "நீங்கள்"], ["te", "మీరు"]] as const) expect(owe.phrase(l)(l).display, l).toMatch(new RegExp(`^${w} `));
+  });
   it("'Sharma ji का कितना हुआ' answers in one short sentence with the exact figure", () => {
     const ph = sharma.phrase("hi")("hi");
     expect(ph.display).toBe("Is mahine Sharma ji se ₹2,700 milna baaki hai.");
@@ -141,5 +148,14 @@ describe("prosody", () => {
     expect(prosody("Saved", "en")).toBe("Saved.");
     expect(prosody("a  ,  b", "en")).toBe("A, b.");
     expect(prosody("three hundred rupees left", "en")).toBe("Three hundred rupees left.");
+  });
+});
+
+describe("amounts written the Indian way (2026-12-11)", () => {
+  it("1,00,000 is one lakh, not 1", () => {
+    expect(parseAmount("1,00,000")).toBe(100000);
+    expect(parseAmount("₹10,00,000 ka loan")).toBe(1000000);
+    expect(parseAmount("10,000")).toBe(10000);
+    expect(parseAmount("1,500 diye")).toBe(1500);
   });
 });

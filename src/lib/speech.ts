@@ -288,7 +288,7 @@ export async function speak(text: string, lang: Lang | "en", opts: SpeakOptions 
     if (cloudAbort === ac) cloudAbort = null;
     if (my !== gen) return { result: "interrupted", started: false, engine: "cloud" }; // a newer turn won
     if (src) {
-      const o = await playAudio(src, my, opts);
+      const o = await playClip(src, my, opts);
       if (o.result !== "failed") return o;
       if (my !== gen) return { ...o, result: "interrupted" };
     }
@@ -299,7 +299,7 @@ export async function speak(text: string, lang: Lang | "en", opts: SpeakOptions 
     const src = await savedVoice(text, lang).catch(() => null);
     if (my !== gen) return { result: "interrupted", started: false, engine: "cloud" };
     if (src) {
-      const o = await playAudio(src, my, opts);
+      const o = await playClip(src, my, opts);
       if (o.result !== "failed") return o;
       if (my !== gen) return { ...o, result: "interrupted" };
     }
@@ -313,6 +313,66 @@ export async function speak(text: string, lang: Lang | "en", opts: SpeakOptions 
     if (local && local.localService && local !== used) return browserSpeak(text, lang, my, opts, local);
   }
   return first;
+}
+
+// ------------------------------------------------------------------ Echo Pod speaker
+
+/**
+ * Optional: reply clips (the natural voice) play on the Echo Pod speaker instead of the phone. `play` calls
+ * onStart when the pod begins, and resolves "played" once the pod has finished, "stopped" when interrupted, or
+ * "failed" (before any sound, the phone then plays the clip). The phone's own voice reaches the pod natively.
+ */
+export interface PodSink {
+  play(src: string, onStart: () => void): Promise<"played" | "stopped" | "failed">;
+  stop(): void;
+}
+let podSink: PodSink | null = null;
+export function setPodSink(s: PodSink | null) {
+  podSink = s;
+}
+
+/** A clip: on the pod when its speaker is on (falling back to the phone if the pod can't), else on the phone. */
+async function playClip(src: string, my: number, opts: SpeakOptions): Promise<PlayOutcome> {
+  const sink = podSink;
+  if (sink) {
+    const o = await playOnPod(sink, src, my, opts);
+    if (o.result !== "failed" || o.started) return o;
+    if (my !== gen) return { ...o, result: "interrupted" };
+  }
+  return playAudio(src, my, opts);
+}
+
+function playOnPod(sink: PodSink, src: string, my: number, opts: SpeakOptions): Promise<PlayOutcome> {
+  return new Promise((resolve) => {
+    let started = false;
+    let settled = false;
+    const finish = (o: PlayOutcome) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(maxTimer);
+      if (activeFinish === finish) activeFinish = null;
+      if (o.result === "interrupted" || o.result === "timeout") sink.stop();
+      resolve(o);
+    };
+    const maxTimer = setTimeout(() => finish({ result: started ? "timeout" : "failed", started, engine: "cloud", reason: started ? undefined : "pod" }), TIMING.endMaxMs);
+    activeFinish = finish;
+    activeEngine = "cloud";
+    activeStarted = false;
+    const markStarted = () => {
+      if (started || settled || my !== gen) return;
+      started = true;
+      activeStarted = true;
+      opts.onStart?.("cloud");
+    };
+    sink.play(src, markStarted).then(
+      (r) => {
+        if (r === "played") { markStarted(); finish({ result: "finished", started: true, engine: "cloud" }); }
+        else if (r === "stopped") finish({ result: "interrupted", started, engine: "cloud" });
+        else finish({ result: "failed", started, engine: "cloud", reason: "pod" });
+      },
+      () => finish({ result: "failed", started, engine: "cloud", reason: "pod" }),
+    );
+  });
 }
 
 function playAudio(src: string, my: number, opts: SpeakOptions): Promise<PlayOutcome> {

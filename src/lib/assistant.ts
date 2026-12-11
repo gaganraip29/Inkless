@@ -15,6 +15,7 @@ import { resolveDate } from "./dates";
 import { periodOf } from "./lookup";
 import { mentions, nameKey } from "./services";
 import { matchHousehold } from "./parser";
+import { oweDirection } from "./agent";
 import { isEmployer, type Household, type ScreenLang } from "./types";
 
 /** See docs/retrieval-contract.md. */
@@ -300,6 +301,8 @@ function resolveOne(text: string, parties: Household[], ctx: ConvContext, opts: 
   if (salary && !obligation && !paidVerb) return { kind: "pass" };
 
   // ---- money going OUT, planned: "Sharma ji ko (₹500) (advance) dena hai"
+  // ("Prakash ko mujhe 5000 dena hai" is the other way round: Prakash pays HER. Never her debt.)
+  if (obligation && oweDirection(raw) === "they_owe") return { kind: "pass" };
   if (obligation) {
     if (asks && amount == null) {
       return { kind: "lookup", measure: "to_pay", partyId: party?.id ?? null, partyName: party?.name ?? guessName(raw), period: "", periodGiven: false, followup: false };

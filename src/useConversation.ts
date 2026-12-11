@@ -12,18 +12,19 @@
 //    "Saved" is shown only after the write succeeded; a failed write keeps the draft on screen
 import { useCallback, useEffect, useRef, useState } from "react";
 import { lookup, periodOf, type Choice } from "./lib/lookup";
-import { batchPhrase, completeRow, isQuestion, mentions, moneyKind, nameKey, parseServices, serviceDate, type ServiceBatch } from "./lib/services";
+import { batchPhrase, completeRow, isQuestion, mentions, moneyKind, nameKey, parseServices, sameName, serviceDate, type ServiceBatch } from "./lib/services";
 import { saveServiceBatch, saveLedgerDraft, saveSalaryOnce, householdMonthEntries, householdMonthPayments } from "./lib/db";
 import { resolve, withClarification, findParty, guessName, amountOf, type ConvContext, type Measure } from "./lib/assistant";
 import { answerMoney, ledgerReadBack, partyLabel, type Insight, type LedgerDraft } from "./lib/answers";
 import { openObligations, toPay as toPayFor } from "./lib/ledger";
-import { answers as R, detail, DETAIL_WORDS, entryReadBack, householdReadBack, salaryReadBack, saved as S, voice as V } from "./lib/replies";
+import { alreadyWritten, answers as R, detail, DETAIL_WORDS, entryReadBack, householdReadBack, paymentReadBack, personUpdateReadBack, salaryReadBack, saved as S, spokenAnswer, voice as V } from "./lib/replies";
+import { checkAnswer, diaryFacts, savedToday, type Diary, type Facts } from "./lib/facts";
 import { parseCommand, type Command } from "./lib/commands";
 import { localized, money as moneyText } from "./lib/services";
 import { normalize } from "./lib/normalize";
 import { LEX, hasAny } from "./lib/lexicon";
 import { isEmployer } from "./lib/types";
-import { iso, resolveDate } from "./lib/dates";
+import { fromIso, iso, resolveDate } from "./lib/dates";
 import type { ScreenLang, Draft, Household, HouseholdDraft, Lang } from "./lib/types";
 import {
   answerYesNo, applyCorrection, findTasks, parseAmountAnswer, parseHouseholdAnswer, parseTypeAnswer, parseUtterance, parseYesNo,
@@ -39,22 +40,25 @@ import {
 import { recordWithSarvamRealtime } from "./lib/realtime";
 import { needsCheck, plan } from "./lib/quality";
 import { getKeys, llmParse, recordWithSarvam, sarvamKeyterms } from "./lib/upgrades";
-import { agentPlan, describeStep, planSteps, type AgentState, type Step } from "./lib/agent";
+import { agentDecide } from "./lib/decide";
+import { addRequest, addStep, describeStep, monthlyRequest, oweDirection, personIn, type AgentState, type Step } from "./lib/agent";
 import { creditRule } from "./lib/creditRules";
 import { readReplyLock } from "./lib/replyLang";
 import { creditByCustomer, enginesOf } from "./lib/categories";
 import { getWorker } from "./lib/db";
 import { credit as CR, agentSay } from "./lib/replies/credit";
 import { requestSend } from "./lib/whatsapp";
+import { podLink } from "./lib/podLink";
 import { spokenLanguage } from "./lib/spokenLang";
 import { SPOKEN_LANGS } from "./lib/langs";
-import { beginTrial, finishTrial, LAB_DEFAULTS, labControls, logSpeechError, markDraft, pendingSummary, trialReply, wantAudio } from "./lib/lab";
+import { beginTrial, finishTrial, getLab, setLab, LAB_DEFAULTS, labControls, logSpeechError, markDraft, onLabChange, pendingSummary, trialReply, wantAudio } from "./lib/lab";
 import { b64ToBlob, canTapeBesideRecognizer, startTape } from "./lib/audio";
 import { isNative } from "./native/echo";
 import { takeNativeAudio } from "./native/speechShims";
 import { monthKey } from "./lib/dates";
 import { draftComplete, ensureDraftId, saveDraftOnce } from "./lib/drafts";
 import type { StrKey } from "./lib/i18n";
+import { cloudLimited } from "./lib/cloud";
 
 export type Phase = "idle" | "listening" | "thinking" | "speaking";
 export type Awaiting = "command" | "confirm" | "correction" | "household" | "amount" | "type" | "name" | "pay" | "party" | "direction";
@@ -120,6 +124,10 @@ const SNAPSHOTS = new Map<string, Snapshot>();
 const ASK_PARTY: PhraseFn = localized((l) => ({ en: "To whom?", hi: "किसको?", mr: "कोणाला?", kn: "ಯಾರಿಗೆ?", ta: "யாருக்கு?", te: "ఎవరికి?" }[l]), "hi");
 const ASK_SETTLE: PhraseFn = localized((l) => ({ en: "Which amount to pay does this payment settle? Choose one below.", hi: "यह भुगतान किस बकाया में गिनूँ? नीचे चुनिए।", mr: "हा भरणा कोणत्या बाकीत धरू? खाली निवडा.", kn: "ಈ ಪಾವತಿ ಯಾವ ಕೊಡಬೇಕಾದ ಹಣವನ್ನು ತೀರಿಸುತ್ತದೆ? ಕೆಳಗೆ ಒಂದನ್ನು ಆರಿಸಿ.", ta: "இந்தப் பணம் எந்தக் கொடுக்க வேண்டிய தொகையைத் தீர்க்கிறது? கீழே ஒன்றைத் தேர்ந்தெடுங்கள்.", te: "ఈ చెల్లింపు ఏ ఇవ్వాల్సిన మొత్తాన్ని తీరుస్తుంది? కింద ఒకటి ఎంచుకోండి." }[l]), "hi");
 const EK_AUR = /^\s*(?:ek aur|aur ek|one more|another one|another|add another|एक और|और एक|आणखी एक)\b[\s,]*(?:(?:add|jod|jodo|jod do|जोड़ो|जोडा)\s*(?:karo|kar do|kijiye|do|करो)?)?[\s,:।-]*/i;
+// "how much" in her words: a question about someone's money
+const HOW_MUCH = /kitna|kitne|kitni|how much|baaki|baki|hisaab|hisab|कितना|कितने|कितनी|बाकी|हिसाब|किती|हिशोब|ಎಷ್ಟ|ಬಾಕಿ|ಲೆಕ್ಕ|எவ்வளவு|பாக்கி|கணக்கு|ఎంత|బాకీ|లెక్క/iu;
+// "Open it?" answered with "kholo" / "open" / "ತೆರೆ" (also as heard: "ತೇರಿ")
+const OPEN_IT = /^(?:haan |ha |ok |han )?(?:kholo|khol do|kholiye|kholna|open|open it|show|dikhao|खोलो|खोल दो|खोलिए|दिखाओ|उघडा|उघड|दाखवा|ತೆರೆ|ತೆರೆಯಿರಿ|ತೆರೆಯಿ|ತೆರಿ|ತೇರಿ|ತೆಗಿ|ತೋರಿಸು|திற|திறங்க|திறக்கவும்|காட்டு|తెరువు|తెరవండి|తెరు|చూపించు)[.!।]?$/iu;
 const BATCH_TOTAL = /\b(total|kul|sum|sab jod|sab jodo|jod do|jodo|kitna hua|kitne hue|kitna hai)\b|कुल|जोड़|एकूण|किती झाले/i;
 
 /** What a voice command may do outside the conversation (provided by the app shell). */
@@ -187,6 +195,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   const langRef = useRef<Lang>(spoken);
   const listener = useRef<Listener | null>(null);
   const voiceMode = useRef(false); // true when the last input was spoken -> keep the loop hands-free
+  const podTurn = useRef(false); // the last thing she said came through the Echo Pod
+  const podListener = useRef<Listener | null>(null); // the current listen is the pod's (see startListening)
   const turnGen = useRef(0); // bumped by every user action; late results from older turns are ignored
   const sayGen = useRef(0);
   const confirmRetries = useRef(0);
@@ -263,11 +273,19 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
 
   const micProblem = (code: string, engine = "mic", audio?: Promise<Blob | null> | Blob | null) => {
     // Test lab: a turn where no words came back is logged too, with its recording when there is one.
-    void Promise.resolve(audio ?? null).then((a) => logSpeechError({ text: "", source: "mic", engine, lang: micLangRef.current, awaiting: awaiting.current, error: code, audio: a }));
+    void Promise.resolve(audio ?? null).then((a) => logSpeechError({ text: "", source: "mic", engine, lang: micLangRef.current, awaiting: awaiting.current, error: cloudLimited() ? "daily-limit" : code, audio: a }));
     listener.current = null;
     voiceMode.current = false;
     setInterim("");
     setPhase("idle");
+    // The server's Sarvam calls for today are used up: say so (not "no internet"); the next try uses the phone.
+    if (cloudLimited()) {
+      setNotice("cloudLimit");
+      tone("error");
+      setSession(false);
+      void say(V.cloudLimit(heardRef.current), "error");
+      return;
+    }
     const key: StrKey =
       code === "not-allowed" || code === "service-not-allowed" || code === "NotAllowedError" ? "micDenied"
         : code === "network" || code === "offline" ? "micNetwork"
@@ -282,6 +300,17 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (key === "micNetwork") void say(V.offline(heardRef.current), "error");
   };
 
+  /**
+   * The language Sarvam listens in. Normally it finds the language itself ("auto"), but a short answer to the
+   * app's question ("ಹತ್ತು ಸಾವಿರ", "ಹೌದು") is too short for that: it came back as Hindi gibberish. So an answer
+   * is heard in the language of the conversation (Kannada, Tamil, Telugu, Marathi; Hindi and English are found fine).
+   */
+  const listenLang = useCallback((purpose: Awaiting = awaiting.current): ScreenLang | "auto" => {
+    if (!micAutoRef.current) return micLangRef.current;
+    const h = heardRef.current;
+    return purpose !== "command" && (h === "kn" || h === "ta" || h === "te" || h === "mr") ? h : "auto";
+  }, []);
+
   const startListening = useCallback(async (purpose: Awaiting = awaiting.current) => {
     if (listener.current) return;
     const g = bump();
@@ -290,6 +319,20 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     voiceMode.current = true;
     setNotice(null);
     setInterim("");
+    // The last thing she said came through the Echo Pod: hear the answer through the pod as well.
+    const pl = podTurn.current ? podLink() : null;
+    if (pl) {
+      setPhase("listening");
+      const ok = await pl.listen(purpose === "confirm" ? 5000 : 8000).catch(() => false);
+      if (g !== turnGen.current) { if (ok) pl.abort(); return; }
+      if (ok) {
+        const h: Listener = { stop: () => { setPhase("thinking"); pl.stop(); }, abort: () => pl.abort() };
+        listener.current = h;
+        podListener.current = h;
+        return;
+      }
+      podTurn.current = false; // the pod is gone: the phone mic takes over
+    }
     const l = micLangRef.current;
     // No internet: the website cannot listen (Chrome's recogniser is online only), but the Android app asks the
     // phone's own recogniser to work offline (its downloaded language pack). Sarvam is skipped: it needs the network.
@@ -307,7 +350,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         tone("listen");
         setPhase("listening");
         const endMs = lab.silenceMs !== LAB_DEFAULTS.silenceMs ? lab.silenceMs : plan().endMs;
-        const rec = await recordWithSarvamRealtime(micAutoRef.current ? "auto" : l, keys, {
+        const rec = await recordWithSarvamRealtime(listenLang(purpose), keys, {
           onPartial: (t) => { if (g === turnGen.current) setInterim(t); },
           onFinal: (text, audio, sttMs, engine, heard) => {
             if (g !== turnGen.current) return;
@@ -334,7 +377,7 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       try {
         tone("listen");
         setPhase("listening");
-        const rec = await recordWithSarvam(micAutoRef.current ? "auto" : l, keys, {
+        const rec = await recordWithSarvam(listenLang(purpose), keys, {
           onFinal: (text, audio, sttMs, heard) => {
             if (g !== turnGen.current) return;
             listener.current = null;
@@ -522,6 +565,26 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       saving.current = true;
       setSaveState("saving");
       const hd = p.hd;
+      const before = hd.id ? hhRef.current.find((x) => x.id === hd.id) : undefined;
+      if (before) {
+        try {
+          await db.households.update(before.id, { monthly_pay: hd.monthly_pay ?? before.monthly_pay, aliases: hd.aliases, agreed_tasks: hd.agreed_tasks, ...(hd.role ? { role: hd.role } : {}), ...(hd.collect ? { collect: true } : {}) });
+          ctxRef.current = { partyId: before.id, partyName: before.display_name, lang: lang(), at: Date.now() };
+        } catch {
+          saving.current = false;
+          setSaveState("failed");
+          void say((x) => P.saveFailed[x], "error");
+          return;
+        }
+        saving.current = false;
+        void markDraft(hd.id, "saved");
+        lastSaved.current = { id: before.id, at: Date.now() };
+        setPend(null);
+        setSaveState("saved");
+        setAwait("command");
+        await say(S.personUpdated(before.display_name, replyLangOf("")), "saved");
+        return;
+      }
       try {
         const h = newHousehold(hd.display_name, hd.monthly_pay ?? 0, {
           id: hd.id ?? uid("h"), ...(hd.aliases.length ? { aliases: hd.aliases } : {}), agreed_tasks: hd.agreed_tasks, allowed_leave_days: hd.allowed_leave_days,
@@ -605,11 +668,27 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   const completeHousehold = useCallback(async (input: HouseholdDraft) => {
     const hd = input.id ? input : { ...input, id: uid("h") };
     if (!hd.display_name) { setPend({ kind: "household", hd, readBack: null }); return ask((x) => P.askName[x], "name"); }
-    const existing = findParty(hd.display_name, hhRef.current);
-    if (existing && normalize(existing.name.replace(/\s+(ji|जी)$/i, "")) === normalize(hd.display_name.replace(/\s+(ji|जी)$/i, ""))) {
+    // The same person in any script ("Abhishek" = "अभिषेक" = "ಅಭಿಷೇಕ್") is never added twice.
+    const same = hhRef.current.find((h) => h.id !== hd.id && [h.display_name, ...h.aliases].some((n) => sameName(n, hd.display_name)));
+    if (same) {
+      // New details for someone already there ("Abhishek tenant hai, 10000 mahina"): update them, after her yes.
+      const rent = !!hd.collect || (!!same.collect && isEmployer(same));
+      const newPay = hd.monthly_pay != null && hd.monthly_pay > 0 && hd.monthly_pay !== same.monthly_pay;
+      if (newPay || (hd.collect && !same.collect)) {
+        const pay = hd.monthly_pay != null && hd.monthly_pay > 0 ? hd.monthly_pay : same.monthly_pay;
+        const upd: HouseholdDraft = {
+          id: same.id, display_name: same.display_name, monthly_pay: pay, agreed_tasks: rent ? [] : same.agreed_tasks, allowed_leave_days: same.allowed_leave_days,
+          aliases: [...new Set([...same.aliases, hd.display_name.toLowerCase(), ...hd.aliases])].filter((a) => a && a !== same.display_name.toLowerCase()),
+          role: hd.collect || isEmployer(same) ? "employer" : "person", ...(rent ? { collect: true } : {}),
+        };
+        const fn = personUpdateReadBack(same.display_name, pay, rent ? "rent" : "pay", replyLangOf(""));
+        setPend({ kind: "household", hd: upd, readBack: fn });
+        confirmRetries.current = 0;
+        return ask(fn, "confirm");
+      }
       setPend(null);
       setAwait("command");
-      return exists(existing.id, existing.name);
+      return exists(same.id, same.display_name);
     }
     if (hd.monthly_pay == null) { setPend({ kind: "household", hd, readBack: null }); return ask((x) => P.askPay[x], "pay"); }
     const fn: PhraseFn = householdReadBack(hd.display_name, hd.monthly_pay, replyLangOf(""));
@@ -671,8 +750,24 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   // ---------------------------------------------------------------- the agent (Sarvam tool calling)
 
   /** What the agent is told: her people and customers with what they owe, her work, the entry on screen. */
-  const agentState = async (): Promise<AgentState> => {
-    const [worker, jobs, ledger] = await Promise.all([getWorker(), db.services.toArray(), db.ledger.toArray()]);
+  const loadDiary = async (): Promise<Diary> => {
+    const [entries, payments, jobs, ledger] = await Promise.all([db.entries.toArray(), db.payments.toArray(), db.services.toArray(), db.ledger.toArray()]);
+    return { households: hhRef.current, entries, payments, jobs, ledger };
+  };
+  /** The facts the agent was given this turn (its answer is checked against them). */
+  const factsRef = useRef<Facts | null>(null);
+  const diaryRef = useRef<Diary | null>(null);
+
+  /** The same money for the same person already written that day: say so before the read-back. */
+  const warnIfWritten = async (who: { householdId?: string | null; name?: string | null }, amount: number | null, date: string, shown: string | null) => {
+    if (!amount || !shown) return;
+    const dup = savedToday(await loadDiary(), fromIso(date), who, amount);
+    if (dup.length) await say(alreadyWritten(shown, amount, heardRef.current), "info");
+  };
+
+  const agentState = async (text = ""): Promise<AgentState> => {
+    const [worker, diary] = await Promise.all([getWorker(), loadDiary()]);
+    const { jobs, ledger } = diary;
     const hh = hhRef.current;
     const owes = hh.filter((h) => !isEmployer(h)).map((h) => ({ partyId: h.id, left: toPayFor(ledger.filter((r) => r.party_id === h.id), h.id).left })).filter((o) => o.left > 0);
     const p = pendingRef.current;
@@ -680,13 +775,20 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       : p?.ledger ? describeStep({ kind: "ledger", money: p.ledger.kind, partyId: p.ledger.party_id, partyName: p.ledger.party_name, amount: p.ledger.amount, date: p.ledger.date, label: p.ledger.label })
       : p?.draft ? describeStep({ kind: "entry", householdId: null, guess: hh.find((h) => h.id === p.draft!.household_id)?.display_name ?? p.draft.household_guess, type: p.draft.type ?? "work", amount: p.draft.amount, tasks: p.draft.tasks, date: p.draft.date })
       : p?.salary ? `money_received ${hh.find((h) => h.id === p.salary!.household_id)?.display_name ?? "?"} ₹${p.salary.amount}`
-      : p?.hd ? `add_person ${p.hd.display_name}` : null;
+      : p?.hd ? describeStep({ kind: "add", name: p.hd.display_name, role: p.hd.role ?? "employer", collect: !!p.hd.collect, monthly: p.hd.monthly_pay }) : null;
     const fresh = ctxRef.current.at && Date.now() - ctxRef.current.at < 10 * 60 * 1000;
+    const lastParty = fresh ? ctxRef.current.partyName ?? null : null;
+    const pendingParty = p?.salary ? hh.find((h) => h.id === p.salary!.household_id)?.display_name ?? null
+      : p?.ledger?.party_name ?? p?.batch?.rows[0]?.name ?? (p?.draft ? hh.find((h) => h.id === p.draft!.household_id)?.display_name ?? p.draft.household_guess : null) ?? p?.hd?.display_name ?? null;
+    const today = new Date();
+    const facts = diaryFacts(diary, today, { text, lastParty, pendingParty });
+    factsRef.current = facts;
+    diaryRef.current = diary;
     return {
-      today: new Date(), households: hh, owes, engines: enginesOf(worker), pending: pend,
+      today, households: hh, owes, engines: enginesOf(worker), pending: pend,
       customers: creditByCustomer(jobs).map((c) => ({ name: c.name, left: c.left })),
       history: historyRef.current.slice(0, -1), // her sentence itself goes as the user message
-      lastParty: fresh ? ctxRef.current.partyName ?? null : null,
+      lastParty, facts: facts.text, lang: heardRef.current,
     };
   };
 
@@ -713,13 +815,16 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     if (OFFLINE() || labControls().llm === "off") return false;
     const keys = await getKeys();
     if (!keys.sarvam || g !== turnGen.current) return g !== turnGen.current;
-    const state = await agentState();
-    const r = await agentPlan(text, state, keys);
+    const state = await agentState(text);
+    const r = await agentDecide(text, state, keys, diaryRef.current);
     if (g !== turnGen.current) return true; // she moved on while we waited
     if (!r) return false; // no answer in time: the rules read it
     agentTried.current = true;
-    const steps = planSteps(r.actions, text, state);
-    if (!steps.length || steps[0].kind === "none") return false; // side talk or unclear: the rules (and "not understood") as before
+    const steps = r.steps;
+    // Side talk or unclear: the rules (and "not understood") as before. A greeting or "what can you do" is answered.
+    if (!steps.length || (steps[0].kind === "none" && steps[0].why !== "greeting" && steps[0].why !== "help")) return false;
+    // The app asked something ("how much a month?") and did not get it: the rules ask again. A "hello" is no answer.
+    if (steps[0].kind === "none" && state.pending && awaiting.current !== "command") return false;
     // The entry on screen proposed again unchanged ("haan Ramesh ka 500 likh do"): that is her yes, or a plain
     // repeat. Never read the same sentence back again (it sounded like the app repeating itself).
     if (state.pending && steps.length === 1 && describeStep(steps[0]) === state.pending) {
@@ -771,25 +876,28 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
           ask: st.charged == null && st.received == null ? (st.credit ? "charged" : "received") : undefined,
         };
         if (st.name) ctxRef.current = { ...ctxRef.current, partyId: null, partyName: st.name, at: Date.now() };
+        if (!p?.batch) await warnIfWritten({ name: st.name }, st.charged ?? st.received, st.date, st.name);
         await reviewBatch(batch);
         return true;
       }
       case "entry": {
         const tasks = st.type === "work" ? findTasks([text, ...st.tasks].join(" ")) : [];
+        if (!p?.draft && st.amount && st.householdId) await warnIfWritten({ householdId: st.householdId }, st.amount, st.date, hhRef.current.find((h) => h.id === st.householdId)?.display_name ?? null);
         await completeDraft({ ...(p?.draft?.id ? { id: p.draft.id } : {}), household_id: st.householdId, household_guess: st.guess, date: st.date, type: st.type, tasks, amount: st.amount, raw_text: text, confidence: 0.9 });
         return true;
       }
       case "salary": {
         const h = hhRef.current.find((x) => x.id === st.householdId);
         if (!h) return false;
-        let amount = st.amount;
-        if (amount == null) { // "tankhwah mil gayi": what was due this month
-          const month = st.date.slice(0, 7);
-          amount = computePayday(h, await householdMonthEntries(h.id, month), month, await householdMonthPayments(h.id, month)).pending || null;
-        }
+        const month = st.date.slice(0, 7);
+        // What was still due this month before this money (advances and earlier payments counted)
+        const pd = computePayday(h, await householdMonthEntries(h.id, month), month, await householdMonthPayments(h.id, month));
+        const amount = st.amount ?? (pd.pending || null); // "tankhwah mil gayi": what was due
         if (!amount) return false;
-        const sd: SalaryDraft = { id: p?.salary?.id ?? uid("s"), household_id: h.id, pay_month: st.date.slice(0, 7), amount, date: st.date };
-        const fn = agentSay.moneyIn({ h, name: h.display_name }, amount, !!h.collect, lng);
+        const sd: SalaryDraft = { id: p?.salary?.id ?? uid("s"), household_id: h.id, pay_month: month, amount, date: st.date };
+        if (!p?.salary) await warnIfWritten({ householdId: h.id }, amount, st.date, h.display_name);
+        // Set against what was due: "₹2,800 baaki tha, ₹200 zyada mile" / "₹800 abhi baaki rahega"
+        const fn = pd.monthly_pay > 0 ? paymentReadBack({ h, name: h.display_name }, amount, pd.pending, !!h.collect, lng) : agentSay.moneyIn({ h, name: h.display_name }, amount, !!h.collect, lng);
         setPend({ kind: "salary", salary: sd, readBack: fn });
         ctxRef.current = { ...ctxRef.current, partyId: h.id, partyName: h.display_name, at: Date.now() };
         confirmRetries.current = 0;
@@ -797,14 +905,31 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         return true;
       }
       case "ledger": {
+        if (!p?.ledger) await warnIfWritten({ householdId: st.partyId, name: st.partyName }, st.amount, st.date, st.partyName);
         await completeLedger({ id: p?.ledger?.id ?? uid("l"), kind: st.money, party_id: st.partyId, party_name: st.partyName, amount: st.amount, date: st.date, label: st.label, settles: undefined as unknown as null, raw_text: text, language: lng });
         return true;
       }
       case "add": {
-        await completeHousehold({ display_name: st.name ?? "", aliases: [], monthly_pay: st.role === "person" ? 0 : st.monthly, agreed_tasks: [], allowed_leave_days: 2, role: st.role, ...(st.collect ? { collect: true } : {}) });
+        await completeHousehold({ ...(p?.hd?.id ? { id: p.hd.id } : {}), display_name: st.name ?? "", aliases: st.aliases ?? [], monthly_pay: st.role === "person" ? 0 : st.monthly, agreed_tasks: [], allowed_leave_days: 2, role: st.role, ...(st.collect ? { collect: true } : {}) });
         return true;
       }
       case "ask": return answerAsk(st);
+      case "answer": {
+        if (st.partyName) ctxRef.current = { ...ctxRef.current, partyId: st.partyId, partyName: st.partyName, at: Date.now() };
+        // Every amount must come from her records (or be a simple difference of two): else the app's own answer.
+        const check = factsRef.current ? checkAnswer(`${st.reply} ${st.english} ${st.hinglish ?? ""}`, factsRef.current, text) : { ok: false, unknown: [] };
+        if (!check.ok) {
+          console.info("[agent] answer not used: amounts not in her records", check.unknown);
+          if (st.partyId || st.customer || st.partyName) return answerAsk({ kind: "ask", partyId: st.partyId, partyName: st.partyName, customer: st.customer, about: "summary", period: null });
+          return false;
+        }
+        voiceMode.current = false;
+        await say(spokenAnswer(st, lng), "answer", "llm");
+        // An entry still waiting for her yes: ask again after answering.
+        const w = pendingRef.current;
+        if (w?.readBack && awaiting.current === "confirm") await ask(w.readBack, "confirm");
+        return true;
+      }
       case "day": {
         const es = await entriesBetween(st.date, st.date);
         await say((x) => todayPhrase(es, hhRef.current, x, st.date, new Date()), "answer", "llm");
@@ -840,7 +965,18 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         await cancelPending();
         return true;
       }
-      case "none": return false;
+      case "none": {
+        if (st.why === "greeting") {
+          voiceMode.current = sessionRef.current;
+          await say(V.greeting(lng, /thank|shukriya|dhanya|धन्यवाद|शुक्रिया|ಧನ್ಯವಾದ|நன்றி|ధన్యవాదాలు|థాంక్స్/i.test(text)), "answer");
+          return true;
+        }
+        if (st.why === "help") {
+          await say(V.help(lng, { draft: !!pendingRef.current, name: hhRef.current.find((h) => isEmployer(h))?.display_name ?? "Sharma ji" }), "answer");
+          return true;
+        }
+        return false;
+      }
     }
   };
 
@@ -865,15 +1001,34 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     }
     const h = st.partyId ? hhRef.current.find((x) => x.id === st.partyId) : undefined;
     const emp = !!h && isEmployer(h);
+    // Udhaar in the credit book under this person's name (any script): that is what they owe her, unless she
+    // asked about something else (what she owes, spent, received).
+    const credit = h ? book.find((c) => [h.display_name, ...h.aliases].some((n) => sameName(n, c.name))) : undefined;
+    if (h && credit && credit.given > 0 && !emp && st.about !== "i_owe" && st.about !== "spent" && st.about !== "received" && st.about !== "advance") {
+      ctxRef.current = { ...ctxRef.current, partyId: h.id, partyName: h.display_name, at: Date.now() };
+      voiceMode.current = false;
+      await say(CR.owes(h.display_name, credit.given, credit.paid, lng), "answer", "llm");
+      return true;
+    }
     const measure: Measure = st.about === "i_owe" ? "to_pay" : st.about === "spent" ? "paid_out" : st.about === "advance" ? "advance_in"
       : st.about === "received" ? (emp ? "salary_received" : "paid_out") : emp ? "balance_due" : "to_pay";
     const prev = new Date(today.getFullYear(), today.getMonth() - 1, 1);
     const period = st.period === "this_month" ? monthKey(today) : st.period === "last_month" ? monthKey(prev) : "";
     const a = await answerMoney({ measure, partyId: h?.id ?? null, partyName: h?.display_name ?? null, period, periodGiven: !!st.period }, hhRef.current, today, lng);
+    // "Abhishek ka kitna hua?" about someone with nothing either way: say so, not "nothing to give Abhishek".
+    if (h && !emp && measure === "to_pay" && st.about !== "i_owe" && !a.ctx.figure) {
+      ctxRef.current = { ...ctxRef.current, partyId: h.id, partyName: h.display_name, at: Date.now() };
+      voiceMode.current = false;
+      await say(CR.owes(h.display_name, credit?.given ?? 0, credit?.paid ?? 0, lng), "answer", "llm");
+      return true;
+    }
     ctxRef.current = a.ctx;
     setInsight(a.insight);
     voiceMode.current = false;
     await say(a.phrase, "answer", "llm");
+    // A tenant / workplace with udhaar as well: that is part of "how much", so it is said too.
+    const general = st.about !== "i_owe" && st.about !== "spent" && st.about !== "received" && st.about !== "advance";
+    if (h && emp && general && credit && credit.given > credit.paid) await say(CR.owes(h.display_name, credit.given, credit.paid, lng), "answer", "llm");
     return true;
   };
 
@@ -991,8 +1146,16 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         }
         setInsight(a.insight);
         voiceMode.current = false;
+        // Same as the agent's answer: someone's udhaar in the credit book (any script) is part of "how much".
+        const who = r.partyId && !a.candidates ? hhRef.current.find((x) => x.id === r.partyId) : undefined;
+        const cr = who ? creditByCustomer(await db.services.toArray()).find((c) => [who.display_name, ...who.aliases].some((n) => sameName(n, c.name))) : undefined;
+        if (who && cr && cr.given > 0 && !isEmployer(who) && r.measure === "to_pay" && !a.ctx.figure) {
+          await say(CR.owes(who.display_name, cr.given, cr.paid, lng), "answer");
+          return true;
+        }
         const withNote: PhraseFn = note ? (x) => { const ph = a.phrase(x); return { ...ph, display: `${ph.display} ${note[x]}`, en: `${ph.en ?? ph.display} ${note.en}` }; } : a.phrase;
         await say(withNote, "answer");
+        if (who && cr && cr.given > cr.paid && isEmployer(who) && r.measure === "balance_due") await say(CR.owes(who.display_name, cr.given, cr.paid, lng), "answer");
         return true;
       }
       case "check_party": {
@@ -1103,7 +1266,10 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
 
     if (saving.current) {setPhase("idle");return;}
     const cmd = parseCommand(text, voiceHouseholds());
-    if (cmd) { await runCommand(cmd, g); return; }
+    // "thank you" while an entry waits for her yes is about that entry: the conversation reads it.
+    // "baad mein" (later) when the app asked for an amount is that answer, not "pause".
+    const answersQuestion = !!pendingRef.current && ((cmd?.kind === "greeting") || (cmd?.kind === "pause" && (awaiting.current === "pay" || awaiting.current === "amount")));
+    if (cmd && !answersQuestion) { await runCommand(cmd, g); return; }
     if (choicesRef.current.length) {
       const options=choicesRef.current;
       const spokenOrdinal: Record<string, number> = { "ಮೊದಲನೆಯದು": 0, "ಮೊದಲ": 0, "ಎರಡನೆಯದು": 1, "ಮೂರನೆಯದು": 2, "முதல்": 0, "முதலாவது": 0, "இரண்டாவது": 1, "மூன்றாவது": 2, "మొదటిది": 0, "మొదటి": 0, "రెండవది": 1, "మూడవది": 2, pehla: 0, pahla: 0, pehle: 0, first: 0, "पहला": 0, "पहिला": 0, ek: 0, doosra: 1, dusra: 1, second: 1, "दूसरा": 1, "दुसरा": 1, teesra: 2, tisra: 2, third: 2, "तीसरा": 2, "तिसरा": 2 };
@@ -1114,11 +1280,50 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       const choice=options[ordinal] ?? (matching.length===1?matching[0]:null);
       if(choice) { offer([]); if (choice.run) { await choice.run(); return; } await say(choice.phrase,"answer"); return; }
       if(answerYesNo(text)==="cancel") {offer([]);await say(x=>P.cancelled[x],"info");return;}
-      if(!isQuestion(text)) { await failed(); return; }
+      const only = options.length === 1 ? options[0] : null;
+      if (only && (answerYesNo(text) === "yes" || OPEN_IT.test(text.trim()))) { offer([]); if (only.run) { await only.run(); return; } await say(only.phrase, "answer"); return; }
+      if (text.trim().split(/\s+/).length <= 2 && !isQuestion(text)) { await failed(); return; }
     }
     offer([]);
     if (await agentTurn(text, g, source)) return;
+    // Without the model (offline, or no answer in time), the rules do the same things it would:
+    // "Abhishek tenant hai, 10000 mahina": the monthly amount of someone already in her diary (read back first).
+    const monthly = !pendingRef.current || !plainAnswer(text) ? monthlyRequest(text, hhRef.current, creditByCustomer(await db.services.toArray()).map((c) => ({ name: c.name }))) : null;
+    if (g !== turnGen.current) return;
+    if (monthly) {
+      const engines = enginesOf(await getWorker());
+      if (g !== turnGen.current) return;
+      sourceRef.current = source;
+      agentQueue.current = [];
+      await runStep({ ...addStep(monthly.partyName, monthly.rent ? "tenant_or_student" : null, monthly.monthly, engines), aliases: monthly.aliases ?? [] }, text, true);
+      return;
+    }
+    // "Naveen ka kitna hua?", "ನವೀನ್ದು ಎಷ್ಟಾಯ್ತು?" about a customer or a person: everything with them (udhaar
+    // included), not a guess from today's jobs. Workplaces and tenants keep their own detailed answers below.
+    if (!pendingRef.current && HOW_MUCH.test(text)) {
+      const jobs = await db.services.toArray();
+      if (g !== turnGen.current) return;
+      const who = personIn(text, hhRef.current, creditByCustomer(jobs).map((c) => ({ name: c.name })));
+      const h = who && "partyId" in who ? hhRef.current.find((x) => x.id === who.partyId) : undefined;
+      if (who && (!h || !isEmployer(h))) {
+        sourceRef.current = source;
+        await answerAsk({ kind: "ask", partyId: h?.id ?? null, partyName: h?.display_name ?? null, customer: "customer" in who ? who.customer : null,
+          about: oweDirection(text) === "i_owe" ? "i_owe" : "summary", period: null });
+        return;
+      }
+    }
     if (await creditTurn(text, g, source)) return;
+    // "Sharma ji ka record banao" with no model (offline, no answer in time): add them, asking what is missing.
+    // Not while an entry waits for her answer: that entry comes first (and the rules read the rest).
+    const asked = !pendingRef.current || !plainAnswer(text) ? addRequest(text) : null;
+    if (asked) {
+      const engines = enginesOf(await getWorker());
+      if (g !== turnGen.current) return;
+      sourceRef.current = source;
+      agentQueue.current = [];
+      await runStep({ ...addStep(asked.name, null, null, engines), aliases: asked.aliases }, text, true);
+      return;
+    }
     // A plain yes / no to the entry on screen ("save it", "likh do") is never a new command ("save" = add a house).
     const plainYes = !!pendingRef.current && text.trim().split(/\s+/).length <= 4 && answerYesNo(text) != null;
     if (!plainYes && (await understand(text, g, source))) return;
@@ -1408,6 +1613,10 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
       case "help":
         await say(V.help(l, { draft: !!pendingRef.current, name: hhRef.current.find((h) => isEmployer(h))?.display_name ?? "Sharma ji" }), "answer");
         return;
+      case "greeting":
+        voiceMode.current = sessionRef.current;
+        await say(V.greeting(l, c.thanks), "answer");
+        return;
       case "language":
         micLangRef.current = c.lang;
         setMicLang(c.lang);
@@ -1430,12 +1639,14 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   /** Speak button: one tap starts a hands-free session; a second tap stops listening. Tapping while it speaks stops the voice and listens. */
   const toggleMic = useCallback(() => {
     if (phaseRef.current === "listening") return stopListening();
+    podTurn.current = false; // she tapped the phone: listen with the phone
     if (!sessionRef.current) setSession(true);
     void startListening(pendingRef.current ? awaiting.current : "command");
   }, [startListening, stopListening]);
 
   const submitText = useCallback((text: string) => {
     const g = bump();
+    podTurn.current = false;
     setSession(false); // typing means hands-free is off
     listener.current?.abort();
     listener.current = null;
@@ -1449,9 +1660,15 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
    * like words spoken to the phone. `showPhase` lets the pod show "listening" / "thinking" on screen.
    */
   const submitVoice = useCallback((text: string, meta: TurnMeta = {}) => {
+    // The pod heard nothing, but the app has moved on (it is answering an earlier sentence): that answer is newer
+    // than this empty listen, so it is not cut off. (A press just after a listen ended used to do that.)
+    // ("thinking" with a listener still open is her own "done speaking" tap on an empty listen: that one is handled.)
+    if (!text.trim() && meta.engine?.startsWith("pod") && (phaseRef.current === "speaking" || (phaseRef.current === "thinking" && !listener.current))) return;
     const g = bump();
     listener.current?.abort();
     listener.current = null;
+    // Spoken into the Echo Pod: a question that follows is answered through the pod (see startListening).
+    if (meta.engine?.startsWith("pod")) { podTurn.current = true; voiceMode.current = true; }
     stopSpeaking();
     setNotice(null);
     setPhase("thinking");
@@ -1459,6 +1676,8 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
   }, [handle]);
   const showPhase = useCallback((p: Phase) => {
     if (p === "listening") { bump(); listener.current?.abort(); listener.current = null; stopSpeaking(); }
+    // The pod stopped listening (heard her, or gave up): its slot is free for the next listen.
+    else if (listener.current && listener.current === podListener.current) { listener.current = null; podListener.current = null; }
     setPhase(p);
   }, []);
 
@@ -1535,8 +1754,33 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
     void say((x) => P.welcome[x], "info");
   }, [say]);
 
+  // Test lab: the laptop check (tools/app_check.py, over USB) types sentences and reads what the app understood.
+  // Only while test mode is on. It never saves by itself: the check cancels every entry it opens.
+  useEffect(() => {
+    const w = window as unknown as { __mhTest?: unknown };
+    const set = () => {
+      if (!getLab().enabled) { delete w.__mhTest; return; }
+      w.__mhTest = {
+        say: (text: string) => submitText(text),
+        cancel: () => { if (pendingRef.current) void cancelPending(); },
+        mute: (m: boolean) => setSpeechMuted(m),
+        // the laptop check can run without the model (the offline rules only; no Sarvam calls)
+        model: (on: boolean) => setLab({ llm: on ? "auto" : "off" }),
+        // the agent's evaluation sets against the real model (spends a few Sarvam calls: ask first)
+        agentEval: async (opts?: { only?: string; sets?: ("think" | "actions")[] }) => (await import("./lib/agentEvalRun")).runAgentEval(await getKeys(), opts),
+        snapshot: () => ({
+          phase: phaseRef.current, awaiting: awaiting.current, history: historyRef.current,
+          pending: pendingRef.current ? JSON.parse(JSON.stringify(pendingRef.current)) : null,
+        }),
+      };
+    };
+    set();
+    const off = onLabChange(set);
+    return () => { off(); delete w.__mhTest; };
+  }, [submitText, cancelPending]);
+
   return {
-    choices, micLang, micAuto, chooseMicLang,
+    choices, micLang, micAuto, chooseMicLang, listenLang,
     editBatch:(batch:ServiceBatch,read=false)=>{if(saving.current)return;interrupt();offer([]);void reviewBatch(batch,read);},
     phase, interim, turns, pending, lastAnswer, awaiting: awaitingState, voice, saveState, notice, setNotice,
     toggleMic, submitText, submitVoice, showPhase, confirmPending, cancelPending, welcome, say, interrupt, replay, startDraft, patchDraft,

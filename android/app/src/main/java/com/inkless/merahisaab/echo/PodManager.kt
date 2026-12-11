@@ -50,6 +50,8 @@ data class PodStatus(
     val playing: Boolean = false,
     val firmware: Int = 0,
     val volume: Int = 35,
+    /** The pod's battery is empty and it is switching itself off (firmware 6). */
+    val emptyOff: Boolean = false,
 ) {
     companion object {
         fun parse(v: ByteArray): PodStatus {
@@ -64,6 +66,7 @@ data class PodStatus(
                 playing = flags and 32 != 0,
                 firmware = if (v.size > 2) v[2].toInt() and 0xFF else 0,
                 volume = if (v.size > 3) v[3].toInt() and 0xFF else 35,
+                emptyOff = flags and 128 != 0,
             )
         }
     }
@@ -127,9 +130,9 @@ class PodManager(private val context: Context) {
     private var lastEventCounter = -1
     @Volatile private var mtu = 23
 
-    /** Settings the app wants on the pod; pushed on every (re)connect. */
-    @Volatile var desiredSpeakerMode = false
-    @Volatile var desiredVolume = 35
+    /** Settings the app wants on the pod; pushed on every (re)connect (EchoPlugin loads the saved ones). */
+    @Volatile var desiredSpeakerMode = true
+    @Volatile var desiredVolume = 70
 
     val isConnected: Boolean get() = _state.value is PodState.Connected
     val status: PodStatus? get() = (_state.value as? PodState.Connected)?.status
@@ -302,12 +305,17 @@ class PodManager(private val context: Context) {
     /** Mic on for a follow-up question (one soft tick on the pod). */
     fun listen() { audioBusy("listen", true); writeControl(0x19) }
     fun stopListening() { writeControl(0x1A); audioBusy("listen", false) }
+    /** Answer to a click on the pod: mic on (1 buzz) / off (2 buzzes). */
+    fun startMic() { audioBusy("click", true); writeControl(0x01) }
+    fun stopMic() { writeControl(0x02); audioBusy("click", false) }
 
-    // Battery: the fast Bluetooth connection (7.5 ms) is only needed while audio flows. The rest of the time a
-    // relaxed one (~50 ms) keeps the button and status working at a fraction of the pod's power.
+    // Battery: the fast Bluetooth connection (7.5 ms) is only needed while audio flows. The rest of the time
+    // Android's low-power one (~100-125 ms, the pod may skip 2 of 3 slots) keeps the button and status working
+    // at a fraction of the pod's power: a press still reaches the phone within ~0.1 s. (With the phone keeping
+    // the link all night, Pod #2's battery ran flat by morning on the old ~50 ms setting.)
     private val audioReasons = java.util.Collections.synchronizedSet(HashSet<String>())
     private val relax = Runnable {
-        if (audioReasons.isEmpty()) runCatching { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) }
+        if (audioReasons.isEmpty()) runCatching { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER) }
     }
 
     fun audioBusy(reason: String, on: Boolean) {
@@ -516,6 +524,9 @@ class PodManager(private val context: Context) {
                 if (!g.requestMtu(247)) g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 clearOps()
+                // A listen cut off by the disconnect never says "done": don't carry it into the next connection,
+                // where it would keep the fast (battery-hungry) link on for good.
+                audioReasons.clear()
                 if (wantConnected) {
                     _state.value = PodState.Connecting(name)
                     // Look for the pod again; reconnects as soon as it's back in range.

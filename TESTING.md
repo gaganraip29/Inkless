@@ -12,6 +12,12 @@ No API keys or environment variables are needed for anything on this page.
 
 The script prints `ALL CHECKS PASSED` at the end, or stops at the first failure. Docker checks are skipped if `docker` is not installed (`SKIP_DOCKER=1` skips them on purpose).
 
+## 1a. Phone + Echo Pod + agent, from the laptop
+
+The full guide is [docs/TEST-GUIDE.md](docs/TEST-GUIDE.md). In short, with the phone on USB and the app open:
+`python scripts/app_check.py --pod` (phone, app, login, pod), `--agent` (does it understand free sentences),
+`--test-mode on` + `--pull DIR` (keep and copy every recording), then `python scripts/field_report.py DIR` for accuracy numbers.
+
 ## 1b. Test lab on a phone (real voices)
 
 Settings → Advanced → 🧪 Test lab (or open `#/lab`). Turn on test mode, speak to the app (or turn on the reading script and read its sentences), then review each turn: play it, mark heard / understood right or wrong, type the real words, re-run other engines, and export a ZIP with a CSV of every turn. Details in the README, "Test lab".

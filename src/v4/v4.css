@@ -626,6 +626,11 @@ button.v4-cal-day:disabled { cursor: default; }
 .pod-panel .pod-status { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 1.05rem; margin: 12px 0; }
 .pod-panel .pod-speech { font-size: 1.1rem; margin: 8px 0; }
 .pod-panel .pod-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.pod-panel .pod-speaker { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; align-items: flex-start; }
+.pod-panel .pod-switch { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; min-height: 44px; }
+.pod-panel .pod-switch input { width: 22px; height: 22px; }
+.pod-panel .pod-volume { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 320px; }
+.pod-panel .pod-volume input { width: 100%; min-height: 32px; }
 .pod-panel .pod-found .v4-link { width: 100%; justify-content: flex-start; min-height: 48px; }
 .pod-panel .pod-error { color: var(--alert); }
 .pod-panel .pod-help { padding-left: 18px; }
