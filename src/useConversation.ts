@@ -1711,10 +1711,21 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
           setInsight(null);
         await say((x) => paydayPhrase(h, pd, x), "answer", r.via);
         } else {
+          // A name that is not in her diary ("Sharma ji ne 5000 tankhwah di"): ask about that person, never a total of nobody.
+          const named = guessName(text);
+          if (named && !hhRef.current.some((h) => [h.display_name, ...h.aliases].some((n) => sameName(n, named)))) {
+            const fn = R.notSavedWork(named, heardRef.current);
+            offer([{ label: `＋ ${named}`, phrase: fn, run: async () => { await completeHousehold({ display_name: named, aliases: [], monthly_pay: null, agreed_tasks: [], allowed_leave_days: 2 }); } }]);
+            setInsight(null);
+            await say(fn, "answer", r.via);
+            voiceMode.current = false;
+            return;
+          }
           const real = hhRef.current.filter((h) => !h.demo && isEmployer(h)); // salary totals: employers only, never people she pays
           const list = real.length ? real : hhRef.current.filter(isEmployer); // demo balances never mix with real ones
           const items = list.map((h) => ({ h, p: computePayday(h, es, month, ps) }));
           setInsight(null);
+          if (!items.length) { await say(R.noEmployers(heardRef.current), "answer", r.via); voiceMode.current = false; return; }
         await say((x) => allTotalsPhrase(items, x), "answer", r.via);
         }
         voiceMode.current = false;

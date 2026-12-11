@@ -181,6 +181,30 @@ export const answers = {
     return reply((l, sp) => ({ en: `${name} is not in your diary yet.`, hi: sp ? `${name} आपकी डायरी में नहीं हैं।` : `${name} aapki diary mein nahi hain.`, mr: `${name} तुमच्या वहीत नाहीत.`, kn: `${name} ನಿಮ್ಮ ಡೈರಿಯಲ್ಲಿ ಇನ್ನೂ ಇಲ್ಲ.`, ta: `${name} உங்கள் டைரியில் இன்னும் இல்லை.`, te: `${name} మీ డైరీలో ఇంకా లేరు.` }[l]), lang);
   },
 
+  /** Salary or a total for someone not saved: "Sharma ji ne 5000 tankhwah di" with no Sharma ji. */
+  notSavedWork(name: string, lang: L): PhraseFn {
+    return reply((l, sp) => ({
+      en: `${name} is not in your diary yet. Do you work at their house? Shall I add them?`,
+      hi: sp ? `${name} अभी आपकी डायरी में नहीं हैं। क्या आप उनके घर काम करती हैं? जोड़ दूँ?` : `${name} abhi aapki diary mein nahi hain. Kya aap unke ghar kaam karti hain? Jod doon?`,
+      mr: `${name} अजून तुमच्या वहीत नाहीत. तुम्ही त्यांच्या घरी काम करता का? जोडू का?`,
+      kn: `${name} ಇನ್ನೂ ನಿಮ್ಮ ಪುಸ್ತಕದಲ್ಲಿ ಇಲ್ಲ. ನೀವು ಅವರ ಮನೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತೀರಾ? ಸೇರಿಸಲೇ?`,
+      ta: `${name} இன்னும் உங்கள் கணக்கில் இல்லை. நீங்கள் அவர் வீட்டில் வேலை செய்கிறீர்களா? சேர்க்கவா?`,
+      te: `${name} ఇంకా మీ పుస్తకంలో లేరు. మీరు వారి ఇంట్లో పని చేస్తారా? చేర్చనా?`,
+    }[l]), lang);
+  },
+
+  /** A salary total with no house she works for saved yet: never ". Kul: ₹0.". */
+  noEmployers(lang: L): PhraseFn {
+    return reply((l, sp) => ({
+      en: "No house you work for is in your diary yet. To add one, say: 'New house, Sharma ji, 3000 a month'.",
+      hi: sp ? "अभी आपकी डायरी में कोई घर नहीं है जहाँ आप काम करती हैं। जोड़ने के लिए बोलिए: नया घर, शर्मा जी, तीन हज़ार महीना।" : "Abhi aapki diary mein koi ghar nahi hai jahan aap kaam karti hain. Jodne ke liye boliye: 'Naya ghar, Sharma ji, 3000 mahina'.",
+      mr: "अजून तुमच्या वहीत तुम्ही काम करता असे कोणतेही घर नाही. जोडण्यासाठी सांगा: नवीन घर, शर्मा जी, तीन हजार महिना.",
+      kn: "ನೀವು ಕೆಲಸ ಮಾಡುವ ಯಾವ ಮನೆಯೂ ಇನ್ನೂ ಪುಸ್ತಕದಲ್ಲಿ ಇಲ್ಲ. ಸೇರಿಸಲು ಹೇಳಿ: ಹೊಸ ಮನೆ, ಶರ್ಮಾ ಜೀ, ತಿಂಗಳಿಗೆ ಮೂರು ಸಾವಿರ.",
+      ta: "நீங்கள் வேலை செய்யும் எந்த வீடும் இன்னும் கணக்கில் இல்லை. சேர்க்க சொல்லுங்கள்: புது வீடு, சர்மா ஜி, மாதம் மூவாயிரம்.",
+      te: "మీరు పని చేసే ఏ ఇల్లూ ఇంకా పుస్తకంలో లేదు. చేర్చడానికి చెప్పండి: కొత్త ఇల్లు, శర్మ జీ, నెలకు మూడు వేలు.",
+    }[l]), lang);
+  },
+
   whose(lang: L): PhraseFn {
     return reply((l, sp) => ({ en: "Whose account? Say the name.", hi: sp ? "किसका हिसाब? नाम बोलिए।" : "Kiska hisaab? Naam boliye.", mr: "कोणाचा हिशोब? नाव सांगा.", kn: "ಯಾರ ಲೆಕ್ಕ? ಹೆಸರು ಹೇಳಿ.", ta: "யாருடைய கணக்கு? பெயரைச் சொல்லுங்கள்.", te: "ఎవరి లెక్క? పేరు చెప్పండి." }[l]), lang);
   },
