@@ -85,6 +85,15 @@ export interface SalaryDraft {
   date: string;
 }
 
+/**
+ * Her answer to a read-back that is not a plain yes: only a work entry (a draft) can be corrected word by word.
+ * A new house, salary, money to pay or a credit-book entry: "no" drops it, anything else asks again.
+ */
+export function readBackNext(p: Pick<Pending, "kind" | "draft">, yn: string | null): "cancel" | "ask_again" | "correct" {
+  if (p.draft) return "correct";
+  return yn === "no" ? "cancel" : "ask_again";
+}
+
 export interface Pending {
   kind: "entry" | "household" | "services" | "ledger" | "salary";
   ledger?: LedgerDraft;
@@ -1356,10 +1365,9 @@ export function useConversation(spoken: Lang, households: Household[], scope = "
         if (confirmRetries.current >= 2) return leaveUnconfirmed();
         return ask(V.sideTalk(heardRef.current), "confirm");
       }
-      if (p.kind === "household") {
-        if (yn === "no") return cancelPending();
-        return ask((x) => P.repeatConfirm[x], "confirm");
-      }
+      const next = readBackNext(p, yn);
+      if (next === "cancel") return cancelPending();
+      if (next === "ask_again") return ask(p.kind === "household" || !p.readBack ? (x) => P.repeatConfirm[x] : p.readBack, "confirm");
       const corr = applyCorrection(text, p.draft!, ctx);
       if (corr) return completeDraft(corr.draft); // re-read with the corrected field (same draft id)
       if (yn === "no") { correctionAsks.current = 0; return ask((x) => P.askWhat[x], "correction"); }
