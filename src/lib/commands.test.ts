@@ -38,3 +38,19 @@ describe("requests are never mistaken for commands", () => {
     expect(resolve("Sharma ji ka kitna hua?", ps, {})).toMatchObject({ kind: "lookup", measure: "balance_due" });
   });
 });
+
+describe("greetings and thanks", () => {
+  it("answers hello / how are you / thank you in any language, without a lookup", () => {
+    for (const t of ["Hi, how are you?", "hello", "namaste ji", "kaise ho aap", "kya haal hai", "नमस्ते", "आप कैसे हो", "good morning didi", "ನಮಸ್ಕಾರ", "வணக்கம்", "నమస్కారం"]) {
+      expect(parseCommand(t), t).toEqual({ kind: "greeting", thanks: false });
+    }
+    for (const t of ["thank you", "thanks a lot".replace(" a lot", ""), "shukriya", "धन्यवाद", "thank you so much", "ok thanks"]) {
+      expect(parseCommand(t), t).toEqual({ kind: "greeting", thanks: true });
+    }
+  });
+  it("is never a greeting when there is a request in it", () => {
+    for (const t of ["how much does Sharma ji owe", "hello Ramesh ne 500 diye", "theek hai", "haan", "kya hai", "Sharma ji kaise", "how much"]) {
+      expect(parseCommand(t, ps)?.kind, t).not.toBe("greeting");
+    }
+  });
+});

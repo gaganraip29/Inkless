@@ -143,10 +143,10 @@ describe("the read-back says what he owed", () => {
 describe("monthly pay says what was due", () => {
   const h = { id: "h1", display_name: "Sharma ji", aliases: [] } as unknown as Household;
   it("part of it", () => {
-    expect(agentSay.moneyDue({ h, name: "Sharma ji" }, 2700, 2000, false, null, "hi")("hi").display).toBe("Sharma ji ka is mahine ₹2,700 banta tha. ₹2,000 tankhwah mili, ab ₹700 baaki rahenge. Likh doon?");
+    expect(agentSay.moneyDue({ h, name: "Sharma ji" }, 2700, 2000, false, null, "hi")("hi").display).toBe("Sharma ji ka is mahine ₹2,700 banta tha. ₹2,000 tankhwah mili, is mahine ka ₹700 abhi baaki rahega. Likh doon?");
   });
   it("all of it", () => {
-    expect(agentSay.moneyDue({ h, name: "Sharma ji" }, 2700, 2700, false, null, "hi")("hi").display).toContain("ab is mahine ka kuch baaki nahi");
+    expect(agentSay.moneyDue({ h, name: "Sharma ji" }, 2700, 2700, false, null, "hi")("hi").display).toContain("is mahine ka hisaab poora ho gaya");
   });
   it("more than due", () => {
     expect(agentSay.moneyDue({ h, name: "Sharma ji" }, 2700, 2700, false, 3000, "hi")("hi").display).toBe("Sharma ji ka is mahine sirf ₹2,700 banta tha, ₹3,000 nahi. ₹2,700 likh doon?");

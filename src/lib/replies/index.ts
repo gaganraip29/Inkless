@@ -251,7 +251,7 @@ export function ledgerReadBackReply(d: { kind: "obligation" | "payment_out"; amo
     const what = d.items?.length ? (l === "en" ? ` for ${itemsText(d.items, l, sp, true)}` : ` (${itemsText(d.items, l, sp, true)})`) + sumNote(d.mismatch, l, sp) : "";
     const fresh = d.isNew ? { en: " (new name)", hi: sp ? ", नया नाम" : " (naya naam)", mr: ", नवीन नाव", kn: ", ಹೊಸ ಹೆಸರು", ta: ", புதிய பெயர்", te: ", కొత్త పేరు" }[l] : "";
     if (d.kind === "obligation") {
-      return { en: `You owe ${n} ${amt}${adv}, not paid yet${fresh} — ${ask}`, hi: sp ? `${n} को ${amt}${adv} देना है, अभी दिया नहीं${fresh}, ${ask}` : `${n} ko ${amt}${adv} dena hai, abhi diya nahi${fresh} — ${ask}`, mr: `${n} यांना ${amt}${adv} द्यायचे आहेत, अजून दिले नाहीत${fresh}, ${ask}`, kn: `${n} ಅವರಿಗೆ ${amt}${adv} ಕೊಡಬೇಕು, ಇನ್ನೂ ಕೊಟ್ಟಿಲ್ಲ${fresh}, ${ask}`, ta: `${n} அவர்களுக்கு ${amt}${adv} கொடுக்க வேண்டும், இன்னும் கொடுக்கவில்லை${fresh}, ${ask}`, te: `${n} గారికి ${amt}${adv} ఇవ్వాలి, ఇంకా ఇవ్వలేదు${fresh}, ${ask}` }[l];
+      return { en: `You owe ${n} ${amt}${adv}, not paid yet${fresh} — ${ask}`, hi: sp ? `आपको ${n} को ${amt}${adv} देना है, अभी दिया नहीं${fresh}, ${ask}` : `Aapko ${n} ko ${amt}${adv} dena hai, abhi diya nahi${fresh} — ${ask}`, mr: `तुम्हाला ${n} यांना ${amt}${adv} द्यायचे आहेत, अजून दिले नाहीत${fresh}, ${ask}`, kn: `ನೀವು ${n} ಅವರಿಗೆ ${amt}${adv} ಕೊಡಬೇಕು, ಇನ್ನೂ ಕೊಟ್ಟಿಲ್ಲ${fresh}, ${ask}`, ta: `நீங்கள் ${n} அவர்களுக்கு ${amt}${adv} கொடுக்க வேண்டும், இன்னும் கொடுக்கவில்லை${fresh}, ${ask}`, te: `మీరు ${n} గారికి ${amt}${adv} ఇవ్వాలి, ఇంకా ఇవ్వలేదు${fresh}, ${ask}` }[l];
     }
     const left = leftAfter == null ? "" : leftAfter === 0
       ? { en: "; that settles it", hi: sp ? ", सब चुक जाएगा" : ", sab chuk jayega", mr: ", सगळे चुकते होईल", kn: ", ಎಲ್ಲಾ ತೀರುತ್ತದೆ", ta: ", எல்லாம் தீர்ந்துவிடும்", te: ", అంతా తీరిపోతుంది" }[l]
@@ -261,6 +261,17 @@ export function ledgerReadBackReply(d: { kind: "obligation" | "payment_out"; amo
 }
 
 /** "Mehta House, ₹4,000 mahina — jod doon?" */
+/** Someone already in her diary, with new details: "Abhishek: rent ₹10,000 a month — shall I save it?" */
+export function personUpdateReadBack(name: string, pay: number, kind: "rent" | "pay", lang: L): PhraseFn {
+  return reply((l, sp) => {
+    const a = rs(pay, l, sp);
+    const what = kind === "rent"
+      ? { en: "rent", hi: sp ? "किराया" : "kiraya", mr: "भाडे", kn: "ಬಾಡಿಗೆ", ta: "வாடகை", te: "అద్దె" }[l]
+      : { en: "pay", hi: sp ? "तनख्वाह" : "tankhwah", mr: "पगार", kn: "ಸಂಬಳ", ta: "சம்பளம்", te: "జీతం" }[l];
+    return { en: `${name}: ${what} ${a} a month from now — shall I save it?`, hi: sp ? `${name}: अब से हर महीने ${a} ${what}, लिख दूँ?` : `${name}: ab se har mahine ${a} ${what} — likh doon?`, mr: `${name}: आतापासून दर महिना ${a} ${what}, लिहू का?`, kn: `${name}: ಇನ್ನು ಮುಂದೆ ತಿಂಗಳಿಗೆ ${a} ${what}, ಬರೆಯಲಾ?`, ta: `${name}: இனி மாதம் ${a} ${what}, எழுதட்டுமா?`, te: `${name}: ఇకపై నెలకు ${a} ${what}, రాయనా?` }[l];
+  }, lang);
+}
+
 export function householdReadBack(name: string, pay: number | null, lang: L): PhraseFn {
   return reply((l, sp) => {
     const ask = { en: "shall I add it?", hi: sp ? "जोड़ दूँ?" : "jod doon?", mr: "जोडू का?", kn: "ಸೇರಿಸಲಾ?", ta: "சேர்க்கட்டுமா?", te: "చేర్చనా?" }[l];
@@ -294,6 +305,9 @@ export const saved = {
       if (left === 0) return { en: `Saved. Nothing left to pay ${n}.`, hi: sp ? `लिख लिया। ${n} का सब चुक गया।` : `Likh liya. ${n} ka sab chuk gaya.`, mr: `लिहून ठेवलं. ${n} यांचे सगळे चुकते.`, kn: `ಬರೆದುಕೊಂಡೆ. ${n} ಅವರ ಲೆಕ್ಕ ಎಲ್ಲಾ ತೀರಿತು.`, ta: `எழுதிக்கொண்டேன். ${n} அவர்களின் கணக்கு முழுதும் தீர்ந்தது.`, te: `రాసుకున్నాను. ${n} గారి లెక్క అంతా తీరింది.` }[l];
       return { en: `Saved. ${rs(left, l, sp)} left to pay ${n}.`, hi: sp ? `लिख लिया। ${n} को अब ${rs(left, l, sp)} देना बाकी।` : `Likh liya. ${n} ko ab ${rs(left, l, sp)} dena baaki.`, mr: `लिहून ठेवलं. ${n} यांना आता ${rs(left, l, sp)} द्यायचे बाकी.`, kn: `ಬರೆದುಕೊಂಡೆ. ${n} ಅವರಿಗೆ ಇನ್ನೂ ${rs(left, l, sp)} ಕೊಡಬೇಕು.`, ta: `எழுதிக்கொண்டேன். ${n} அவர்களுக்கு இன்னும் ${rs(left, l, sp)} கொடுக்க வேண்டும்.`, te: `రాసుకున్నాను. ${n} గారికి ఇంకా ${rs(left, l, sp)} ఇవ్వాలి.` }[l];
     }, lang);
+  },
+  personUpdated(name: string, lang: L): PhraseFn {
+    return reply((l, sp) => ({ en: `Saved: ${name} updated.`, hi: sp ? `${name} का बदलाव लिख लिया।` : `${name} ka badlav likh liya.`, mr: `${name} यांचा बदल नोंदवला.`, kn: `${name} ಬದಲಾವಣೆ ಉಳಿಸಲಾಯಿತು.`, ta: `${name} மாற்றம் சேமிக்கப்பட்டது.`, te: `${name} మార్పు సేవ్ అయింది.` }[l]), lang);
   },
   household(name: string, lang: L): PhraseFn {
     return reply((l, sp) => ({ en: `${name} added.`, hi: sp ? `${name} जुड़ गया।` : `${name} jud gaya.`, mr: `${name} जोडले.`, kn: `${name} ಸೇರಿಸಲಾಯಿತು.`, ta: `${name} சேர்க்கப்பட்டது.`, te: `${name} చేర్చబడింది.` }[l]), lang);
@@ -347,8 +361,14 @@ export const voice = {
     return reply((l, sp) => {
       const n = opts.name;
       if (opts.draft) return { en: "Say 'yes' to save, 'no, three hundred' to change it, or 'cancel'.", hi: sp ? "सेव के लिए 'हाँ', बदलने के लिए 'नहीं, तीन सौ', हटाने के लिए 'छोड़ो' बोलिए।" : "Save ke liye 'haan', badalne ke liye 'nahi, teen sau', hatane ke liye 'chhodo' boliye.", mr: "जतन करायला 'हो', बदलायला 'नाही, तीनशे', काढायला 'रद्द' सांगा.", kn: "ಉಳಿಸಲು 'ಹೌದು', ಬದಲಿಸಲು 'ಇಲ್ಲ, ಮುನ್ನೂರು', ತೆಗೆಯಲು 'ಬೇಡ' ಎನ್ನಿ.", ta: "சேமிக்க 'ஆமா', மாற்ற 'இல்லை, முன்னூறு', நீக்க 'வேண்டாம்' என்று சொல்லுங்கள்.", te: "సేవ్ చేయడానికి 'అవును', మార్చడానికి 'కాదు, మూడు వందలు', తీసేయడానికి 'వద్దు' అనండి." }[l];
-      return { en: `Try: '${n} gave me 500 advance', 'how much does ${n} owe me', or 'show records'.`, hi: sp ? `ऐसे बोलिए: '${n} से पाँच सौ एडवांस मिला', '${n} का कितना हुआ', या 'रिकॉर्ड दिखाओ'।` : `Aise boliye: '${n} se ₹500 advance mila', '${n} ka kitna hua', ya 'records dikhao'.`, mr: `असं सांगा: '${n} कडून पाचशे उचल मिळाली', '${n} चा हिशोब किती झाला', किंवा 'नोंदी दाखवा'.`, kn: `ಹೀಗೆ ಹೇಳಿ: '${n} ಐನೂರು ಅಡ್ವಾನ್ಸ್ ಕೊಟ್ಟರು', '${n} ಲೆಕ್ಕ ಎಷ್ಟು', ಅಥವಾ 'ದಾಖಲೆ ತೋರಿಸು'.`, ta: `இப்படிச் சொல்லுங்கள்: '${n} ஐநூறு அட்வான்ஸ் கொடுத்தாங்க', '${n} கணக்கு எவ்வளவு', அல்லது 'பதிவுகளைக் காட்டு'.`, te: `ఇలా చెప్పండి: '${n} ఐదు వందలు అడ్వాన్స్ ఇచ్చారు', '${n} లెక్క ఎంత', లేదా 'రికార్డులు చూపించు'.` }[l];
+      return { en: `Try: '${n} gave me 500 advance', 'how much does ${n} owe me', 'add Ravi', or 'show records'.`, hi: sp ? `ऐसे बोलिए: '${n} से पाँच सौ एडवांस मिला', '${n} का कितना हुआ', 'रवि को जोड़ो', या 'रिकॉर्ड दिखाओ'।` : `Aise boliye: '${n} se ₹500 advance mila', '${n} ka kitna hua', 'Ravi ko jodo', ya 'records dikhao'.`, mr: `असं सांगा: '${n} कडून पाचशे उचल मिळाली', '${n} चा हिशोब किती झाला', किंवा 'नोंदी दाखवा'.`, kn: `ಹೀಗೆ ಹೇಳಿ: '${n} ಐನೂರು ಅಡ್ವಾನ್ಸ್ ಕೊಟ್ಟರು', '${n} ಲೆಕ್ಕ ಎಷ್ಟು', ಅಥವಾ 'ದಾಖಲೆ ತೋರಿಸು'.`, ta: `இப்படிச் சொல்லுங்கள்: '${n} ஐநூறு அட்வான்ஸ் கொடுத்தாங்க', '${n} கணக்கு எவ்வளவு', அல்லது 'பதிவுகளைக் காட்டு'.`, te: `ఇలా చెప్పండి: '${n} ఐదు వందలు అడ్వాన్స్ ఇచ్చారు', '${n} లెక్క ఎంత', లేదా 'రికార్డులు చూపించు'.` }[l];
     }, lang);
+  },
+  /** "Hello", "kaise ho", "thank you": a friendly answer and what she can say, never a lookup. */
+  greeting(lang: L, thanks: boolean): PhraseFn {
+    return reply((l, sp) => (thanks
+      ? { en: "You're welcome. Tell me whenever you want to write something.", hi: sp ? "कोई बात नहीं। जब भी कुछ लिखना हो, बोलिए।" : "Koi baat nahi. Jab bhi kuch likhna ho, boliye.", mr: "काही हरकत नाही. काही लिहायचं असेल तेव्हा सांगा.", kn: "ಪರವಾಗಿಲ್ಲ. ಏನಾದರೂ ಬರೆಯಬೇಕಾದಾಗ ಹೇಳಿ.", ta: "பரவாயில்லை. எதாவது எழுதணும்னா சொல்லுங்க.", te: "పర్వాలేదు. ఏదైనా రాయాలంటే చెప్పండి." }
+      : { en: "Namaste! I'm here. Tell me what to write, or ask about anyone's account.", hi: sp ? "नमस्ते! मैं ठीक हूँ। बोलिए, क्या लिखना है, या किसी का हिसाब पूछिए।" : "Namaste! Main theek hoon. Boliye, kya likhna hai, ya kisi ka hisaab poochhiye.", mr: "नमस्कार! मी ठीक आहे. काय लिहायचं ते सांगा, किंवा कोणाचा हिशोब विचारा.", kn: "ನಮಸ್ಕಾರ! ನಾನು ಚೆನ್ನಾಗಿದ್ದೇನೆ. ಏನು ಬರೆಯಬೇಕು ಹೇಳಿ, ಅಥವಾ ಯಾರದಾದರೂ ಲೆಕ್ಕ ಕೇಳಿ.", ta: "வணக்கம்! நான் நல்லா இருக்கேன். என்ன எழுதணும்னு சொல்லுங்க, இல்லன்னா யாரோட கணக்காவது கேளுங்க.", te: "నమస్కారం! నేను బాగున్నాను. ఏం రాయాలో చెప్పండి, లేదా ఎవరి లెక్కైనా అడగండి." })[l], lang);
   },
   ended(lang: L): PhraseFn {
     return reply((l, sp) => ({ en: "Okay, I'll stop listening.", hi: sp ? "ठीक है, अब नहीं सुनूँगी।" : "Theek hai, ab nahi sunungi.", mr: "ठीक आहे, आता ऐकणं थांबवते.", kn: "ಸರಿ, ಈಗ ಕೇಳುವುದನ್ನು ನಿಲ್ಲಿಸುತ್ತೇನೆ.", ta: "சரி, இனி கேட்பதை நிறுத்துகிறேன்.", te: "సరే, ఇక వినడం ఆపుతాను." }[l]), lang);
@@ -409,4 +429,123 @@ export const voice = {
   offline(lang: L): PhraseFn {
     return reply((l, sp) => ({ en: "No internet right now. Use the buttons, or speak again later.", hi: sp ? "अभी इंटरनेट नहीं है। बटन से लिखिए, या बाद में बोलिए।" : "Abhi internet nahi hai. Button se likhiye, ya baad mein boliye.", mr: "आत्ता इंटरनेट नाही. बटणं वापरा, किंवा नंतर बोला.", kn: "ಈಗ ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ. ಬಟನ್ ಬಳಸಿ, ಅಥವಾ ನಂತರ ಮತ್ತೆ ಮಾತಾಡಿ.", ta: "இப்போது இணையம் இல்லை. பட்டன்களைப் பயன்படுத்துங்கள், அல்லது பிறகு பேசுங்கள்.", te: "ఇప్పుడు ఇంటర్నెట్ లేదు. బటన్లు వాడండి, లేదా తర్వాత మళ్ళీ మాట్లాడండి." }[l]), lang);
   },
+  /** The server's daily Sarvam calls are used up: the phone's own listening takes over, so she just says it again. */
+  cloudLimit(lang: L): PhraseFn {
+    return reply((l, sp) => ({ en: "Today's online voice limit is used up. I'll listen with the phone's own voice now. Please say it again.", hi: sp ? "आज की ऑनलाइन आवाज़ की सीमा पूरी हो गई। अब फ़ोन की अपनी आवाज़ से सुनूँगी। फिर से बोलिए।" : "Aaj ki online aawaz ki seema poori ho gayi. Ab phone ki apni aawaz se sunungi. Phir se boliye.", mr: "आजची ऑनलाइन आवाजाची मर्यादा संपली. आता फोनच्या स्वतःच्या आवाजाने ऐकेन. पुन्हा सांगा.", kn: "ಇಂದಿನ ಆನ್‌ಲೈನ್ ಧ್ವನಿ ಮಿತಿ ಮುಗಿದಿದೆ. ಈಗ ಫೋನಿನ ಸ್ವಂತ ಧ್ವನಿಯಿಂದ ಕೇಳುತ್ತೇನೆ. ಮತ್ತೆ ಹೇಳಿ.", ta: "இன்றைய ஆன்லைன் குரல் வரம்பு முடிந்தது. இனி போனின் சொந்தக் குரலால் கேட்கிறேன். மீண்டும் சொல்லுங்கள்.", te: "ఈరోజు ఆన్‌లైన్ గొంతు పరిమితి అయిపోయింది. ఇప్పుడు ఫోన్ సొంత గొంతుతో వింటాను. మళ్ళీ చెప్పండి." }[l]), lang);
+  },
 };
+
+// ---------------------------------------------------------------- the agent's thinking replies
+
+/**
+ * "Who owes me / kisko kitna dena baaki hai?" in the app's own words, from the same due-now list as the facts
+ * sheet: "Abhi aapko kul ₹12,000 lena baaki hai: Sharma ji ₹5,000, Rushikesh ₹2,000, Ayush ₹5,000 udhaar.
+ * Abhishek ne ₹200 zyada diye."
+ */
+export function dueNowAnswer(items: { name: string; together: number; left: number; udhaar: number; extra: number }[], total: number, lang: L): PhraseFn {
+  const open = items.filter((x) => x.together > 0);
+  const extra = items.filter((x) => x.extra > 0);
+  const UDH = { en: "udhaar", hi: "udhaar", mr: "उधार", kn: "ಸಾಲ", ta: "கடன்", te: "అప్పు" } as const;
+  return reply((l, sp) => {
+    const udh = l === "hi" && sp ? "उधार" : UDH[l];
+    const names = open.slice(0, 6).map((x) => `${x.name} ${rs(x.together, l, sp)}${!x.left && x.udhaar ? ` ${udh}` : ""}`).join(", ") + (open.length > 6 ? ", …" : "");
+    const t = rs(total, l, sp);
+    const head = !open.length
+      ? { en: "Nobody owes you anything right now.", hi: sp ? "अभी किसी से कुछ लेना बाकी नहीं।" : "Abhi kisi se kuch lena baaki nahi.", mr: "आत्ता कोणाकडूनही काही घेणे बाकी नाही.", kn: "ಈಗ ಯಾರಿಂದಲೂ ಏನೂ ಬರಬೇಕಿಲ್ಲ.", ta: "இப்போது யாரிடமிருந்தும் எதுவும் வர வேண்டியதில்லை.", te: "ఇప్పుడు ఎవరి నుండీ ఏమీ రావాల్సింది లేదు." }[l]
+      : { en: `Right now ${t} is due to you in all: ${names}.`, hi: sp ? `अभी आपको कुल ${t} लेना बाकी है: ${names}।` : `Abhi aapko kul ${t} lena baaki hai: ${names}.`, mr: `आत्ता एकूण ${t} घेणे बाकी आहे: ${names}.`, kn: `ಈಗ ಒಟ್ಟು ${t} ಬರಬೇಕು: ${names}.`, ta: `இப்போது மொத்தம் ${t} வர வேண்டும்: ${names}.`, te: `ఇప్పుడు మొత్తం ${t} రావాలి: ${names}.` }[l];
+    const more = extra.slice(0, 3).map((x) => {
+      const a = rs(x.extra, l, sp);
+      return { en: `${x.name} paid ${a} extra.`, hi: sp ? `${x.name} ने ${a} ज़्यादा दिए।` : `${x.name} ne ${a} zyada diye.`, mr: `${x.name} यांनी ${a} जास्त दिले.`, kn: `${x.name} ${a} ಹೆಚ್ಚು ಕೊಟ್ಟಿದ್ದಾರೆ.`, ta: `${x.name} ${a} கூடுதலாகக் கொடுத்தார்.`, te: `${x.name} ${a} ఎక్కువ ఇచ్చారు.` }[l];
+    });
+    return [head, ...more].join(" ");
+  }, lang);
+}
+
+const ASK_SAVE = (l: L, sp: boolean) => ({ en: "shall I save it?", hi: sp ? "लिख दूँ?" : "likh doon?", mr: "लिहू का?", kn: "ಬರೆಯಲಾ?", ta: "எழுதட்டுமா?", te: "రాయనా?" }[l]);
+
+/**
+ * Money from a tenant / student / workplace, set against what was still due this month:
+ * "Abhishek se ₹3,000 mile. Baaki sirf ₹2,800 tha, to ₹200 zyada mile — likh doon?"
+ */
+export function paymentReadBack(who: Who, amount: number, pending: number, rent: boolean, lang: L): PhraseFn {
+  return reply((l, sp) => {
+    const n = nameFor(who, l, sp), a = rs(amount, l, sp), p = rs(pending, l, sp), ask = ASK_SAVE(l, sp);
+    const what = rent ? { en: "rent", hi: sp ? "किराया" : "kiraya", mr: "भाडे", kn: "ಬಾಡಿಗೆ", ta: "வாடகை", te: "అద్దె" }[l]
+      : { en: "salary", hi: sp ? "तनख्वाह" : "tankhwah", mr: "पगार", kn: "ಸಂಬಳ", ta: "சம்பளம்", te: "జీతం" }[l];
+    if (pending <= 0) return {
+      en: `${n} paid ${a}. This month's ${what} was already fully paid, so all ${a} is extra — ${ask}`,
+      hi: sp ? `${n} से ${a} मिले। इस महीने का हिसाब पहले ही पूरा था, तो ये पूरे ${a} ज़्यादा हैं। ${ask}` : `${n} se ${a} mile. Is mahine ka hisaab pehle hi poora tha, to ye poore ${a} zyada hain — ${ask}`,
+      mr: `${n} यांच्याकडून ${a} मिळाले. या महिन्याचे ${what} आधीच पूर्ण मिळाले होते, म्हणून हे सर्व ${a} जास्त आहेत. ${ask}`,
+      kn: `${n} ಅವರಿಂದ ${a} ಸಿಕ್ಕಿತು. ಈ ತಿಂಗಳ ${what} ಈಗಾಗಲೇ ಪೂರ್ತಿ ಬಂದಿತ್ತು, ಆದ್ದರಿಂದ ಈ ${a} ಹೆಚ್ಚುವರಿ. ${ask}`,
+      ta: `${n} இடமிருந்து ${a} கிடைத்தது. இந்த மாத ${what} ஏற்கனவே முழுதும் வந்துவிட்டது, அதனால் இந்த ${a} கூடுதல். ${ask}`,
+      te: `${n} నుండి ${a} వచ్చింది. ఈ నెల ${what} ఇప్పటికే పూర్తిగా వచ్చింది, కాబట్టి ఈ ${a} అదనం. ${ask}`,
+    }[l];
+    if (amount > pending) {
+      const x = rs(amount - pending, l, sp);
+      return {
+        en: `${n} paid ${a}. Only ${p} was due, so ${x} is extra — ${ask}`,
+        hi: sp ? `${n} से ${a} मिले। बाकी सिर्फ़ ${p} था, तो ${x} ज़्यादा मिले। ${ask}` : `${n} se ${a} mile. Baaki sirf ${p} tha, to ${x} zyada mile — ${ask}`,
+        mr: `${n} यांच्याकडून ${a} मिळाले. बाकी फक्त ${p} होते, म्हणून ${x} जास्त मिळाले. ${ask}`,
+        kn: `${n} ಅವರಿಂದ ${a} ಸಿಕ್ಕಿತು. ಬಾಕಿ ${p} ಮಾತ್ರ ಇತ್ತು, ಆದ್ದರಿಂದ ${x} ಹೆಚ್ಚು ಸಿಕ್ಕಿದೆ. ${ask}`,
+        ta: `${n} இடமிருந்து ${a} கிடைத்தது. பாக்கி ${p} மட்டுமே இருந்தது, அதனால் ${x} அதிகம் கிடைத்தது. ${ask}`,
+        te: `${n} నుండి ${a} వచ్చింది. బాకీ ${p} మాత్రమే ఉంది, కాబట్టి ${x} ఎక్కువ వచ్చింది. ${ask}`,
+      }[l];
+    }
+    if (amount < pending) {
+      const x = rs(pending - amount, l, sp);
+      return {
+        en: `${n} paid ${a} ${what}; ${x} will still be due this month — ${ask}`,
+        hi: sp ? `${n} से ${a} मिले, इस महीने का ${x} अभी बाकी रहेगा। ${ask}` : `${n} se ${a} mile; is mahine ka ${x} abhi baaki rahega — ${ask}`,
+        mr: `${n} यांच्याकडून ${a} ${what} मिळाले; या महिन्याचे ${x} अजून बाकी राहील. ${ask}`,
+        kn: `${n} ಅವರಿಂದ ${a} ${what} ಸಿಕ್ಕಿತು; ಈ ತಿಂಗಳ ${x} ಇನ್ನೂ ಬಾಕಿ ಇರುತ್ತದೆ. ${ask}`,
+        ta: `${n} இடமிருந்து ${a} ${what} கிடைத்தது; இந்த மாதம் ${x} இன்னும் பாக்கி இருக்கும். ${ask}`,
+        te: `${n} నుండి ${a} ${what} వచ్చింది; ఈ నెల ${x} ఇంకా బాకీ ఉంటుంది. ${ask}`,
+      }[l];
+    }
+    return {
+      en: `${n} paid ${a} ${what} — this month is now fully paid. Shall I save it?`,
+      hi: sp ? `${n} से ${a} मिले, इस महीने का हिसाब पूरा हो गया। ${ask}` : `${n} se ${a} mile — is mahine ka hisaab poora ho gaya. Likh doon?`,
+      mr: `${n} यांच्याकडून ${a} ${what} मिळाले, या महिन्याचा हिशोब पूर्ण झाला. ${ask}`,
+      kn: `${n} ಅವರಿಂದ ${a} ${what} ಸಿಕ್ಕಿತು, ಈ ತಿಂಗಳ ಲೆಕ್ಕ ಪೂರ್ತಿಯಾಯಿತು. ${ask}`,
+      ta: `${n} இடமிருந்து ${a} ${what} கிடைத்தது, இந்த மாதக் கணக்கு முடிந்தது. ${ask}`,
+      te: `${n} నుండి ${a} ${what} వచ్చింది, ఈ నెల లెక్క పూర్తయింది. ${ask}`,
+    }[l];
+  }, lang);
+}
+
+/** Said before a read-back when the same money for the same person is already written today. */
+export function alreadyWritten(name: string, amount: number, lang: L): PhraseFn {
+  return reply((l, sp) => {
+    const a = rs(amount, l, sp);
+    return {
+      en: `Note: ${a} for ${name} is already written today.`,
+      hi: sp ? `ध्यान दें: ${name} के ${a} आज पहले ही लिखे हुए हैं।` : `Dhyaan dein: ${name} ke ${a} aaj pehle hi likhe hue hain.`,
+      mr: `लक्षात घ्या: ${name} यांचे ${a} आज आधीच लिहिले आहेत.`,
+      kn: `ಗಮನಿಸಿ: ${name} ಅವರ ${a} ಇವತ್ತು ಈಗಾಗಲೇ ಬರೆದಿದೆ.`,
+      ta: `கவனிக்கவும்: ${name} அவர்களின் ${a} இன்று ஏற்கனவே எழுதப்பட்டுள்ளது.`,
+      te: `గమనించండి: ${name} గారి ${a} ఈ రోజు ఇప్పటికే రాసి ఉంది.`,
+    }[l];
+  }, lang);
+}
+
+const NATIVE_DIGIT = /[०-९೦-೯౦-౯௦-௯]/g;
+const toAscii = (s: string) => s.replace(NATIVE_DIGIT, (ch) => {
+  const c = ch.charCodeAt(0);
+  const z = [0x966, 0xce6, 0xc66, 0xbe6].find((z0) => c >= z0 && c <= z0 + 9)!;
+  return String(c - z);
+});
+
+/**
+ * The agent's own answer (checked against her facts first): shown in the screen's language when the model wrote
+ * it (Hinglish for Hindi, English otherwise), spoken in hers with amounts said as words.
+ */
+export function spokenAnswer(a: { reply: string; hinglish: string | null; english: string }, lang: L): PhraseFn {
+  const said = lang === "en" ? a.english : a.reply;
+  const speech = prosody(toAscii(said).replace(/₹\s?(\d[\d,]*)/g, (_, n: string) => rs(Number(n.replace(/,/g, "")), lang, true)), lang);
+  return (l) => ({
+    display: tidy(l === lang ? (l === "hi" ? a.hinglish ?? a.reply : said) : a.english),
+    en: tidy(a.english),
+    speech,
+    speechLang: lang,
+  });
+}

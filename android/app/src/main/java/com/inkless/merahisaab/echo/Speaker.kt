@@ -1,10 +1,15 @@
 package com.inkless.merahisaab.echo
 
 import android.content.Context
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The phone's own text-to-speech engine (an Android WebView has no speechSynthesis).
@@ -14,16 +19,18 @@ import java.util.Locale
 class Speaker(context: Context, private val onEvent: (id: String, type: String, error: String?) -> Unit) {
     private var ready = false
     private val pending = ArrayList<() -> Unit>()
+    /** Sentences being rendered into a file for the Echo Pod (not played on the phone): id -> finished OK? */
+    private val renders = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         ready = status == TextToSpeech.SUCCESS
         if (ready) {
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String) = onEvent(utteranceId, "start", null)
-                override fun onDone(utteranceId: String) = onEvent(utteranceId, "end", null)
+                override fun onStart(utteranceId: String) { if (!renders.containsKey(utteranceId)) onEvent(utteranceId, "start", null) }
+                override fun onDone(utteranceId: String) { renders.remove(utteranceId)?.complete(true) ?: onEvent(utteranceId, "end", null) }
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String) = onEvent(utteranceId, "error", "synthesis")
-                override fun onError(utteranceId: String, errorCode: Int) = onEvent(utteranceId, "error", "code-$errorCode")
-                override fun onStop(utteranceId: String, interrupted: Boolean) = onEvent(utteranceId, "error", "interrupted")
+                override fun onError(utteranceId: String) { renders.remove(utteranceId)?.complete(false) ?: onEvent(utteranceId, "error", "synthesis") }
+                override fun onError(utteranceId: String, errorCode: Int) { renders.remove(utteranceId)?.complete(false) ?: onEvent(utteranceId, "error", "code-$errorCode") }
+                override fun onStop(utteranceId: String, interrupted: Boolean) { renders.remove(utteranceId)?.complete(false) ?: onEvent(utteranceId, "error", "interrupted") }
             })
         }
         synchronized(pending) { pending.forEach { it() }; pending.clear() }
@@ -38,19 +45,44 @@ class Speaker(context: Context, private val onEvent: (id: String, type: String, 
 
     fun speak(id: String, text: String, langTag: String, voiceName: String?, rate: Float, pitch: Float) = whenReady {
         if (!ready) { onEvent(id, "error", "no-engine"); return@whenReady }
+        if (!useVoice(langTag, voiceName)) { onEvent(id, "error", "no-voice"); return@whenReady }
+        tts.setSpeechRate(rate)
+        tts.setPitch(pitch)
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+    }
+
+    /** Picks the voice (or at least the language). False when the phone has no voice for it. */
+    private fun useVoice(langTag: String, voiceName: String?): Boolean {
         val locale = Locale.forLanguageTag(langTag)
         val voice = runCatching { tts.voices }.getOrNull()?.let { all ->
             all.firstOrNull { it.name == voiceName } ?: best(all, locale)
         }
-        if (voice != null) tts.voice = voice else {
-            val r = tts.setLanguage(locale)
-            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
-                onEvent(id, "error", "no-voice"); return@whenReady
-            }
+        if (voice != null) { tts.voice = voice; return true }
+        val r = tts.setLanguage(locale)
+        return r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
+    }
+
+    /**
+     * The same voice, written to a WAV file instead of played (for the Echo Pod speaker).
+     * Returns false when the phone has no voice for the language or the engine failed.
+     */
+    suspend fun renderToFile(text: String, langTag: String, voiceName: String?, rate: Float, pitch: Float, file: File): Boolean {
+        val id = "pod-${System.nanoTime()}"
+        val done = CompletableDeferred<Boolean>()
+        val started = CompletableDeferred<Boolean>()
+        whenReady {
+            if (!ready || !useVoice(langTag, voiceName)) { started.complete(false); return@whenReady }
+            tts.setSpeechRate(rate)
+            tts.setPitch(pitch)
+            renders[id] = done
+            val r = tts.synthesizeToFile(text.take(TextToSpeech.getMaxSpeechInputLength() - 1), Bundle(), file, id)
+            if (r != TextToSpeech.SUCCESS) { renders.remove(id); started.complete(false) } else started.complete(true)
         }
-        tts.setSpeechRate(rate)
-        tts.setPitch(pitch)
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+        return try {
+            withTimeoutOrNull(5_000) { started.await() } == true && withTimeoutOrNull(30_000) { done.await() } == true
+        } finally {
+            renders.remove(id)
+        }
     }
 
     fun stop() { if (ready) tts.stop() }

@@ -99,6 +99,17 @@ export function nameKey(s: string) {
   const key = baseName(s.replace(/(?:ाचे|ा[चस]ाठी|च्या|चे|चा|ची|ला)$/u, m => m.startsWith("ा") ? "ा" : ""));
   return variants.find(group => group.some(alias => baseName(alias) === key))?.[0] ?? key;
 }
+/**
+ * The same person, whatever the script or spelling: "Abhishek" = "अभिषेक" = "ಅಭಿಷೇಕ್" = "abhishek ji".
+ * (Not "Sharma" = "Sharma aunty": the whole name must match.)
+ */
+export function sameName(a: string, b: string): boolean {
+  const bare = (s: string) => s.trim().replace(/[\s,]+(ji|jee|जी|ಜಿ|ಅವರು|ಅವರ|ஜி|గారు)$/iu, "");
+  // ऋ is read "ri" but names with it are spelt "Ru" as often ("ऋषिकेश" = Rushikesh / Rishikesh).
+  const key = (s: string) => nameKey(bare(s)).replace(/(^| )r[iu](?=[^aeiou ])/g, "$1r");
+  const ka = key(a), kb = key(b);
+  return !!ka && ka === kb;
+}
 export function mentions(text: string, name: string) {
   const words = normalize(text).split(" ");
   const count = normalize(name).split(" ").length;

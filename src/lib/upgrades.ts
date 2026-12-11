@@ -22,7 +22,7 @@ import { getMeta } from "./db";
 import { iso } from "./dates";
 import { DOMESTIC } from "../vocab/domestic";
 import { parseHouseholdAnswer } from "./parser";
-import { CLOUD_KEY, cloudConfigured, getSession, isCloudKey, sarvamViaCloud } from "./cloud";
+import { CLOUD_KEY, cloudConfigured, cloudLimited, getSession, isCloudKey, sarvamViaCloud } from "./cloud";
 
 export interface Keys {
   sarvam: string;
@@ -89,7 +89,8 @@ export async function getKeys(): Promise<Keys> {
   const local = await getMeta<Partial<Keys>>("keys", {});
   return {
     // A key on this phone wins; otherwise, when she is logged in, Sarvam is reached through our server.
-    sarvam: local.sarvam || devSarvamKey() || (cloudConfigured() && getSession() ? CLOUD_KEY : ""),
+    // Not while the server says today's calls are used up: then the app works as it does without Sarvam.
+    sarvam: local.sarvam || devSarvamKey() || (cloudConfigured() && getSession() && !cloudLimited() ? CLOUD_KEY : ""),
     sarvamModel: local.sarvamModel || env.VITE_SARVAM_STT_MODEL || SARVAM_STT_MODEL,
     anthropic: local.anthropic || "",
     anthropicModel: local.anthropicModel || env.VITE_ANTHROPIC_MODEL || ANTHROPIC_MODEL,

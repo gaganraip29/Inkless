@@ -34,6 +34,10 @@ export interface Payday {
   received: number; // salary payments recorded for this month
   payments: number; // how many payments
   balance: number; // due - received (negative = paid more than due)
+  /** The one way every screen, message and answer shows a month: agreed (pay/rent + extras - leave cut) and
+   *  got (advances + payments). agreed - got === balance. */
+  agreed: number;
+  got: number;
   pending: number; // max(0, balance)
   excess: number; // max(0, -balance)
   unconfirmed: number;
@@ -119,6 +123,8 @@ export function computePayday(household: Household, entries: Entry[], month: str
     received,
     payments: paid.length,
     balance,
+    agreed: Math.round(terms.monthly_pay + extras - leave_deduction),
+    got: advances + received,
     pending: Math.max(0, balance),
     excess: Math.max(0, -balance),
     unconfirmed: mine.filter((e) => !e.confirmed).length,

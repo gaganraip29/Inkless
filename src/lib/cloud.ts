@@ -191,9 +191,26 @@ export async function rest(path: string, init: RequestInit = {}): Promise<Respon
   return fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...init, headers: { ...baseHeaders(token), ...(init.headers as Record<string, string> | undefined) } });
 }
 
+/**
+ * The server allows each account SARVAM_DAILY_LIMIT Sarvam calls a day, counted by the India date. Once it says
+ * "daily_limit", the app stops asking until midnight (India time) and works the way it does without Sarvam:
+ * the phone's own listening and voice, and the offline rules. Kept in memory, so reopening the app checks again
+ * (after the limit was raised on the server).
+ */
+let limitedUntil = 0;
+export function nextIndiaMidnight(now = Date.now()): number {
+  const ist = 330 * 60_000;
+  return Math.floor((now + ist) / 86_400_000 + 1) * 86_400_000 - ist;
+}
+export const cloudLimited = (): boolean => Date.now() < limitedUntil;
+export function _setCloudLimited(on: boolean) { limitedUntil = on ? nextIndiaMidnight() : 0; }
+
 /** Sarvam through our server (functions/v1/sarvam/<path>): the Sarvam key never leaves the server. */
 export async function sarvamViaCloud(path: "speech-to-text" | "text-to-speech" | "v1/chat/completions", init: RequestInit): Promise<Response> {
+  if (cloudLimited()) throw new Error("daily_limit");
   const token = await accessToken();
   if (!token) throw new Error("signed out");
-  return fetch(`${SUPABASE_URL}/functions/v1/sarvam/${path}`, { ...init, headers: { ...baseHeaders(token), ...(init.headers as Record<string, string> | undefined) } });
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/sarvam/${path}`, { ...init, headers: { ...baseHeaders(token), ...(init.headers as Record<string, string> | undefined) } });
+  if (res.status === 429 && /daily_limit/.test(await res.clone().text().catch(() => ""))) _setCloudLimited(true);
+  return res;
 }

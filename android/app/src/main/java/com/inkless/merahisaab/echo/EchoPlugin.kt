@@ -29,6 +29,7 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +37,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val GOOGLE_SPEECH = "com.google.android.tts" // Speech services by Google
 
@@ -69,15 +72,22 @@ class EchoPlugin : Plugin() {
     // Test lab: keep the recording of each pod / phone-mic turn and send it to the app
     @Volatile private var capturePod = false
     @Volatile private var capturePhone = false
+    // Logged in (Sarvam through our server): pod audio goes to the app, which sends it to the server like the
+    // phone mic's audio. Without this, Android 12 phones (no audio-source recognizer) can't use pod voice at all.
+    @Volatile private var podAudioToApp = false
+    /** The reply playing on the pod speaker (phone voice or a cloud clip); cancelling it stops the pod at once. */
+    private var podJob: Job? = null
 
     override fun load() {
         val ctx = context
         pod = PodManager(ctx)
+        // Speaker replies and volume survive "forget pod" (kept apart from the remembered pod).
+        settings().let { pod.desiredSpeakerMode = it.getBoolean("speaker", true); pod.desiredVolume = it.getInt("volume", 70) }
         transcriber = PcmTranscriber(ctx)
         speaker = Speaker(ctx) { id, type, error ->
             notifyListeners("tts", JSObject().put("id", id).put("type", type).put("error", error))
         }
-        scope.launch { pod.state.collect { notifyListeners("podState", stateJson()) } }
+        scope.launch { pod.state.collect { notifyListeners("podState", stateJson()); keepAlive(it) } }
         scope.launch {
             pod.found.collect { list ->
                 val arr = JSArray()
@@ -159,7 +169,56 @@ class EchoPlugin : Plugin() {
         }
     }
 
+    /** While a pod is connected (or being looked for again), the app stays alive with a quiet notification. */
+    /** The pod said its battery is empty and switched itself off: until it is back, the notification says so. */
+    private var podEmpty = false
+    private fun keepAlive(s: PodState) {
+        val saved = prefs().getString("address", null) != null
+        if (s is PodState.Connected) podEmpty = s.status?.emptyOff == true
+        when {
+            saved && podEmpty && s !is PodState.Connected -> PodKeepAlive.update(context, "Echo Pod switched off: battery empty. Plug it in to charge.")
+            s is PodState.Connected -> PodKeepAlive.show(context, "Echo Pod connected" + when {
+                s.status?.charging == true -> " · charging"           // the % read while charging is not the charge
+                s.battery != null -> " · ${s.battery}% battery"
+                else -> ""
+            })
+            saved && (s is PodState.Connecting || s is PodState.Scanning) -> PodKeepAlive.show(context, "Echo Pod: reconnecting…")
+            saved && s is PodState.Off -> PodKeepAlive.update(context, "Echo Pod: Bluetooth is off")
+            else -> PodKeepAlive.stop(context) // forgotten, or not trying to connect: nothing to keep alive
+        }
+    }
+
+    /**
+     * With the screen off the phone's processor sleeps between events: a pod press wakes it, but each later step
+     * (turning speech into words over the internet, the reply, the "Sahi hai?" answer) could wait seconds for the
+     * next wake-up (measured: a 1 s timer fired after 7 s). While a pod turn is going on the processor stays awake,
+     * for at most a minute after the last pod activity.
+     */
+    private val podWake by lazy {
+        (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "MeraHisaab:podTurn").apply { setReferenceCounted(false) }
+    }
+    private fun stayAwake(ms: Long = 60_000) { runCatching { podWake.acquire(ms) } }
+
+    /**
+     * With the screen off (or the app behind another), Android tells the web view its window is hidden, and the
+     * page then stops all its timers after a while: a pod press reached the page, but every step that waits on a
+     * timer stalled until the phone was unlocked (measured on the vivo: a 0.5 s timer never fired in 25 s).
+     * While a pod is paired the page is told its window is still visible, so pod turns run in a pocket.
+     * Android's own "hidden" message arrives just after onStop, hence the short delays.
+     */
+    override fun handleOnStop() {
+        super.handleOnStop()
+        if (prefs().getString("address", null) == null) return
+        val wv = runCatching { bridge.webView }.getOrNull() ?: return
+        for (ms in longArrayOf(300, 1_500)) wv.postDelayed({
+            if (activity?.isFinishing == false) runCatching { wv.dispatchWindowVisibilityChanged(android.view.View.VISIBLE) }
+        }, ms)
+    }
+
     override fun handleOnDestroy() {
+        runCatching { if (podWake.isHeld) podWake.release() }
+        PodKeepAlive.stop(context) // the app was closed: nothing to keep alive
         stopMic(discard = true)
         scope.cancel()
         runCatching { phoneRecognizer?.destroy() }
@@ -167,6 +226,7 @@ class EchoPlugin : Plugin() {
     }
 
     private fun prefs() = context.getSharedPreferences("echo_pod", Context.MODE_PRIVATE)
+    private fun settings() = context.getSharedPreferences("echo_pod_settings", Context.MODE_PRIVATE)
 
     // ------------------------------------------------------------------ info / options
 
@@ -191,6 +251,7 @@ class EchoPlugin : Plugin() {
         call.getArray("keyterms")?.let { arr -> keyterms = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) } }
         call.getBoolean("capturePod")?.let { capturePod = it }
         call.getBoolean("capturePhone")?.let { capturePhone = it }
+        call.getBoolean("podAudioToApp")?.let { podAudioToApp = it }
         call.resolve()
     }
 
@@ -379,15 +440,118 @@ class EchoPlugin : Plugin() {
     @PluginMethod
     fun speak(call: PluginCall) {
         val id = call.getString("id") ?: "u${System.nanoTime()}"
-        speaker.speak(
-            id, call.getString("text").orEmpty(), call.getString("lang") ?: langTag, call.getString("voice"),
-            (call.getFloat("rate") ?: 1f), (call.getFloat("pitch") ?: 1f),
-        )
+        val text = call.getString("text").orEmpty()
+        val lang = call.getString("lang") ?: langTag
+        val voice = call.getString("voice")
+        val rate = call.getFloat("rate") ?: 1f
+        val pitch = call.getFloat("pitch") ?: 1f
+        if (pod.canSpeak) speakOnPod(id, text, lang, voice, rate, pitch)
+        else speaker.speak(id, text, lang, voice, rate, pitch)
         call.resolve(JSObject().put("id", id))
     }
 
     @PluginMethod
-    fun stopSpeaking(call: PluginCall) { speaker.stop(); call.resolve() }
+    fun stopSpeaking(call: PluginCall) { stopPod(); speaker.stop(); call.resolve() }
+
+    // ------------------------------------------------------------------ replies on the Echo Pod speaker
+
+    private fun tts(id: String, type: String, error: String? = null) =
+        notifyListeners("tts", JSObject().put("id", id).put("type", type).put("error", error))
+
+    /** Cancels the reply playing on the pod (the pod stops at once). */
+    private fun stopPod() {
+        val j = podJob ?: return
+        podJob = null
+        j.cancel()
+    }
+
+    /**
+     * The phone's voice, played on the pod: the sentence is rendered to a file, made loud and clear for the
+     * small speaker and streamed. Same "tts" start / end events as the phone speaker, so the app can't tell
+     * the difference. Anything that goes wrong before the first sound falls back to the phone speaker.
+     */
+    private fun speakOnPod(id: String, text: String, lang: String, voice: String?, rate: Float, pitch: Float) {
+        stopPod(); speaker.stop()
+        podJob = scope.launch {
+            val file = java.io.File(context.cacheDir, "pod_tts_$id.wav")
+            var started = false
+            try {
+                val pcm = if (speaker.renderToFile(text, lang, voice, rate, pitch, file)) {
+                    withContext(Dispatchers.Default) {
+                        PodAudio.readWav(file.readBytes())?.let { (s, r) -> PodAudio.loudForSmallSpeaker(PodAudio.to16k(s, r)) }
+                    }
+                } else null
+                if (pcm == null || pcm.isEmpty() || !pod.isConnected) {
+                    speaker.speak(id, text, lang, voice, rate, pitch)   // phone speaker after all
+                    return@launch
+                }
+                started = true
+                tts(id, "start")
+                playOnPod(pcm)
+                tts(id, "end")
+            } catch (e: CancellationException) {
+                if (started) tts(id, "error", "interrupted")
+                throw e
+            } catch (e: Exception) {
+                Log.w("EchoPlugin", "pod speech failed", e)
+                if (started) tts(id, "error", "pod") else speaker.speak(id, text, lang, voice, rate, pitch)
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    /** Streams to the pod and returns once the pod has finished playing (not just received) the audio. */
+    private suspend fun playOnPod(pcm: ShortArray) {
+        stayAwake(pcm.size / 16L + 30_000) // the clip's length + time for her answer
+        pod.speak(pcm)
+        // The pod plays ~0.4 s behind the stream; it reports "playing" in its status until it's done.
+        delay(300)
+        withTimeoutOrNull(2_500) { while (pod.isConnected && pod.status?.playing == true) delay(50) }
+    }
+
+    /** A reply clip from the app (the natural Sarvam voice): base64 WAV, played on the pod. */
+    @PluginMethod
+    fun podPlay(call: PluginCall) {
+        val b64 = call.getString("audio") ?: return call.reject("audio missing", "bad-audio")
+        if (!pod.isConnected) return call.reject("Echo Pod is not connected", "not-connected")
+        stopPod(); speaker.stop()
+        podJob = scope.launch {
+            try {
+                val pcm = withContext(Dispatchers.Default) {
+                    PodAudio.readWav(Base64.decode(b64, Base64.NO_WRAP))?.let { (s, r) -> PodAudio.loudForSmallSpeaker(PodAudio.to16k(s, r)) }
+                }
+                if (pcm == null || pcm.isEmpty()) { call.reject("Not a WAV clip", "bad-audio"); return@launch }
+                playOnPod(pcm)
+                call.resolve(JSObject().put("played", true))
+            } catch (e: CancellationException) {
+                call.resolve(JSObject().put("played", false).put("stopped", true))
+                throw e
+            } catch (e: Exception) {
+                call.reject(e.message ?: "pod playback failed", "pod-failed")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun podStopPlayback(call: PluginCall) { stopPod(); call.resolve() }
+
+    /** Pod settings from the app: replies on the pod speaker, and its volume (0-100). Kept for next time. */
+    @PluginMethod
+    fun podSettings(call: PluginCall) {
+        val e = settings().edit()
+        call.getBoolean("speaker")?.let { pod.setSpeakerMode(it); e.putBoolean("speaker", it) }
+        call.getInt("volume")?.let { v -> pod.setVolume(v); e.putInt("volume", v.coerceIn(0, 100)) }
+        e.apply()
+        call.resolve(stateJson())
+    }
+
+    /** A short tune on the pod speaker (to check the sound and the volume). */
+    @PluginMethod
+    fun podChime(call: PluginCall) {
+        if (!pod.isConnected) return call.reject("Echo Pod is not connected", "not-connected")
+        pod.playChime(); call.resolve()
+    }
 
     /** Opens Android's own voice screens so she (or the person setting up the phone) can download offline voices. */
     @PluginMethod
@@ -470,16 +634,23 @@ class EchoPlugin : Plugin() {
     @PluginMethod
     fun podGetState(call: PluginCall) = call.resolve(stateJson())
 
-    /** The app's own "talk through the pod" button: start / stop the pod microphone. */
+    /**
+     * The app listens through the pod: its "talk through the pod" button, or the answer to a question it just
+     * asked (auto: stops by itself when she has finished speaking, or after noSpeechMs of silence).
+     */
     @PluginMethod
     fun podListen(call: PluginCall) {
         if (!pod.isConnected) return call.reject("Echo Pod is not connected", "not-connected")
-        startCapture(appInitiated = true)
+        startCapture(CaptureMode.App, auto = call.getBoolean("auto") ?: false, noSpeechMs = call.getInt("noSpeechMs") ?: 6_000)
         call.resolve()
     }
 
+    /** Stop listening: the words so far are turned into text (discard: thrown away, nothing reported). */
     @PluginMethod
-    fun podStopListen(call: PluginCall) { finishCapture(); call.resolve() }
+    fun podStopListen(call: PluginCall) {
+        if (call.getBoolean("discard") == true) discardCapture() else finishCapture()
+        call.resolve()
+    }
 
     @PluginMethod
     fun podFind(call: PluginCall) { pod.findPod(); call.resolve() }
@@ -495,64 +666,129 @@ class EchoPlugin : Plugin() {
                 o.put("state", "connected").put("name", s.name).put("address", s.address).put("linkOk", s.linkOk)
                 s.status?.let { st ->
                     o.put("battery", if (st.battery in 0..100) st.battery else null).put("charging", st.charging).put("micFault", st.micFault)
+                        .put("firmware", st.firmware).put("playing", st.playing)
                 }
+                o.put("speakerMode", s.status?.speakerMode ?: pod.desiredSpeakerMode)
+                o.put("volume", s.status?.volume ?: pod.desiredVolume)
             }
         }
         o.put("saved", prefs().getString("address", null) != null)
+        if (podEmpty) o.put("batteryEmpty", true)
         return o
     }
 
-    // Voice input from the pod: audio between "hold" and "release" (or the app's start / stop) is collected,
-    // then transcribed in the chosen language and handed to the app.
+    // Voice input from the pod. Three ways in:
+    //  - Hold: she holds the button and speaks; the pod streams until she lets go.
+    //  - Click: one press starts listening (1 buzz), it stops by itself when she has finished (2 buzzes),
+    //    or with another press.
+    //  - App: the app listens through the pod (its "talk" button, or the answer to a question it just asked).
+    // The audio is then turned into words in the chosen language and handed to the app.
+    private enum class CaptureMode { Hold, Click, App }
     private val chunks = ArrayList<ShortArray>()
     private var capture: Job? = null
     private var capturing = false
-    private var appCapture = false
+    private var captureMode = CaptureMode.Hold
+    private var captureAuto = false
+    private var vad: PodAudio.Vad? = null
     private var captureLimit: Job? = null
+    /** When a listen last stopped by itself (she finished speaking). A press right after it means "stop", not "listen again". */
+    private var autoEndedAt = 0L
 
     private fun onPodEvent(e: PodEvent) {
+        stayAwake() // she pressed the pod: the turn that follows runs at full speed with the screen off
+        if (e == PodEvent.RecordToggle && !capturing && android.os.SystemClock.elapsedRealtime() - autoEndedAt < 1_500) {
+            pod.stopMic() // answers the press (no "phone didn't answer" buzz); the listen already ended
+            return
+        }
         when (e) {
-            PodEvent.AskStart -> { button("hold"); startCapture(appInitiated = false) }
-            PodEvent.AskEnd -> { button("release"); finishCapture() }
-            PodEvent.RecordToggle -> { button("click"); if (capturing) finishCapture() else startCapture(appInitiated = true) }
-            PodEvent.Bookmark -> button("double")
-            PodEvent.StopSpeaking -> { button("stop"); speaker.stop() }
-            is PodEvent.SpeakerModeChanged -> button("speaker-mode")
+            PodEvent.AskStart -> { button("hold"); startCapture(CaptureMode.Hold, auto = false) }
+            PodEvent.AskEnd -> { button("release"); if (captureMode == CaptureMode.Hold) finishCapture() }
+            PodEvent.RecordToggle -> { button("click"); if (capturing) finishCapture() else startCapture(CaptureMode.Click, auto = true) }
+            PodEvent.Bookmark -> { button("double"); pod.bookmarkAck() }   // the app replays its last answer
+            PodEvent.StopSpeaking -> { stopPod(); speaker.stop(); button("stop") }
+            is PodEvent.SpeakerModeChanged -> { settings().edit().putBoolean("speaker", e.on).apply(); button("speaker-mode") }
         }
     }
 
     private fun button(kind: String) = notifyListeners("podButton", JSObject().put("type", kind))
 
-    private fun startCapture(appInitiated: Boolean) {
-        speaker.stop()
+    private fun startCapture(mode: CaptureMode, auto: Boolean, noSpeechMs: Int = 6_000) {
+        stayAwake()
+        stopPod(); speaker.stop()
+        if (capturing) stopPodMic(captureMode)   // a new way in replaces the old one
         capture?.cancel()
         synchronized(chunks) { chunks.clear() }
         capturing = true
-        appCapture = appInitiated
-        if (appInitiated) pod.listen() // the pod streams only while held, unless asked to listen
-        capture = scope.launch { pod.liveAudio.collect { pcm -> synchronized(chunks) { chunks.add(pcm) } } }
-        notifyListeners("podSpeech", JSObject().put("phase", "listening"))
+        captureMode = mode
+        captureAuto = auto
+        val v = if (auto) PodAudio.Vad(noSpeechMs = noSpeechMs) else null
+        vad = v
+        when (mode) {
+            CaptureMode.Click -> pod.startMic()       // 1 buzz: "listening"
+            CaptureMode.App -> pod.listen()           // 1 soft tick: "speak now"
+            CaptureMode.Hold -> pod.audioBusy("hold", true) // the pod streams while held: fast link for the audio
+        }
+        capture = scope.launch {
+            pod.liveAudio.collect { pcm ->
+                synchronized(chunks) { chunks.add(pcm) }
+                val r = v?.feed(pcm)
+                if (r != null && capturing && vad === v) { autoEndedAt = android.os.SystemClock.elapsedRealtime(); finishCapture(nothingSaid = r == "none") }
+            }
+        }
+        notifyListeners("podSpeech", JSObject().put("phase", "listening").put("by", if (mode == CaptureMode.App) "app" else "pod"))
         captureLimit?.cancel()
         captureLimit = scope.launch { delay(20_000); if (capturing) finishCapture() } // never listen forever
     }
 
-    private fun finishCapture() {
+    private fun stopPodMic(mode: CaptureMode) = when (mode) {
+        CaptureMode.Click -> pod.stopMic()           // 2 buzzes: "got it"
+        CaptureMode.App -> pod.stopListening()
+        CaptureMode.Hold -> pod.audioBusy("hold", false) // the pod stops streaming after the release itself
+    }
+
+    /** Stops listening and throws the audio away (the app moved on). */
+    private fun discardCapture() {
         if (!capturing) return
         capturing = false
         captureLimit?.cancel()
-        val wasApp = appCapture
+        vad = null
+        capture?.cancel(); capture = null
+        stopPodMic(captureMode)
+        synchronized(chunks) { chunks.clear() }
+    }
+
+    private fun finishCapture(nothingSaid: Boolean = false) {
+        if (!capturing) return
+        stayAwake() // the words still have to be found, and answered
+        capturing = false
+        captureLimit?.cancel()
+        val mode = captureMode
+        val auto = captureAuto
+        val heard = vad?.heardSpeech ?: true
+        vad = null
         scope.launch {
-            delay(350) // the pod sends the tail of the last word after release
+            if (!nothingSaid) delay(350) // the pod sends the tail of the last word after release
             capture?.cancel(); capture = null
-            if (wasApp) pod.stopListening()
+            stopPodMic(mode)
             val pcm = synchronized(chunks) {
                 val total = chunks.sumOf { it.size }
                 ShortArray(total).also { out -> var o = 0; chunks.forEach { c -> c.copyInto(out, o); o += c.size }; chunks.clear() }
             }
-            notifyListeners("podSpeech", JSObject().put("phase", "transcribing").put("seconds", pcm.size / 16_000.0))
-            val r = transcriber.transcribe(pcm, langTag, sarvamKey, keyterms)
             // Test lab: the recording goes with the result, so a tester can hear what the pod sent.
             val audio = if (capturePod && pcm.size >= 1_600) Base64.encodeToString(PcmTranscriber.wav(pcm), Base64.NO_WRAP) else null
+            if (auto && (nothingSaid || !heard)) {
+                // Hands-free and nothing was said: the app decides (ask once more, or stop), like the phone mic.
+                notifyListeners("podSpeech", JSObject().put("phase", "done").put("text", "").put("engine", "none").put("auto", true))
+                return@launch
+            }
+            if (podAudioToApp && sarvamKey.isNullOrBlank() && pcm.size >= 16_000 / 4) {
+                // Logged in: the app sends it to Sarvam through our server (the key never leaves the server).
+                val wav = audio ?: Base64.encodeToString(PcmTranscriber.wav(pcm), Base64.NO_WRAP)
+                notifyListeners("podSpeech", JSObject().put("phase", "audio").put("audio", wav).put("seconds", pcm.size / 16_000.0).put("auto", auto))
+                return@launch
+            }
+            notifyListeners("podSpeech", JSObject().put("phase", "transcribing").put("seconds", pcm.size / 16_000.0))
+            val r = transcriber.transcribe(pcm, langTag, sarvamKey, keyterms)
             if (r.error == null) {
                 notifyListeners("podSpeech", JSObject().put("phase", "done").put("text", r.text).put("engine", r.engine).apply { if (audio != null) put("audio", audio) })
             } else {

@@ -21,6 +21,8 @@ export function normalize(input: string): string {
   // Nukta and chandrabindu variants: ड़ -> ड, ँ -> ं (recognisers are inconsistent)
   s = s.replace(/़/g, "").replace(/ँ/g, "ं");
   // Thousands separators inside numbers: 1,500 -> 1500
+  // ...also the Indian way (1,00,000 = one lakh; 10,00,000 = ten lakh)
+  s = s.replace(/\b\d{1,3}(?:,\d{2})+,\d{3}\b/g, (m) => m.replace(/,/g, ""));
   s = s.replace(/(\d),(?=\d{3}\b)/g, "$1");
   // Split currency glued to numbers: ₹500, 500rs, rs500, 500/-
   s = s.replace(/₹/g, " ₹ ").replace(/(\d)(rs\.?|rupees?|rupaye|rupay)\b/g, "$1 $2");

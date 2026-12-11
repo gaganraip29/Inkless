@@ -174,9 +174,10 @@ export const agentSay = {
         const s = rs(said, l, sp);
         return { en: `${n} owed only ${d} this month, not ${s}. Save ${d}?`, hi: sp ? `${n} का इस महीने सिर्फ ${d} बनता था, ${s} नहीं। ${d} लिख दूँ?` : `${n} ka is mahine sirf ${d} banta tha, ${s} nahi. ${d} likh doon?`, mr: `${n} यांचे या महिन्यात फक्त ${d} होते, ${s} नाही. ${d} लिहू का?`, kn: `${n} ಅವರಿಂದ ಈ ತಿಂಗಳು ${d} ಮಾತ್ರ ಬರಬೇಕಿತ್ತು, ${s} ಅಲ್ಲ. ${d} ಬರೆಯಲಾ?`, ta: `${n} இடமிருந்து இந்த மாதம் ${d} மட்டுமே வர வேண்டியிருந்தது, ${s} இல்லை. ${d} எழுதட்டுமா?`, te: `${n} నుండి ఈ నెల ${d} మాత్రమే రావాలి, ${s} కాదు. ${d} రాయనా?` }[l];
       }
+      // The endings match paymentReadBack: "hisaab poora ho gaya" / "₹700 abhi baaki rahega".
       const tail = amount >= due
-        ? { en: "nothing left for this month", hi: sp ? "अब इस महीने का कुछ बाकी नहीं" : "ab is mahine ka kuch baaki nahi", mr: "आता या महिन्याचे काही बाकी नाही", kn: "ಈ ತಿಂಗಳದ್ದು ಏನೂ ಬಾಕಿ ಇಲ್ಲ", ta: "இந்த மாதத்துக்கு எதுவும் பாக்கி இல்லை", te: "ఈ నెలది ఏమీ బాకీ లేదు" }[l]
-        : { en: `${left} will still be due`, hi: sp ? `अब ${left} बाकी रहेंगे` : `ab ${left} baaki rahenge`, mr: `आता ${left} बाकी राहतील`, kn: `ಇನ್ನೂ ${left} ಬಾಕಿ ಉಳಿಯುತ್ತದೆ`, ta: `இன்னும் ${left} பாக்கி இருக்கும்`, te: `ఇంకా ${left} బాకీ ఉంటుంది` }[l];
+        ? { en: "this month is now fully paid", hi: sp ? "इस महीने का हिसाब पूरा हो गया" : "is mahine ka hisaab poora ho gaya", mr: "या महिन्याचा हिशोब पूर्ण झाला", kn: "ಈ ತಿಂಗಳ ಲೆಕ್ಕ ಪೂರ್ತಿಯಾಯಿತು", ta: "இந்த மாதக் கணக்கு முடிந்தது", te: "ఈ నెల లెక్క పూర్తయింది" }[l]
+        : { en: `${left} will still be due this month`, hi: sp ? `इस महीने का ${left} अभी बाकी रहेगा` : `is mahine ka ${left} abhi baaki rahega`, mr: `या महिन्याचे ${left} अजून बाकी राहील`, kn: `ಈ ತಿಂಗಳ ${left} ಇನ್ನೂ ಬಾಕಿ ಇರುತ್ತದೆ`, ta: `இந்த மாதம் ${left} இன்னும் பாக்கி இருக்கும்`, te: `ఈ నెల ${left} ఇంకా బాకీ ఉంటుంది` }[l];
       const head = { en: `${n}: ${d} was due this month. ${a} ${what} received`, hi: sp ? `${n} का इस महीने ${d} बनता था। ${a} ${what} मिली` : `${n} ka is mahine ${d} banta tha. ${a} ${what} mili`, mr: `${n} यांचे या महिन्यात ${d} होते. ${a} ${what} मिळाले`, kn: `${n} ಅವರಿಂದ ಈ ತಿಂಗಳು ${d} ಬರಬೇಕಿತ್ತು. ${a} ${what} ಸಿಕ್ಕಿತು`, ta: `${n} இடமிருந்து இந்த மாதம் ${d} வர வேண்டியிருந்தது. ${a} ${what} கிடைத்தது`, te: `${n} నుండి ఈ నెల ${d} రావాలి. ${a} ${what} వచ్చింది` }[l];
       return `${head}, ${tail}. ${q}`;
     }, lang);
