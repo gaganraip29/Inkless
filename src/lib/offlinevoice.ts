@@ -24,7 +24,7 @@ export function fixedSentences(lang: ScreenLang, households: Household[]): strin
     S.plain(lang),
     R.whose(lang),
     V.ended(lang), V.paused(lang, true), V.paused(lang, false), V.sideTalk(lang), V.goOn(lang),
-    V.unmuted(lang), V.muted(lang), V.stillNotUnderstood(lang), V.offline(lang), V.language(lang),
+    V.unmuted(lang), V.muted(lang), V.stillNotUnderstood(lang), V.offline(lang), V.kept(lang), V.keepAgain(lang), V.language(lang),
     V.help(lang, { draft: true, name }), V.help(lang, { draft: false, name }),
     V.notUnderstood(lang, "money", name), V.notUnderstood(lang, "add", name), V.notUnderstood(lang, "general", name),
     ...PLACES.map((p) => V.opened(p, lang)),

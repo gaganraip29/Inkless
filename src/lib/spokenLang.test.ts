@@ -25,6 +25,16 @@ describe("the app answers in the language she spoke", () => {
     expect(spokenLanguage("yes", undefined, "en")).toBe("en");
   });
 
+  it("an amount alone never moves the reply to English", () => {
+    expect(spokenLanguage("5000", "en", "hi")).toBe("hi");
+    expect(spokenLanguage("₹500", "en", "mr")).toBe("mr");
+    expect(spokenLanguage("500 rupees", "en", "hi")).toBe("hi");
+    expect(spokenLanguage("paanch hazaar", "en", "hi")).toBe("hi");
+    expect(spokenLanguage("500 paid", "en", "hi")).toBe("hi");
+    expect(spokenLanguage("Ramesh 1000", "en", "te")).toBe("te");
+    expect(spokenLanguage("I gave 1000 rupees rent to Ramesh", "en", "hi")).toBe("en");
+  });
+
   it("names and numbers alone: what Sarvam heard, else the last language", () => {
     expect(spokenLanguage("Sharma ji 500", "mr", "hi")).toBe("mr");
     expect(spokenLanguage("Sharma ji 500", undefined, "en")).toBe("en");

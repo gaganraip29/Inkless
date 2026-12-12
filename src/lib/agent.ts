@@ -29,30 +29,33 @@ const fn = (name: string, description: string, properties: Record<string, Prop>,
 const party: Prop = { type: "string", description: "The person, house, customer or shop, as she named them (use the diary's spelling when it is one of hers). Omit if she did not say and the conversation does not make it clear." };
 const amount: Prop = { type: "number", description: "Whole rupees, only if she said an amount. Never guess." };
 const when: Prop = { type: "string", description: "YYYY-MM-DD, only if she named a day (aaj, kal, parso, Monday, 5 tarikh…). Omit for today." };
+// What she literally said, so the app can check the model's reading against her own words (verify.ts).
+const saidAmount: Prop = { type: "string", description: "The exact words she used for the amount, copied from her sentence without changing them (e.g. 'paanch sau', '500', 'dedh hazaar', 'ಐನೂರು'). Omit if she said no amount." };
+const saidName: Prop = { type: "string", description: "The person exactly as she said them, copied from her sentence before matching to the diary (e.g. 'Abhi bhai', 'Sharma ji', 'usne'). Omit if she named nobody." };
 
 const ALL_TOOLS = [
   fn("credit_given",
     "Someone now OWES HER money: they took goods or money on credit (udhaar), borrowed from her, or will pay later. " +
     "E.g. 'Ramesh ne 500 udhaar liya', 'Ramesh 500 ka saaman le gaya, baad mein dega', 'Ramesh ko 500 udhaar diya', " +
     "'Suresh owes me 500', 'Ramesh pe 500 baaki', 'रमेश ने 500 उधार लिए', 'ರಮೇಶ್ 500 ಸಾಲ ತೆಗೆದುಕೊಂಡರು', 'ரமேஷ் 500 கடன் வாங்கினார்', 'రమేష్ 500 అప్పు తీసుకున్నాడు'.",
-    { party, amount, item: { type: "string", description: "What was taken, if she said (rice, oil, cash…)." }, when }, ["party"]),
+    { party, amount, item: { type: "string", description: "What was taken, if she said (rice, oil, cash…)." }, when, said_amount: saidAmount, said_name: saidName }, ["party"]),
   fn("money_received",
     "Money CAME TO HER from someone: salary, an advance from an employer, rent or a fee, or a customer paying or paying back. " +
     "E.g. 'Sharma ji se 2000 mile', 'Ramesh ne 200 lauta diye', 'Mehta ne kiraya diya 5000', 'Sharma ji ne 500 advance diya', 'ರಮೇಶ್ 200 ಕೊಟ್ಟರು'.",
-    { party, amount, what: { type: "string", enum: ["salary", "advance", "rent_or_fee", "payment", "other"], description: "advance = an employer paid part of her salary early; payment = a customer paying (back)." }, when }, ["party"]),
+    { party, amount, what: { type: "string", enum: ["salary", "advance", "rent_or_fee", "payment", "other"], description: "advance = an employer paid part of her salary early; payment = a customer paying (back)." }, when, said_amount: saidAmount, said_name: saidName }, ["party"]),
   fn("i_owe",
     "SHE has to pay someone later (nothing paid yet). E.g. 'Sharma ji ko 800 dene hai', 'kirane wale ka 300 baaki hai mera', 'I owe Ravi 500', 'ಶರ್ಮಾ ಅವರಿಗೆ 800 ಕೊಡಬೇಕು'.",
-    { party, amount, reason: { type: "string", description: "What it is for, if she said." }, when }, ["party"]),
+    { party, amount, reason: { type: "string", description: "What it is for, if she said." }, when, said_amount: saidAmount, said_name: saidName }, ["party"]),
   fn("i_paid",
     "SHE paid or spent money: paid someone back, paid a shop, bought something, rent, travel, medicine. E.g. 'Maine Sharma ji ko 500 diye', 'doodh wale ko 300 diye', 'dawai pe 200 kharch', 'ಶರ್ಮಾ ಅವರಿಗೆ 500 ಕೊಟ್ಟೆ'. " +
     "Not for credit she gives a customer (that is credit_given).",
-    { party: { ...party, description: party.description + " For spending with no person, the thing (medicine, travel, ration, rent, bills)." }, amount, reason: { type: "string", description: "What it was for, if she said." }, when }, ["party"]),
+    { party: { ...party, description: party.description + " For spending with no person, the thing (medicine, travel, ration, rent, bills)." }, amount, reason: { type: "string", description: "What it was for, if she said." }, when, said_amount: saidAmount, said_name: saidName }, ["party"]),
   fn("job_done",
     "She did a paid job for a customer (repair, service, laundry, extra work at a house): the price, and what she received if she said. E.g. 'Splendor ki servicing 800, 500 mile', 'Mehta ji ke yahan party ka kaam 300'.",
-    { party: { ...party, description: "The customer or the thing worked on (Splendor, Mehta ji)." }, price: { type: "number", description: "The price or charge, if said." }, received: { type: "number", description: "Money received now, if said." }, when }, ["party"]),
+    { party: { ...party, description: "The customer or the thing worked on (Splendor, Mehta ji)." }, price: { type: "number", description: "The price or charge, if said." }, received: { type: "number", description: "Money received now, if said." }, when, said_amount: saidAmount, said_name: saidName }, ["party"]),
   fn("work_day",
     "Domestic work at a house she works for: she worked, or took leave/chutti/was absent. E.g. 'Sharma ji ke yahan jhaadu bartan kiya', 'aaj Mehta ji ke yahan chutti', 'ಇವತ್ತು ಶರ್ಮಾ ಮನೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡಿದೆ'.",
-    { party, leave: { type: "boolean", description: "true if she did not work (leave, chutti, absent)." }, tasks: { type: "array", items: { type: "string" }, description: "Tasks named (jhaadu, pocha, bartan, kapde, khana…)." }, when }, ["party"]),
+    { party, leave: { type: "boolean", description: "true if she did not work (leave, chutti, absent)." }, tasks: { type: "array", items: { type: "string" }, description: "Tasks named (jhaadu, pocha, bartan, kapde, khana…)." }, when, said_name: saidName }, ["party"]),
   fn("add_person",
     "Add a new person/house/customer to her diary (make their record / khata / account). E.g. 'naya ghar Mehta ji, 4000 mahina', 'add customer Ravi', 'new tenant Rohit rent 6000', " +
     "'Sharma ji ka record banao', 'Ramesh ka khata kholo', 'Sunita ko add karo', 'Gupta ji ko diary mein jodo', 'naya grahak Ravi', 'make a record for Sharma ji', " +
@@ -75,8 +78,12 @@ const ALL_TOOLS = [
       period: { type: "string", enum: ["this_month", "last_month", "all_time"], description: "Only if she said a time." } }, ["about"]),
   fn("ask_day", "A question about what was recorded on a day. E.g. 'aaj kahan kaam kiya?', 'kal kya likha?', 'what did I do today?'.", { when }),
   fn("send_whatsapp", "Send someone their account (hisaab) on WhatsApp. E.g. 'Sharma ji ko hisaab WhatsApp karo', 'Ramesh ko bhej do'.", { party }, ["party"]),
-  fn("open_page", "Open a part of the app, or the page of someone ALREADY in her diary. E.g. 'Ramesh ka page kholo', 'settings kholo', 'records dikhao'. (Making a record for someone new is add_person.)",
-    { page: { type: "string", enum: ["home", "records", "people", "overview", "settings", "person"] }, party }, ["page"]),
+  fn("open_page", "Open any page of the app, or the page of someone ALREADY in her diary. Pages: home (today), records (every entry), people (her houses / customers / people), person (one of them), overview (money totals), settings (name, backup, keys), profiles (switch or add a profile), work (her kind of work), language (screen language), account (login and online copy), pod (the Echo Pod Bluetooth mic), more (the menu). E.g. 'Ramesh ka page kholo', 'settings kholo', 'records dikhao', 'profile dikhao', 'mera kaam kholo', 'pod kholo'. (Making a record for someone new is add_person.)",
+    { page: { type: "string", enum: ["home", "records", "people", "overview", "settings", "person", "profiles", "work", "language", "account", "pod", "more"] }, party }, ["page"]),
+  fn("app_task", "Do something in the app for her that is not money: undo_last (take back the last entry: 'pichli entry hatao', 'galat likh diya, hata do'), switch_profile (open another of her profiles, by its name or work: 'tuition wala profile kholo', 'dukaan ka profile'), add_profile (a new profile for another kind of work), screen_language (what the screen shows: 'screen Hindi mein karo'), answer_language (the language you answer in: 'Kannada mein bolo'), mute / unmute (your voice off / on), xray_on / xray_off (show how each sentence was checked), demo_on / demo_off (the sample demo diary), sync_now (copy her diary online now: 'backup le lo', 'online copy karo'), edit_entry (change the entry on screen or an old one: 'entry badalni hai').",
+    { task: { type: "string", enum: ["undo_last", "switch_profile", "add_profile", "screen_language", "answer_language", "mute", "unmute", "xray_on", "xray_off", "demo_on", "demo_off", "sync_now", "edit_entry"] },
+      name: { type: "string", description: "switch_profile: the profile she named, as listed under Her profiles." },
+      lang: { type: "string", enum: ["hi", "en", "mr", "kn", "ta", "te"], description: "screen_language / answer_language: the language." } }, ["task"]),
   fn("yes_save",
     "ONLY when an entry is waiting for her yes: she agrees, in any words. E.g. 'haan', 'likh do', 'save it', 'save karo', 'theek hai daal do', 'haan sahi hai', 'लिहून घ्या', 'ಹೌದು ಬರೆ', 'சரி எழுது', 'సరే రాసుకో'.",
     {}, []),
@@ -93,24 +100,32 @@ export const TOOL_NAMES = AGENT_TOOLS.map((t) => t.function.name);
 
 // ---------------------------------------------------------------- what the model returns
 
+/** Her own words for the amount and the person, as the model copied them (checked by verify.ts). */
+export interface Said { amount: string | null; name: string | null }
+
 export type AgentAction =
-  | { tool: "credit_given"; party: string | null; amount: number | null; item: string; when: string | null }
-  | { tool: "money_received"; party: string | null; amount: number | null; what: "salary" | "advance" | "rent_or_fee" | "payment" | "other"; when: string | null }
-  | { tool: "i_owe"; party: string | null; amount: number | null; reason: string; when: string | null }
-  | { tool: "i_paid"; party: string | null; amount: number | null; reason: string; when: string | null }
-  | { tool: "job_done"; party: string | null; price: number | null; received: number | null; when: string | null }
-  | { tool: "work_day"; party: string | null; leave: boolean; tasks: string[]; when: string | null }
+  | { tool: "credit_given"; party: string | null; amount: number | null; item: string; when: string | null; said?: Said }
+  | { tool: "money_received"; party: string | null; amount: number | null; what: "salary" | "advance" | "rent_or_fee" | "payment" | "other"; when: string | null; said?: Said }
+  | { tool: "i_owe"; party: string | null; amount: number | null; reason: string; when: string | null; said?: Said }
+  | { tool: "i_paid"; party: string | null; amount: number | null; reason: string; when: string | null; said?: Said }
+  | { tool: "job_done"; party: string | null; price: number | null; received: number | null; when: string | null; said?: Said }
+  | { tool: "work_day"; party: string | null; leave: boolean; tasks: string[]; when: string | null; said?: Said }
   | { tool: "add_person"; name: string | null; kind: "workplace" | "tenant_or_student" | "customer" | "person_i_pay" | null; monthly: number | null }
   | { tool: "answer"; party: string | null; reply: string; hinglish: string | null; english: string }
   | { tool: "ask_money"; party: string | null; about: "they_owe_me" | "i_owe" | "received" | "spent" | "advance" | "summary"; period: "this_month" | "last_month" | "all_time" | null }
   | { tool: "ask_day"; when: string | null }
   | { tool: "send_whatsapp"; party: string | null }
-  | { tool: "open_page"; page: "home" | "records" | "people" | "overview" | "settings" | "person"; party: string | null }
+  | { tool: "open_page"; page: Page; party: string | null }
+  | { tool: "app_task"; task: AppTask; name: string | null; lang: ScreenLang | null }
   | { tool: "yes_save" }
   | { tool: "no_cancel" }
   | { tool: "nothing_to_do"; why: NoneWhy };
 
 export type NoneWhy = "other_talk" | "unclear" | "greeting" | "help";
+export const PAGES = ["home", "records", "people", "overview", "settings", "person", "profiles", "work", "language", "account", "pod", "more"] as const;
+export type Page = (typeof PAGES)[number];
+export const APP_TASKS = ["undo_last", "switch_profile", "add_profile", "screen_language", "answer_language", "mute", "unmute", "xray_on", "xray_off", "demo_on", "demo_off", "sync_now", "edit_entry"] as const;
+export type AppTask = (typeof APP_TASKS)[number];
 const MAX_RUPEES = 10_000_000;
 const str = (v: unknown): string | null => {
   if (typeof v !== "string") return null;
@@ -139,13 +154,16 @@ export function readAction(name: string, args: unknown): AgentAction | null {
   else if (args && typeof args === "object") a = args as Record<string, unknown>;
   if (!a || typeof a !== "object") return null;
   const p = str(a.party);
+  // Her own words, only when the model copied them (verify.ts checks the reading against them).
+  const words: Said = { amount: str(a.said_amount), name: str(a.said_name) };
+  const sd = words.amount || words.name ? words : undefined;
   switch (name) {
-    case "credit_given": return { tool: name, party: p, amount: rupees(a.amount), item: str(a.item) ?? "", when: day(a.when) };
-    case "money_received": return { tool: name, party: p, amount: rupees(a.amount), what: oneOf(a.what, ["salary", "advance", "rent_or_fee", "payment", "other"] as const) ?? "payment", when: day(a.when) };
-    case "i_owe": return { tool: name, party: p, amount: rupees(a.amount), reason: str(a.reason) ?? "", when: day(a.when) };
-    case "i_paid": return { tool: name, party: p, amount: rupees(a.amount), reason: str(a.reason) ?? "", when: day(a.when) };
-    case "job_done": return { tool: name, party: p, price: rupees(a.price), received: rupees(a.received), when: day(a.when) };
-    case "work_day": return { tool: name, party: p, leave: a.leave === true || a.leave === "true", tasks: Array.isArray(a.tasks) ? a.tasks.map(str).filter((t): t is string => !!t).slice(0, 8) : [], when: day(a.when) };
+    case "credit_given": return { tool: name, party: p, amount: rupees(a.amount), item: str(a.item) ?? "", when: day(a.when), ...(sd ? { said: sd } : {}) };
+    case "money_received": return { tool: name, party: p, amount: rupees(a.amount), what: oneOf(a.what, ["salary", "advance", "rent_or_fee", "payment", "other"] as const) ?? "payment", when: day(a.when), ...(sd ? { said: sd } : {}) };
+    case "i_owe": return { tool: name, party: p, amount: rupees(a.amount), reason: str(a.reason) ?? "", when: day(a.when), ...(sd ? { said: sd } : {}) };
+    case "i_paid": return { tool: name, party: p, amount: rupees(a.amount), reason: str(a.reason) ?? "", when: day(a.when), ...(sd ? { said: sd } : {}) };
+    case "job_done": return { tool: name, party: p, price: rupees(a.price), received: rupees(a.received), when: day(a.when), ...(sd ? { said: sd } : {}) };
+    case "work_day": return { tool: name, party: p, leave: a.leave === true || a.leave === "true", tasks: Array.isArray(a.tasks) ? a.tasks.map(str).filter((t): t is string => !!t).slice(0, 8) : [], when: day(a.when), ...(sd ? { said: sd } : {}) };
     case "add_person": return { tool: name, name: str(a.name), kind: oneOf(a.kind, ["workplace", "tenant_or_student", "customer", "person_i_pay"] as const), monthly: rupees(a.monthly) };
     case "answer": {
       const reply = said(a.reply), english = said(a.reply_english);
@@ -159,8 +177,12 @@ export function readAction(name: string, args: unknown): AgentAction | null {
     case "ask_day": return { tool: name, when: day(a.when) };
     case "send_whatsapp": return { tool: name, party: p };
     case "open_page": {
-      const page = oneOf(a.page, ["home", "records", "people", "overview", "settings", "person"] as const);
+      const page = oneOf(a.page, PAGES);
       return page ? { tool: name, page, party: p } : null;
+    }
+    case "app_task": {
+      const task = oneOf(a.task, APP_TASKS);
+      return task ? { tool: name, task, name: str(a.name), lang: oneOf(a.lang, ["hi", "en", "mr", "kn", "ta", "te"] as const) ?? null } : null;
     }
     case "yes_save": return { tool: name };
     case "no_cancel": return { tool: name };
@@ -221,6 +243,8 @@ export interface AgentState {
   facts?: string;
   /** The language she is speaking, for the answer. */
   lang?: ScreenLang;
+  /** Her profiles (one kind of work each), the open one first, when she has more than one. */
+  profiles?: string[];
 }
 
 const LANG_FOR: Record<ScreenLang, string> = { en: "English", hi: "Hindi (Devanagari for reply, plus reply_hinglish)", mr: "Marathi (Devanagari)", kn: "Kannada (ಕನ್ನಡ script)", ta: "Tamil (தமிழ் script)", te: "Telugu (తెలుగు script)" };
@@ -256,6 +280,7 @@ export function agentPrompt(s: AgentState): string {
     s.lang ? `She is speaking ${LANG_FOR[s.lang]}: write answers in that language.` : "",
     s.facts ?? (people.length ? `People in her diary:\n${people.join("\n")}` : "Her diary has nobody yet."),
     `Today is ${iso(d)} (${d.toLocaleDateString("en-IN", { weekday: "long" })}); yesterday was ${iso(y)}.`,
+    s.profiles && s.profiles.length > 1 ? `Her profiles (one kind of work each; the first is open now): ${s.profiles.join("; ")}.` : "",
     s.lastParty ? `The conversation is about: ${s.lastParty}. "Uska", "unka", "usne", "him", "her", "ಅವರ" mean ${s.lastParty}.` : "",
     s.pending ? `On screen, waiting for her yes (not saved): ${s.pending}. If she agrees ("haan", "likh do", "save it"), call yes_save. If she does not want it, call no_cancel. If she corrects it ("nahi, 600", "Ramesh nahi Suresh"), call the same tool again with the corrected fields. If she asks something about it, answer.` : "",
     s.history.length ? `Conversation so far:\n${s.history.map((t) => `${t.who === "her" ? "Her" : "App"}: ${t.text}`).join("\n")}` : "",
@@ -270,6 +295,8 @@ export function agentPrompt(s: AgentState): string {
     "   (b) She STATES what someone owes ('X pe 700 baaki hai', 'X owes me 500', 'X ko mujhe 5000 dena hai' = X must pay HER): if it is exactly what the facts say X owes her now, she is confirming it = answer ('Haan, X se ₹5,000 lene baaki hain, diary mein likha hai.'); if it is a different amount or not in the facts, it is new money to write = the record tool with HER amount (the app reads it back for her yes).",
     "6. Every question is answer, from the facts: 'X ka kitna hua / X ಎಷ್ಟಾಯ್ತು' = all of X's money (rent / salary this month, udhaar, what she owes X); 'X ne extra diya kya?' = compare paid with due; 'kisne kiraya nahi diya?' = the people with rent still to pay; 'aaj kya likha?' = today's records. Any 'how much is due / baaki / kitna lena hai' or total: say ONLY the amounts in DUE NOW, exactly as written, and the total given there. Never work a due or a total out from the payments yourself, and never call an old balance (what was due before a payment) due now.",
     "7. Hello / how are you / thank you = nothing_to_do greeting; 'what can you do' / 'kya bolu' = nothing_to_do help. Talk with someone else, the TV, or half a sentence = nothing_to_do other_talk / unclear. Always call a tool; never reply with plain text.",
+    "8. For every record, also copy HER exact words: said_amount = the words she used for the amount ('paanch sau', 'dedh hazaar'), said_name = the person as she said them ('Abhi bhai', 'usne'). The app checks your reading against them, so never tidy or translate these two.",
+    "9. You can run the whole app for her: any page = open_page; anything else she asks the app to do (undo, switch profile, language, voice, X-ray, demo, online copy, edit an entry) = app_task. Deleting her whole diary is never done by voice: nothing_to_do help.",
   ].filter(Boolean).join("\n");
 }
 
@@ -322,7 +349,8 @@ export type Step =
   | { kind: "day"; date: string }
   | { kind: "answer"; partyId: string | null; partyName: string | null; customer: string | null; reply: string; hinglish: string | null; english: string }
   | { kind: "whatsapp"; partyId: string | null; partyName: string | null }
-  | { kind: "open"; page: Extract<AgentAction, { tool: "open_page" }>["page"]; partyId: string | null }
+  | { kind: "open"; page: Page; partyId: string | null }
+  | { kind: "task"; task: AppTask; name: string | null; lang: ScreenLang | null }
   | { kind: "confirm" }
   | { kind: "cancel" }
   | { kind: "none"; why: NoneWhy };
@@ -356,9 +384,10 @@ const PRONOUN = /(^|[^\p{L}])(uska|uski|uske|unka|unki|unke|iska|iski|inka|usne|
  * Where each action goes, using the records she already has. The same money can live in different books:
  * a house she works for (Entry / SalaryPayment), a person she pays (LedgerEntry), a customer (ServiceJob).
  */
-export function planSteps(actions: AgentAction[], text: string, s: Pick<AgentState, "today" | "households" | "customers" | "engines" | "lastParty">): Step[] {
+export function planSteps(actions: AgentAction[], text: string, s: Pick<AgentState, "today" | "households" | "customers" | "engines" | "lastParty">, opts: { keepDirection?: boolean; newParty?: boolean } = {}): Step[] {
   const hh = s.households;
   const house = (name: string | null) => {
+    if (opts.newParty) return null; // she said it is someone new: never matched to a close name
     const n = name ?? s.lastParty;
     if (!n) return null;
     const hit = findParty(n, hh);
@@ -371,7 +400,7 @@ export function planSteps(actions: AgentAction[], text: string, s: Pick<AgentSta
     return s.customers.find((c) => mentions(text, c.name))?.name ?? null;
   })();
   const steps: Step[] = [];
-  for (const a of fixDirection(actions, text)) {
+  for (const a of opts.keepDirection ? actions : fixDirection(actions, text)) {
     const date = "when" in a ? stepDate(a.when, text, s.today) : dateIso(s.today);
     switch (a.tool) {
       case "credit_given": {
@@ -431,6 +460,7 @@ export function planSteps(actions: AgentAction[], text: string, s: Pick<AgentSta
         break;
       }
       case "open_page": steps.push({ kind: "open", page: a.page, partyId: house(a.party ?? inText)?.id ?? null }); break;
+      case "app_task": steps.push({ kind: "task", task: a.task, name: a.name, lang: a.lang }); break;
       case "yes_save": steps.push({ kind: "confirm" }); break;
       case "no_cancel": steps.push({ kind: "cancel" }); break;
       case "nothing_to_do": steps.push({ kind: "none", why: a.why }); break;
@@ -486,8 +516,8 @@ export function fixDirection(actions: AgentAction[], text: string): AgentAction[
   // Only for one money fact: "Mujhe Ramesh ko 500 dena hai aur Suresh ne 300 udhaar liya" has two directions.
   if (!dir || actions.filter((a) => a.tool === "credit_given" || a.tool === "i_owe" || a.tool === "money_received").length !== 1) return actions;
   return actions.map((a): AgentAction => {
-    if (dir === "they_owe" && (a.tool === "i_owe" || (a.tool === "money_received" && t_will(text)))) return { tool: "credit_given", party: a.party, amount: a.amount, item: "", when: a.when };
-    if (dir === "i_owe" && a.tool === "credit_given") return { tool: "i_owe", party: a.party, amount: a.amount, reason: a.item, when: a.when };
+    if (dir === "they_owe" && (a.tool === "i_owe" || (a.tool === "money_received" && t_will(text)))) return { tool: "credit_given", party: a.party, amount: a.amount, item: "", when: a.when, said: a.said };
+    if (dir === "i_owe" && a.tool === "credit_given") return { tool: "i_owe", party: a.party, amount: a.amount, reason: a.item, when: a.when, said: a.said };
     return a;
   });
 }

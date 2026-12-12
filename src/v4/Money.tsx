@@ -1,14 +1,14 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { loadAll, recordsHref } from "../lib/records";
-import { advancesIn, paidOut, salaryIn, serviceIn, serviceOutstanding, toPay } from "../lib/ledger";
 import { computePayday } from "../lib/payday";
 import type { Household, ScreenLang, Worker } from "../lib/types";
 import { monthKey, monthLabelUi } from "../lib/dates";
 import { getUi, tr } from "../lib/i18n";
 import { formatINR } from "../lib/numbers";
 import { householdLabel } from "../lib/phrases";
-import { creditByCustomer, moneyWords, PARTY, SPEND_HEADS, spendPartyId } from "../lib/categories";
-import { enginesInOrder, partyFor, splitParties } from "./Work";
+import { moneyWords, PARTY, SPEND_HEADS, spendPartyId } from "../lib/categories";
+import { enginesInOrder, partyFor } from "./Work";
+import { moneyTotals } from "./totals";
 import { Avatar, Icon, KindBadge } from "./icons";
 
 type Tr = Record<ScreenLang, string>;
@@ -30,21 +30,8 @@ export function Money({ query, worker }: { query: Record<string, string>; worker
   const primary = engines[0] ?? "salary";
   const month = period || thisMonth; // monthly money is worked out per month
   const ml = monthLabelUi(month, l);
-  const { salary, fees } = splitParties(data.households, engines);
-  const pay = (hs: Household[]) => hs.map((h) => ({ h, p: computePayday(h, data.entries, month, data.payments) }));
-  const salaryRows = pay(salary), feeRows = pay(fees);
-  const monthlyPending = [...salaryRows, ...feeRows].reduce((a, x) => a + x.p.pending, 0);
-  const credit = engines.includes("credit");
-  const customers = creditByCustomer(data.services).filter((c) => c.left > 0);
-  // A credit book carries over from month to month, so what customers owe is always "till today".
-  const servicePending = credit ? customers.reduce((a, c) => a + c.left, 0) : serviceOutstanding(data.services, period).total;
-  const toGet = monthlyPending + servicePending;
-  const received = advancesIn(data.entries, null, period).total + salaryIn(data.payments, null, period).total + serviceIn(data.services, period).total;
-  const inPeriod = (d: string) => !period || d.startsWith(period);
-  const spendRows = data.ledger.filter((r) => r.party_id.startsWith("spend-") && r.kind === "payment_out" && !r.deleted && inPeriod(r.date));
-  const spent = spendRows.reduce((a, r) => a + r.amount, 0);
-  const po = paidOut(data.ledger, null, period);
-  const tp = toPay(data.ledger);
+  // the same totals Today's hero shows (totals.ts)
+  const { salaryRows, feeRows, customers, toGet, received, spendRows, spent, po, tp } = moneyTotals(data, engines, period);
   const owedBy = [...new Set(tp.items.filter((s) => s.left > 0).map((s) => s.o.party_id))].filter((id) => !id.startsWith("spend-"));
   const spendOnly = engines.every((e) => e === "spend");
   const hero = primary === "spend" ? { label: moneyWords("spend").toGet, amount: spent, tone: "out" } : { label: moneyWords(primary).toGet, amount: toGet, tone: "owed" };

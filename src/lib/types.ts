@@ -16,7 +16,8 @@ export type CategoryId =
   | "pg_rent" | "tuition" | "hobby_class" | "gym" | "school_van"
   | "garage" | "electrician_plumber" | "laundry"
   | "kirana" | "shop" | "small_business"
-  | "personal_expenses";
+  | "personal_expenses"
+  | "fees" | "repairs"; // the merged kinds (with house_help, shop and personal_expenses)
 export type EntryType = "work" | "leave" | "advance" | "extra";
 
 export interface Worker {

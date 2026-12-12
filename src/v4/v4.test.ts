@@ -28,8 +28,8 @@ export function contrast(a: string, b: string): number {
 
 describe("palette (DESIGN.md)", () => {
   it("has the redesign's tokens in light and dark", () => {
-    expect(light).toMatchObject({ bg: "#F6F2EA", surface: "#FFFFFF", ink: "#1E1A15", "ink-2": "#5E574E", accent: "#15675A", in: "#17743F", out: "#B8432A", owed: "#8A560C", alert: "#B42318" });
-    expect(dark).toMatchObject({ bg: "#0E1311", surface: "#18201D", ink: "#EEF3F0", "ink-2": "#A6B1AB", accent: "#5DCDB2", in: "#66D79C", out: "#FF9378", owed: "#F2BB62", alert: "#FF7D86" });
+    expect(light).toMatchObject({ bg: "#F5F4FA", surface: "#FFFFFF", ink: "#16142B", "ink-2": "#5C5978", accent: "#5B45E0", in: "#0B7A55", out: "#C42F4B", owed: "#965905", alert: "#B4183A" });
+    expect(dark).toMatchObject({ bg: "#0A0C16", surface: "#141829", ink: "#F1F2FA", "ink-2": "#A3A9C3", accent: "#9C8EFF", in: "#3FDB9C", out: "#FF8296", owed: "#FFC453", alert: "#FF7389" });
   });
   for (const [name, t] of [["light", light], ["dark", dark]] as const) {
     it(`${name}: body text and figures >= 7:1 on the background and the sheet`, () => {

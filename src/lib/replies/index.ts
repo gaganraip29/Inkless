@@ -250,6 +250,50 @@ export function ledgerReadBackReply(d: { kind: "obligation" | "payment_out"; amo
   }, lang);
 }
 
+const HEAD_HI_SPOKEN: Record<string, string> = { ration: "राशन", rent: "किराया", travel: "आना-जाना", medicine: "दवाई", school: "स्कूल फीस", bills: "बिल", other: "दूसरा खर्च" };
+/** Personal expenses: "Aaj ₹1,000 ka kharcha, kiraya, Ramesh ko diye — likh doon?" */
+export function spendReadBackReply(d: { amount: number | null; date: string; head: string; headName: Record<L, string>; who: string },
+  today: Date, lang: L): PhraseFn {
+  return reply((l, sp) => {
+    const day = dayWord(d.date, today, l, sp), D = cap(day);
+    const amt = rs(d.amount ?? 0, l, sp);
+    // "Other" is said as nothing: "Today, ₹500 spent, paid to Sharma ji".
+    const head = d.head === "other" ? "" : l === "hi" && sp ? HEAD_HI_SPOKEN[d.head] ?? d.headName.hi : d.headName[l];
+    const h = head ? `, ${l === "hi" && !sp ? head.toLowerCase() : head}` : "";
+    const n = d.who ? nameFor({ name: d.who }, l, sp) : "";
+    return {
+      en: `${D}, ${amt} ${head ? `on ${head.toLowerCase()}` : "spent"}${n ? `, paid to ${n}` : ""} — shall I save it?`,
+      hi: sp ? `${day} ${amt} का खर्चा${h}${n ? `, ${n} को दिए` : ""}, लिख दूँ?` : `${D} ${amt} ka kharcha${h}${n ? `, ${n} ko diye` : ""} — likh doon?`,
+      mr: `${day} ${amt} खर्च${h}${n ? `, ${n} यांना दिले` : ""} — लिहू का?`,
+      kn: `${day} ${amt} ಖರ್ಚು${h}${n ? `, ${n} ಅವರಿಗೆ ಕೊಟ್ಟಿದ್ದು` : ""} — ಬರೆಯಲಾ?`,
+      ta: `${day} ${amt} செலவு${h}${n ? `, ${n} அவர்களுக்குக் கொடுத்தது` : ""} — எழுதட்டுமா?`,
+      te: `${day} ${amt} ఖర్చు${h}${n ? `, ${n} గారికి ఇచ్చింది` : ""} — రాయనా?`,
+    }[l];
+  }, lang);
+}
+
+/** "How much did I spend?": "This month you spent ₹1,250: Rent ₹1,000, Ration ₹250." */
+export function spendTotalReply(d: { when: "today" | "yesterday" | "month"; total: number; heads: { head: string; name: Record<L, string>; amount: number }[] }, lang: L): PhraseFn {
+  return reply((l, sp) => {
+    const list = d.heads.slice(0, 3).map((x) => `${l === "hi" && sp ? HEAD_HI_SPOKEN[x.head] ?? x.name.hi : x.name[l]} ${rs(x.amount, l, sp)}`).join(", ");
+    const tot = rs(d.total, l, sp);
+    const W = {
+      today: { en: "Today", hi: sp ? "आज" : "Aaj", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" },
+      yesterday: { en: "Yesterday", hi: sp ? "कल" : "Kal", mr: "काल", kn: "ನಿನ್ನೆ", ta: "நேற்று", te: "నిన్న" },
+      month: { en: "This month", hi: sp ? "इस महीने" : "Is mahine", mr: "या महिन्यात", kn: "ಈ ತಿಂಗಳು", ta: "இந்த மாதம்", te: "ఈ నెల" },
+    }[d.when][l];
+    if (!d.total) return { en: `${W} nothing spent yet.`, hi: sp ? `${W} अभी कोई खर्चा नहीं।` : `${W} abhi koi kharcha nahi.`, mr: `${W} अजून खर्च नाही.`, kn: `${W} ಇನ್ನೂ ಖರ್ಚಿಲ್ಲ.`, ta: `${W} இன்னும் செலவு இல்லை.`, te: `${W} ఇంకా ఖర్చు లేదు.` }[l];
+    return {
+      en: `${W} you spent ${tot}: ${list}.`,
+      hi: sp ? `${W} ${tot} खर्चा हुआ: ${list}।` : `${W} ${tot} kharcha hua: ${list}.`,
+      mr: `${W} ${tot} खर्च झाला: ${list}.`,
+      kn: `${W} ${tot} ಖರ್ಚಾಯ್ತು: ${list}.`,
+      ta: `${W} ${tot} செலவானது: ${list}.`,
+      te: `${W} ${tot} ఖర్చైంది: ${list}.`,
+    }[l];
+  }, lang);
+}
+
 /** "Mehta House, ₹4,000 mahina — jod doon?" */
 /** Someone already in her diary, with new details: "Abhishek: rent ₹10,000 a month — shall I save it?" */
 export function personUpdateReadBack(name: string, pay: number, kind: "rent" | "pay", lang: L): PhraseFn {
@@ -328,7 +372,7 @@ export const DETAIL_WORDS = /^\s*(aur batao|aur bataiye|aur bolo|detail|details|
 
 // ---------------------------------------------------------------- voice control (plan.md Phase 3)
 
-export type Place = "assistant" | "records" | "people" | "overview" | "settings";
+export type Place = "assistant" | "records" | "people" | "overview" | "settings" | "profiles" | "work" | "language" | "account" | "pod" | "menu";
 
 export const voice = {
   /** Spoken after a voice navigation, so she knows where she is without looking. */
@@ -341,6 +385,12 @@ export const voice = {
         people: { en: ["Opened people and jobs.", ""], hi: ["Log aur kaam khol diye.", "लोग और काम खोल दिए।"], mr: ["लोक आणि कामे उघडली.", ""], kn: ["ಜನರು ಮತ್ತು ಕೆಲಸಗಳನ್ನು ತೆರೆಯಲಾಗಿದೆ.", ""], ta: ["ஆட்கள், வேலைகள் திறக்கப்பட்டன.", ""], te: ["మనుషులు, పనులు తెరిచాను.", ""] },
         overview: { en: ["Opened the overview.", ""], hi: ["Saransh khol diya.", "सारांश खोल दिया।"], mr: ["आढावा उघडला.", ""], kn: ["ಸಾರಾಂಶ ತೆರೆಯಲಾಗಿದೆ.", ""], ta: ["சுருக்கம் திறக்கப்பட்டது.", ""], te: ["సారాంశం తెరిచాను.", ""] },
         settings: { en: ["Opened settings.", ""], hi: ["Settings khol di.", "सेटिंग्स खोल दी।"], mr: ["सेटिंग्ज उघडल्या.", ""], kn: ["ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಲಾಗಿದೆ.", ""], ta: ["அமைப்புகள் திறக்கப்பட்டன.", ""], te: ["సెట్టింగ్స్ తెరిచాను.", ""] },
+        profiles: { en: ["Opened profiles. Tap one to open it.", ""], hi: ["Profiles khol diye. Kholne ke liye ek dabaiye.", "प्रोफ़ाइल खोल दिए। खोलने के लिए एक दबाइए।"], mr: ["प्रोफाइल उघडले. उघडायला एक दाबा.", ""], kn: ["ಪ್ರೊಫೈಲ್‌ಗಳನ್ನು ತೆರೆಯಲಾಗಿದೆ. ತೆರೆಯಲು ಒಂದನ್ನು ಒತ್ತಿ.", ""], ta: ["சுயவிவரங்கள் திறக்கப்பட்டன. திறக்க ஒன்றைத் தொடுங்கள்.", ""], te: ["ప్రొఫైల్‌లు తెరిచాను. తెరవడానికి ఒకటి నొక్కండి.", ""] },
+        work: { en: ["Opened My work.", ""], hi: ["Mera kaam khol diya.", "मेरा काम खोल दिया।"], mr: ["माझे काम उघडले.", ""], kn: ["ನನ್ನ ಕೆಲಸ ತೆರೆಯಲಾಗಿದೆ.", ""], ta: ["என் வேலை திறக்கப்பட்டது.", ""], te: ["నా పని తెరిచాను.", ""] },
+        language: { en: ["Opened the screen language.", ""], hi: ["Bhasha khol di.", "भाषा खोल दी।"], mr: ["भाषा उघडली.", ""], kn: ["ಭಾಷೆ ತೆರೆಯಲಾಗಿದೆ.", ""], ta: ["மொழி திறக்கப்பட்டது.", ""], te: ["భాష తెరిచాను.", ""] },
+        account: { en: ["Opened your account and online copy.", ""], hi: ["Account khol diya.", "अकाउंट खोल दिया।"], mr: ["खाते उघडले.", ""], kn: ["ಖಾತೆ ತೆರೆಯಲಾಗಿದೆ.", ""], ta: ["கணக்கு திறக்கப்பட்டது.", ""], te: ["ఖాతా తెరిచాను.", ""] },
+        pod: { en: ["Opened the Echo Pod.", ""], hi: ["Echo Pod khol diya.", "इको पॉड खोल दिया।"], mr: ["Echo Pod उघडले.", ""], kn: ["Echo Pod ತೆರೆಯಲಾಗಿದೆ.", ""], ta: ["Echo Pod திறக்கப்பட்டது.", ""], te: ["Echo Pod తెరిచాను.", ""] },
+        menu: { en: ["Opened More.", ""], hi: ["Aur options khol diye.", "और विकल्प खोल दिए।"], mr: ["अधिक पर्याय उघडले.", ""], kn: ["ಇನ್ನಷ್ಟು ಆಯ್ಕೆಗಳನ್ನು ತೆರೆಯಲಾಗಿದೆ.", ""], ta: ["மேலும் விருப்பங்கள் திறக்கப்பட்டன.", ""], te: ["మరిన్ని ఎంపికలు తెరిచాను.", ""] },
       };
       const [screen, speech] = t[place][l];
       return sp && speech ? speech : screen;
@@ -418,6 +468,42 @@ export const voice = {
   /** Recognition needs the network: said aloud (the voice itself may work offline), the draft is kept. */
   offline(lang: L): PhraseFn {
     return reply((l, sp) => ({ en: "No internet right now. Use the buttons, or speak again later.", hi: sp ? "अभी इंटरनेट नहीं है। बटन से लिखिए, या बाद में बोलिए।" : "Abhi internet nahi hai. Button se likhiye, ya baad mein boliye.", mr: "आत्ता इंटरनेट नाही. बटणं वापरा, किंवा नंतर बोला.", kn: "ಈಗ ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ. ಬಟನ್ ಬಳಸಿ, ಅಥವಾ ನಂತರ ಮತ್ತೆ ಮಾತಾಡಿ.", ta: "இப்போது இணையம் இல்லை. பட்டன்களைப் பயன்படுத்துங்கள், அல்லது பிறகு பேசுங்கள்.", te: "ఇప్పుడు ఇంటర్నెట్ లేదు. బటన్లు వాడండి, లేదా తర్వాత మళ్ళీ మాట్లాడండి." }[l]), lang);
+  },
+  /** "Kitna mila?" with no name: what came in today and this month (the same figures as the Today screen). */
+  cameIn(today: number, month: number, lang: L): PhraseFn {
+    return reply((l, sp) => {
+      const d = rs(today, l, sp), m = rs(month, l, sp);
+      return {
+        en: `Today you got ${d}. This month, ${m} so far.`,
+        hi: sp ? `आज ${d} मिले। इस महीने अब तक ${m}।` : `Aaj ${d} mile. Is mahine ab tak ${m}.`,
+        mr: `आज ${d} मिळाले. या महिन्यात आतापर्यंत ${m}.`,
+        kn: `ಇವತ್ತು ${d} ಸಿಕ್ಕಿತು. ಈ ತಿಂಗಳು ಇಲ್ಲಿಯವರೆಗೆ ${m}.`,
+        ta: `இன்று ${d} கிடைத்தது. இந்த மாதம் இதுவரை ${m}.`,
+        te: `ఈరోజు ${d} వచ్చింది. ఈ నెల ఇప్పటివరకు ${m}.`,
+      }[l];
+    }, lang);
+  },
+  /** No internet, a new entry: her words are kept; the app calls her back when the internet returns. */
+  kept(lang: L): PhraseFn {
+    return reply((l, sp) => ({
+      en: "No internet right now. Your request is noted. When the internet is back, I will call you and reply.",
+      hi: sp ? "अभी इंटरनेट नहीं है। आपकी बात नोट कर ली है। इंटरनेट आते ही मैं कॉल करके जवाब दूँगा।" : "Abhi internet nahi hai. Aapki baat note kar li hai. Internet aate hi main call karke jawaab dunga.",
+      mr: "आत्ता इंटरनेट नाही. तुमची विनंती नोंदवली आहे. इंटरनेट आल्यावर मी कॉल करून उत्तर देईन.",
+      kn: "ಈಗ ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ. ನಿಮ್ಮ ಮಾತನ್ನು ಬರೆದಿಟ್ಟಿದ್ದೇನೆ. ಇಂಟರ್ನೆಟ್ ಬಂದ ತಕ್ಷಣ ಕಾಲ್ ಮಾಡಿ ಉತ್ತರಿಸುತ್ತೇನೆ.",
+      ta: "இப்போது இணையம் இல்லை. உங்கள் கோரிக்கை குறித்துக்கொள்ளப்பட்டது. இணையம் வந்ததும் அழைத்து பதில் சொல்கிறேன்.",
+      te: "ఇప్పుడు ఇంటర్నెట్ లేదు. మీ మాట నోట్ చేసుకున్నాను. ఇంటర్నెట్ రాగానే కాల్ చేసి జవాబు చెబుతాను.",
+    })[l], lang);
+  },
+  /** The phone can't listen without internet (no offline language pack): her voice is recorded and kept instead. */
+  keepAgain(lang: L): PhraseFn {
+    return reply((l, sp) => ({
+      en: "No internet. Say it once more: I will keep your voice and call you back.",
+      hi: sp ? "इंटरनेट नहीं है। एक बार फिर बोलिए: आपकी आवाज़ रख लूँगा और बाद में कॉल करूँगा।" : "Internet nahi hai. Ek baar phir boliye: aapki awaaz rakh lunga aur baad mein call karunga.",
+      mr: "इंटरनेट नाही. पुन्हा एकदा सांगा: तुमचा आवाज ठेवतो आणि नंतर कॉल करतो.",
+      kn: "ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ. ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ: ನಿಮ್ಮ ಧ್ವನಿ ಇಟ್ಟು ನಂತರ ಕಾಲ್ ಮಾಡುತ್ತೇನೆ.",
+      ta: "இணையம் இல்லை. இன்னொரு முறை சொல்லுங்கள்: உங்கள் குரலை வைத்து பிறகு அழைக்கிறேன்.",
+      te: "ఇంటర్నెట్ లేదు. మళ్ళీ ఒకసారి చెప్పండి: మీ గొంతు దాచి తర్వాత కాల్ చేస్తాను.",
+    })[l], lang);
   },
   /** The server's daily Sarvam calls are used up: the phone's own listening takes over, so she just says it again. */
   cloudLimit(lang: L): PhraseFn {

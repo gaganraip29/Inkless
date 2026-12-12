@@ -1,14 +1,14 @@
 // The demo lives in its OWN IndexedDB database ("mera-hisaab-demo"). Nothing done in the demo can touch
 // the real diary, and the real diary's balances never include demo records. Dates are written relative
 // to the day the demo is opened, so "this month" and "today" always have something to show.
-import { _useDb, db, HisaabDB, newHousehold } from "./db";
+import { _useDb, HisaabDB, newHousehold } from "./db";
+import { profileDb } from "./profiles";
 import { addDays, iso, monthKey } from "./dates";
 import type { Entry, LedgerEntry, Worker } from "./types";
 import type { ServiceJob } from "./services";
 
 export type Mode = "real" | "demo";
 const KEY = "mera-hisaab-mode";
-const real = db;
 let demoDb: HisaabDB | null = null;
 
 export function getMode(): Mode {
@@ -79,7 +79,7 @@ export async function enterDemo(worker: Worker | null, opts: { reset?: boolean }
 }
 
 export function leaveDemo(): void {
-  _useDb(real);
+  _useDb(profileDb()); // back to the profile that was open
   remember("real");
 }
 

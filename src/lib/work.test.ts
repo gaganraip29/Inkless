@@ -1,7 +1,7 @@
 // Kinds of work: categories, which screens each one gets, the credit book, and the fee reminder.
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { CATEGORIES, categoriesOf, creditByCustomer, enginesOf, partyWords, primaryOf } from "./categories";
+import { CATEGORIES, categoriesOf, categoryOf, creditByCustomer, enginesOf, partyWords, primaryOf } from "./categories";
 import type { Household } from "./types";
 import type { ServiceJob } from "./services";
 import { enginesInOrder, isSpendParty, partyFor, splitParties } from "../v4/Work";
@@ -15,13 +15,13 @@ const job = (name: string, date: string, charged: number | null, received: numbe
   ({ id: `${name}-${date}-${charged}-${received}`, date, raw: "", name, charged, received, unspecified: null });
 
 describe("categories", () => {
-  it("has the 16 kinds of work the team listed, each once", () => {
-    const ids = CATEGORIES.map((c) => c.id);
-    expect(ids).toHaveLength(16);
-    expect(new Set(ids).size).toBe(16);
-    for (const id of ["pg_rent", "personal_expenses", "household_worker", "garage", "mechanic_worker", "small_business", "shop",
-      "house_help", "tuition", "school_van", "ngo_worker", "electrician_plumber", "laundry", "kirana", "hobby_class", "gym"]) {
-      expect(ids).toContain(id);
+  it("has five kinds of work, each once (the team's 16 merged by how the money works)", () => {
+    expect(CATEGORIES.map((c) => c.id)).toEqual(["fees", "house_help", "repairs", "shop", "personal_expenses"]);
+    // Older profiles keep working: their kind is read through the merge.
+    for (const [old, now] of [["pg_rent", "fees"], ["gym", "fees"], ["tuition", "fees"], ["hobby_class", "fees"], ["school_van", "fees"],
+      ["household_worker", "house_help"], ["garage", "repairs"], ["electrician_plumber", "repairs"], ["mechanic_worker", "house_help"],
+      ["kirana", "shop"], ["small_business", "shop"]] as const) {
+      expect(categoryOf(old as never).id).toBe(now);
     }
   });
   it("maps every kind to one of the five layouts", () => {
@@ -33,14 +33,14 @@ describe("categories", () => {
     expect(primaryOf({ categories: [] }).id).toBe("house_help");
   });
   it("names people after the first kind picked", () => {
-    expect(partyWords({ categories: ["pg_rent", "house_help"] }).many.en).toBe("Tenants");
-    expect(partyWords({ categories: ["gym"] }).many.en).toBe("Members");
+    expect(partyWords({ categories: ["pg_rent", "house_help"] }).many.en).toBe("People");
+    expect(partyWords({ categories: ["kirana"] }).many.en).toBe("Customers");
   });
   it("lists each layout once, in the order picked", () => {
     const w = { categories: ["tuition", "kirana", "gym", "personal_expenses"] as never };
     expect(enginesInOrder(w)).toEqual(["fees", "credit", "spend"]);
     expect([...enginesOf(w)].sort()).toEqual(["credit", "fees", "spend"]);
-    expect(partyFor(w, "fees")).toBe("student");
+    expect(partyFor(w, "fees")).toBe("payer");
     expect(partyFor(w, "credit")).toBe("customer");
     expect(partyFor(w, "salary")).toBe("house"); // not picked: a sensible default
   });

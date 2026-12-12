@@ -18,5 +18,17 @@ export function setPodLink(l: PodLink | null) {
 }
 
 export function podLink(): PodLink | null {
-  return link;
+  return route === "phone" ? null : link;
+}
+
+/**
+ * A call back answered on the phone: the whole call stays on the phone (its mic, its speaker), even with the pod
+ * connected. Answered with the pod button: the pod. null: the usual rules.
+ */
+let route: "phone" | "pod" | null = null;
+export function setCallRoute(r: "phone" | "pod" | null) {
+  route = r;
+}
+export function callRoute(): "phone" | "pod" | null {
+  return route;
 }

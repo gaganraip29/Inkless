@@ -6,7 +6,16 @@ import { householdName, type PhraseFn } from "./phrases";
 import { nameKey, isQuestion, languageOf, localized, mentions, money, moneyKind } from "./services";
 import type { Household, ScreenLang } from "./types";
 
-export interface Choice { label: string; phrase: PhraseFn; run?: () => Promise<void> }
+export interface Choice {
+  label: string;
+  phrase: PhraseFn;
+  /** Gets her words when she answered by voice or typing (a tap sends the label). */
+  run?: (text?: string) => Promise<void>;
+  /** Her spoken answer picks this choice ("haan", "paanch sau", "Ramesh wala"); checked in order, first wins. */
+  match?: (text: string) => boolean;
+  /** Not drawn as a button (a catch-all, e.g. any other amount she says). Kept after the drawn ones. */
+  hidden?: boolean;
+}
 export interface Answer { phrase: PhraseFn; choices?: Choice[] }
 const messages = {
   missing: { en: "No matching record. Which name or date should I look up?", hi: "कोई मिलती हुई नोंद नहीं मिली। कौन सा नाम या तारीख देखूँ?", mr: "जुळणारी नोंद मिळाली नाही. कोणते नाव किंवा तारीख पाहू?", kn: "ಹೊಂದುವ ದಾಖಲೆ ಇಲ್ಲ. ಯಾವ ಹೆಸರು ಅಥವಾ ದಿನಾಂಕ ನೋಡಲಿ?", ta: "பொருந்தும் பதிவு இல்லை. எந்தப் பெயர் அல்லது தேதியைப் பார்க்கட்டும்?", te: "సరిపోయే రికార్డు లేదు. ఏ పేరు లేదా తేదీ చూడాలి?" },

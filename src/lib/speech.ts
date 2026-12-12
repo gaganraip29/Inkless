@@ -10,6 +10,7 @@
 //   unavailable  - this browser has no speech output at all
 // Even "finished" only means the phone REPORTED playback. Whether a person heard it is a separate question
 // the UI asks her (Test voice) - it is never inferred from a browser event.
+import { callRoute } from "./podLink";
 import type { Lang } from "./types";
 
 export const RECOGNITION_LANG: Record<Lang | "en", string> = { en: "en-IN", hi: "hi-IN", mr: "mr-IN", kn: "kn-IN", ta: "ta-IN", te: "te-IN" };
@@ -333,7 +334,7 @@ export function setPodSink(s: PodSink | null) {
 
 /** A clip: on the pod when its speaker is on (falling back to the phone if the pod can't), else on the phone. */
 async function playClip(src: string, my: number, opts: SpeakOptions): Promise<PlayOutcome> {
-  const sink = podSink;
+  const sink = callRoute() === "phone" ? null : podSink; // a call answered on the phone: the phone speaker
   if (sink) {
     const o = await playOnPod(sink, src, my, opts);
     if (o.result !== "failed" || o.started) return o;

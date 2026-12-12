@@ -15,6 +15,9 @@ import { HouseholdEditor } from "../components/Settings";
 import { Icon } from "./icons";
 import { OfflineVoice } from "./OfflineVoice";
 import { readReplyLock, writeReplyLock } from "../lib/replyLang";
+import { offlineMode, setOfflineMode, type OfflineMode } from "../lib/notes";
+import { enginesOf, PARTY, primaryOf } from "../lib/categories";
+import { Echo, isNative } from "../native/echo";
 
 /** Settings, in the order she needs them: the natural voice first, then her name and languages, houses, backup. */
 export function SettingsPage({ worker, households, onWorker, screen, onScreen, onDemo, demo }: {
@@ -29,6 +32,12 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
   const [quality, setQualityState] = useState<Quality>(getQuality());
   const [pasteHint, setPasteHint] = useState(false);
   const [replyLock, setReplyLock] = useState(readReplyLock);
+  const [offline, setOffline] = useState<OfflineMode>(offlineMode);
+  const pickOffline = (m: OfflineMode) => {
+    setOffline(m);
+    setOfflineMode(m);
+    if (m === "later" && isNative()) void Echo.allowCalls().catch(() => undefined); // Android 13+: the call is a notification
+  };
   const [restore, setRestore] = useState<{ backup: Backup; plan: RestorePlan; name: string } | null>(null);
   const [restoreErr, setRestoreErr] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -149,6 +158,21 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
 
       {/* 1b. No internet: natural voice saved on the phone, and the phone's own offline voice and listening. */}
       <p className="v4-group-title">{tr({ en: "Without internet", hi: "Bina internet", mr: "इंटरनेटशिवाय", kn: "ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ", ta: "இணையம் இல்லாமல்", te: "ఇంటర్నెట్ లేకుండా" })}</p>
+      <section className="v4-card" data-testid="offline-mode-card">
+        <div className="field">{tr({ en: "When there is no internet, what I say", hi: "Internet na ho to meri baat", mr: "इंटरनेट नसताना मी सांगितलेलं", kn: "ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದಾಗ ನಾನು ಹೇಳಿದ್ದು", ta: "இணையம் இல்லாதபோது நான் சொல்வது", te: "ఇంటర్నెట్ లేనప్పుడు నేను చెప్పేది" })}
+          <div className="v4-seg v4-seg-wrap">
+            <button className={offline === "later" ? "on" : ""} aria-pressed={offline === "later"} onClick={() => pickOffline("later")} data-testid="offline-later">
+              {tr({ en: "Keep my voice, call me back", hi: "Awaaz rakho, baad mein call karo", mr: "आवाज ठेवा, नंतर कॉल करा", kn: "ಧ್ವನಿ ಇಡಿ, ನಂತರ ಕಾಲ್ ಮಾಡಿ", ta: "குரலை வை, பிறகு அழை", te: "గొంతు దాచు, తర్వాత కాల్ చేయి" })}
+            </button>
+            <button className={offline === "now" ? "on" : ""} aria-pressed={offline === "now"} onClick={() => pickOffline("now")} data-testid="offline-now">
+              {tr({ en: "Write it now on the phone", hi: "Abhi phone par likho", mr: "आत्ताच फोनवर लिहा", kn: "ಈಗಲೇ ಫೋನ್‌ನಲ್ಲಿ ಬರೆಯಿರಿ", ta: "இப்போதே போனில் எழுது", te: "ఇప్పుడే ఫోన్‌లో రాయి" })}
+            </button>
+          </div>
+        </div>
+        <p className="v4-fine">{offline === "later"
+          ? tr({ en: "Best quality. Your own voice is kept on this phone. When the internet is back, the app calls you, reads it back and saves it only on your yes. When it rings, you can pick \"In 30 min\" or Reject.", hi: "Sabse sahi. Aapki awaaz phone mein rakhi jaati hai. Internet aate hi app call karke padh kar sunata hai, aapki haan par hi save. 30 min baad ya call kaat bhi sakti hain.", mr: "सर्वात अचूक. तुमचा आवाज फोनमध्ये ठेवला जातो. इंटरनेट आलं की ॲप कॉल करून वाचून दाखवतं, तुमच्या होकारावरच जतन. ३० मिनिटांनी किंवा कॉल नाकारू शकता.", kn: "ಅತ್ಯುತ್ತಮ ಗುಣಮಟ್ಟ. ನಿಮ್ಮ ಧ್ವನಿ ಫೋನ್‌ನಲ್ಲಿ ಇರುತ್ತದೆ. ಇಂಟರ್ನೆಟ್ ಬಂದಾಗ ಆ್ಯಪ್ ಕಾಲ್ ಮಾಡಿ ಓದಿ ಹೇಳುತ್ತದೆ, ನಿಮ್ಮ ಹೌದು ಮೇಲೆ ಮಾತ್ರ ಉಳಿಸುತ್ತದೆ. 30 ನಿಮಿಷ ನಂತರ ಅಥವಾ ಕಾಲ್ ತಿರಸ್ಕರಿಸಬಹುದು.", ta: "சிறந்த தரம். உங்கள் குரல் போனில் வைக்கப்படும். இணையம் வந்ததும் ஆப் அழைத்து படித்துக் காட்டும், உங்கள் சரி பின்தான் சேமிக்கும். 30 நிமிடம் கழித்து அல்லது நிராகரிக்கலாம்.", te: "అత్యుత్తమ నాణ్యత. మీ గొంతు ఫోన్‌లో దాచబడుతుంది. ఇంటర్నెట్ రాగానే యాప్ కాల్ చేసి చదివి వినిపిస్తుంది, మీ సరే తర్వాతే సేవ్. 30 నిమిషాల తర్వాత లేదా కాల్ తిరస్కరించవచ్చు." })
+          : tr({ en: "Quicker, less exact: the phone's own offline listening writes it at once (needs the language pack).", hi: "Jaldi, par kam sahi: phone ki apni offline sunne ki suvidha turant likhti hai (bhasha pack chahiye).", mr: "जलद, पण कमी अचूक: फोनचं स्वतःचं ऑफलाइन ऐकणं लगेच लिहितं (भाषा पॅक लागतो).", kn: "ವೇಗ, ಆದರೆ ಕಡಿಮೆ ನಿಖರ: ಫೋನ್‌ನ ಆಫ್‌ಲೈನ್ ಕೇಳುವಿಕೆ ತಕ್ಷಣ ಬರೆಯುತ್ತದೆ (ಭಾಷಾ ಪ್ಯಾಕ್ ಬೇಕು).", ta: "வேகம், ஆனால் குறைந்த துல்லியம்: போனின் ஆஃப்லைன் கேட்பு உடனே எழுதும் (மொழி பேக் தேவை).", te: "వేగం, కానీ తక్కువ కచ్చితం: ఫోన్ సొంత ఆఫ్‌లైన్ వినికిడి వెంటనే రాస్తుంది (భాషా ప్యాక్ కావాలి)." })}</p>
+      </section>
       <OfflineVoice households={households} language={worker.language} />
 
       {/* 2. Her and her languages. */}
@@ -180,12 +204,14 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
           : tr({ en: "Off: the app answers in the language of your last sentence.", hi: "Band: app aapke pichhle vaakya ki bhasha mein jawaab deta hai.", mr: "बंद: तुमच्या शेवटच्या वाक्याच्या भाषेत ॲप उत्तर देतं.", kn: "ಆಫ್: ನಿಮ್ಮ ಕೊನೆಯ ವಾಕ್ಯದ ಭಾಷೆಯಲ್ಲಿ ಆ್ಯಪ್ ಉತ್ತರಿಸುತ್ತದೆ.", ta: "அணைப்பு: உங்கள் கடைசி வாக்கியத்தின் மொழியில் ஆப் பதில் சொல்லும்.", te: "ఆఫ్: మీ చివరి వాక్యం భాషలో యాప్ జవాబు ఇస్తుంది." })}</p>
       </section>
 
-      {/* 3. Houses. */}
-      <p className="v4-group-title">{t("householdsTitle")} ({real.length})</p>
-      <section className="v4-card">
-        {real.map((h) => <HouseholdEditor key={h.id} h={h} />)}
-        <AddHouseForm onAdded={() => flash(t("saved"))} />
-      </section>
+      {/* 3. Houses (house work) or the people who pay fees: not in shop, repair or expense profiles. */}
+      {(enginesOf(worker).has("salary") || enginesOf(worker).has("fees")) && <>
+        <p className="v4-group-title">{enginesOf(worker).has("salary") ? t("householdsTitle") : tr(PARTY[primaryOf(worker).party].many)} ({real.length})</p>
+        <section className="v4-card">
+          {real.map((h) => <HouseholdEditor key={h.id} h={h} />)}
+          <AddHouseForm onAdded={() => flash(t("saved"))} />
+        </section>
+      </>}
 
       {/* 4. Backup. */}
       <p className="v4-group-title">{t("dataTitle")}</p>

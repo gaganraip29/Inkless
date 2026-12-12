@@ -9,6 +9,7 @@
 // Demo records never leave the phone, and nothing syncs while the demo diary is open.
 import { db, getMeta, getWorker, saveWorker, setMeta } from "./db";
 import { getMode } from "./demo";
+import { isMainProfile } from "./profiles";
 import { getSession, rest } from "./cloud";
 import type { Worker } from "./types";
 
@@ -35,7 +36,7 @@ export interface RemoteRow {
 
 export type SyncResult =
   | { ok: true; pulled: number; pushed: number; at: string }
-  | { ok: false; reason: "signed_out" | "demo" | "other_owner" | "offline" | "server"; detail?: string };
+  | { ok: false; reason: "signed_out" | "demo" | "profile" | "other_owner" | "offline" | "server"; detail?: string };
 
 // ---------------------------------------------------------------- fingerprints
 
@@ -163,6 +164,8 @@ async function run(): Promise<SyncResult> {
   const s = getSession();
   if (!s) return { ok: false, reason: "signed_out" };
   if (getMode() === "demo") return { ok: false, reason: "demo" };
+  // Only the first profile is copied online: the account keeps one diary, and two profiles never mix there.
+  if (!isMainProfile()) return { ok: false, reason: "profile" };
   // A diary already synced to a different account is never mixed into this one.
   const owner = await ownerOf();
   if (owner && owner !== s.user_id) return { ok: false, reason: "other_owner" };

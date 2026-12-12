@@ -1,5 +1,6 @@
 // The Echo Pod inside the app: one place that keeps the pod's state, and hands what the worker says into
 // the pod (hold the button, speak, release) to the conversation, exactly like speech to the phone mic.
+import { offlineMode, wantsAnswer } from "../lib/notes";
 import { useEffect, useRef, useState } from "react";
 import { Echo, isNative, type FoundPod, type PodSpeech, type PodState } from "./echo";
 import { RECOGNITION_LANG, setPodSink, stopSpeaking, type PodSink } from "../lib/speech";
@@ -99,6 +100,15 @@ function podFailed(c: Convo, screen: ScreenLang, error: string, engine: string |
 async function podAudioToText(s: { audio: string; auto?: boolean }, c: Convo, screen: ScreenLang) {
   c.showPhase("thinking");
   const blob = b64ToBlob(s.audio, "audio/wav");
+  const keepIt = wantAudio() ? blob : null;
+  // No internet: the phone's own listening reads the pod audio where it can (Android 13+). A question is answered
+  // now from the records; a new entry is kept with her voice and read back to her when the internet returns.
+  if (typeof navigator !== "undefined" && navigator.onLine === false && offlineMode() === "later") {
+    const n = await Echo.transcribeAudio({ audio: s.audio, lang: RECOGNITION_LANG[c.micLang], engine: "auto" }).catch(() => null);
+    const said = n && !n.error ? n.text.trim() : "";
+    if (said && wantsAnswer(said)) return c.submitVoice(said, { engine: `pod-${n!.engine}`, audio: keepIt });
+    return c.keepNoteAudio(blob, said || undefined);
+  }
   const keep = wantAudio() ? blob : null;
   const [keys, hs] = await Promise.all([getKeys(), db.households.toArray().catch(() => [])]);
   try {

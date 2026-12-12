@@ -43,15 +43,14 @@ export function LanguagePage({ value, onPick }: { value: UiChoice; onPick: (c: U
   );
 }
 
-/** "What work do you do?" Sixteen picture buttons; more than one can be picked. */
-export function CategoryGrid({ value, onChange }: { value: CategoryId[]; onChange: (v: CategoryId[]) => void }) {
-  const toggle = (id: CategoryId) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+/** "What work do you do?" Five picture buttons. One per profile: another kind of work is another profile. */
+export function CategoryGrid({ value, onChange }: { value: CategoryId | null; onChange: (v: CategoryId) => void }) {
   return (
-    <div className="v4-cat-grid" role="group" aria-label={tr({ en: "What work do you do?", hi: "Aap kya kaam karte hain?", mr: "तुम्ही काय काम करता?", kn: "ನೀವು ಏನು ಕೆಲಸ ಮಾಡುತ್ತೀರಿ?", ta: "நீங்கள் என்ன வேலை செய்கிறீர்கள்?", te: "మీరు ఏ పని చేస్తారు?" })}>
+    <div className="v4-cat-grid" role="radiogroup" aria-label={tr({ en: "What work do you do?", hi: "Aap kya kaam karte hain?", mr: "तुम्ही काय काम करता?", kn: "ನೀವು ಏನು ಕೆಲಸ ಮಾಡುತ್ತೀರಿ?", ta: "நீங்கள் என்ன வேலை செய்கிறீர்கள்?", te: "మీరు ఏ పని చేస్తారు?" })}>
       {CATEGORIES.map((c) => {
-        const on = value.includes(c.id);
+        const on = value === c.id;
         return (
-          <button key={c.id} type="button" aria-pressed={on} className={`v4-cat-btn ${on ? "on" : ""}`} onClick={() => toggle(c.id)} data-testid={`cat-${c.id}`}>
+          <button key={c.id} type="button" role="radio" aria-checked={on} className={`v4-cat-btn ${on ? "on" : ""}`} onClick={() => onChange(c.id)} data-testid={`cat-${c.id}`}>
             <span className="v4-cat-ic" aria-hidden="true"><Icon name={c.icon} size={28} /></span>
             <span className="v4-cat-name">{tr(c.name)}</span>
             <span className="v4-cat-hint">{tr(c.hint)}</span>
@@ -63,19 +62,25 @@ export function CategoryGrid({ value, onChange }: { value: CategoryId[]; onChang
   );
 }
 
-/** "My work" (#/work): change what she picked at sign-up. The first one picked names the second tab. */
+/** "My work" (#/work): the one kind of work of this profile. Another kind of work gets its own profile. */
 export function WorkPage({ worker, onSave }: { worker: Worker; onSave: (w: Worker) => void }) {
-  const [cats, setCats] = useState<CategoryId[]>(categoriesOf(worker));
+  const now = categoriesOf(worker);
+  const [cat, setCat] = useState<CategoryId>(now[0]);
   const [saved, setSaved] = useState(false);
-  const changed = cats.join() !== categoriesOf(worker).join();
+  const changed = now.length !== 1 || cat !== now[0];
   return (
     <div className="v4-page" data-testid="work-page">
       <a className="v4-back" href="#/menu"><Icon name="left" size={20} />{tr({ en: "Back", hi: "Peeche", mr: "मागे", kn: "ಹಿಂದೆ", ta: "பின்", te: "వెనుకకు" })}</a>
       <h1>{tr({ en: "My work", hi: "Mera kaam", mr: "माझे काम", kn: "ನನ್ನ ಕೆಲಸ", ta: "என் வேலை", te: "నా పని" })}</h1>
-      <p className="v4-fine">{tr({ en: "Tap all that fit. Nothing you saved is deleted when you change this.", hi: "Jo sahi ho sab dabaiye. Badalne se kuch delete nahi hota.", mr: "जे लागू आहे ते सगळे दाबा. बदलल्याने काहीही पुसले जात नाही.", kn: "ಹೊಂದುವುದೆಲ್ಲವನ್ನೂ ಒತ್ತಿ. ಬದಲಿಸಿದರೆ ಉಳಿಸಿದ್ದು ಅಳಿಯುವುದಿಲ್ಲ.", ta: "பொருந்தும் எல்லாவற்றையும் தொடுங்கள். மாற்றினால் சேமித்தது அழியாது.", te: "సరిపోయేవన్నీ నొక్కండి. మార్చినా సేవ్ చేసినవి పోవు." })}</p>
-      <CategoryGrid value={cats} onChange={(v) => { setCats(v); setSaved(false); }} />
-      <button className="v4-btn primary block" style={{ marginTop: 16 }} disabled={!cats.length || !changed}
-        onClick={() => { const w = { ...worker, categories: cats }; void saveWorker(w).then(() => { onSave(w); setSaved(true); }); }} data-testid="work-save">
+      <p className="v4-fine">{tr({ en: "One kind of work per profile. Nothing you saved is deleted when you change this.", hi: "Ek profile mein ek hi kaam. Badalne se kuch delete nahi hota.", mr: "एका प्रोफाइलमध्ये एकच काम. बदलल्याने काहीही पुसले जात नाही.", kn: "ಒಂದು ಪ್ರೊಫೈಲ್‌ಗೆ ಒಂದೇ ಕೆಲಸ. ಬದಲಿಸಿದರೆ ಉಳಿಸಿದ್ದು ಅಳಿಯುವುದಿಲ್ಲ.", ta: "ஒரு சுயவிவரத்தில் ஒரே வேலை. மாற்றினால் சேமித்தது அழியாது.", te: "ఒక ప్రొఫైల్‌కు ఒకే పని. మార్చినా సేవ్ చేసినవి పోవు." })}</p>
+      <a className="v4-item" href="#/profiles" data-testid="work-add-profile" style={{ marginBottom: 12 }}>
+        <span className="kind-badge tone-brand" style={{ width: 40, height: 40 }}><Icon name="plus" size={20} /></span>
+        <span className="v4-item-main">{tr({ en: "Another kind of work? Add a profile", hi: "Doosra kaam bhi hai? Nayi profile banaiye", mr: "दुसरे कामही आहे? नवी प्रोफाइल करा", kn: "ಇನ್ನೊಂದು ಕೆಲಸವೂ ಇದೆಯೇ? ಹೊಸ ಪ್ರೊಫೈಲ್ ಮಾಡಿ", ta: "வேறு வேலையும் உண்டா? புதிய சுயவிவரம் சேருங்கள்", te: "ఇంకో పని కూడా ఉందా? కొత్త ప్రొఫైల్ చేయండి" })}</span>
+        <Icon name="right" className="chev" />
+      </a>
+      <CategoryGrid value={cat} onChange={(v) => { setCat(v); setSaved(false); }} />
+      <button className="v4-btn primary block" style={{ marginTop: 16 }} disabled={!changed}
+        onClick={() => { const w = { ...worker, categories: [cat] }; void saveWorker(w).then(() => { onSave(w); setSaved(true); }); }} data-testid="work-save">
         <Icon name="check" size={20} />{tr({ en: "Save", hi: "Save karo", mr: "जतन करा", kn: "ಉಳಿಸಿ", ta: "சேமி", te: "సేవ్ చేయి" })}
       </button>
       {saved && <p className="v4-fine" role="status" data-testid="work-saved">{tr({ en: "Saved. The screens now show this work.", hi: "Save hua. Ab screen par yahi kaam dikhega.", mr: "जतन झाले. आता पडद्यावर हेच काम दिसेल.", kn: "ಉಳಿಸಲಾಗಿದೆ. ಈಗ ಪರದೆಯಲ್ಲಿ ಈ ಕೆಲಸ ಕಾಣುತ್ತದೆ.", ta: "சேமிக்கப்பட்டது. இனி திரையில் இந்த வேலை தெரியும்.", te: "సేవ్ అయింది. ఇప్పుడు స్క్రీన్‌పై ఈ పని కనిపిస్తుంది." })}</p>}

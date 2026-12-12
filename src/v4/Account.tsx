@@ -24,6 +24,7 @@ const ERR: Record<AuthError, Tr6> = {
 const SYNC_ERR: Record<Exclude<SyncResult, { ok: true }>["reason"], Tr6> = {
   signed_out: ERR.not_configured,
   demo: { en: "Not saved while the demo diary is open.", hi: "Demo diary khuli hai, abhi save nahi hoga.", mr: "डेमो वही उघडी आहे, आत्ता जतन होणार नाही.", kn: "ಡೆಮೊ ಡೈರಿ ತೆರೆದಿರುವಾಗ ಉಳಿಸುವುದಿಲ್ಲ.", ta: "டெமோ டைரி திறந்திருக்கும்போது சேமிக்காது.", te: "డెమో డైరీ తెరిచి ఉన్నప్పుడు సేవ్ కాదు." },
+  profile: { en: "Only your first profile is copied online. This profile stays on this phone.", hi: "Sirf pehli profile online copy hoti hai. Yeh profile isi phone par rehti hai.", mr: "फक्त पहिली प्रोफाइल ऑनलाइन जाते. ही प्रोफाइल याच फोनवर राहते.", kn: "ಮೊದಲ ಪ್ರೊಫೈಲ್ ಮಾತ್ರ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಯುತ್ತದೆ. ಈ ಪ್ರೊಫೈಲ್ ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತದೆ.", ta: "முதல் சுயவிவரம் மட்டுமே ஆன்லைனில் சேமிக்கப்படும். இது இந்த போனிலேயே இருக்கும்.", te: "మొదటి ప్రొఫైల్ మాత్రమే ఆన్‌లైన్‌లో సేవ్ అవుతుంది. ఈ ప్రొఫైల్ ఈ ఫోన్‌లోనే ఉంటుంది." },
   other_owner: { en: "This phone's diary belongs to another account. Log in to that account, or delete the diary first.", hi: "Is phone ki diary doosre account ki hai. Usi account se login kijiye.", mr: "या फोनवरची वही दुसऱ्या खात्याची आहे. त्या खात्याने लॉग इन करा.", kn: "ಈ ಫೋನಿನ ಡೈರಿ ಬೇರೆ ಖಾತೆಯದು. ಆ ಖಾತೆಗೆ ಲಾಗಿನ್ ಮಾಡಿ.", ta: "இந்த போனின் டைரி வேறு கணக்கைச் சேர்ந்தது. அந்தக் கணக்கில் உள்நுழையுங்கள்.", te: "ఈ ఫోన్ డైరీ వేరే ఖాతాది. ఆ ఖాతాతో లాగిన్ అవ్వండి." },
   offline: ERR.network,
   server: ERR.server,

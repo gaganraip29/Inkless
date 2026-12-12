@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { baseOf, isUiChoice, SCREEN_LANGS } from "./lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getWorker, saveWorker } from "./lib/db";
-import type { ScreenLang, UiChoice, Worker } from "./lib/types";
+import type { Lang, ScreenLang, UiChoice, Worker } from "./lib/types";
 import { useConversation } from "./useConversation";
 import { Onboarding } from "./components/Onboarding";
 import { Houses } from "./v4/Houses";
@@ -24,6 +24,8 @@ import { setCloudVoice, setMuted, setSavedVoice } from "./lib/speech";
 import { getKeys, sarvamAudio, sarvamSavedAudio } from "./lib/upgrades";
 import { onQualityChange, plan } from "./lib/quality";
 import { enterDemo, getMode, leaveDemo, type Mode } from "./lib/demo";
+import { addProfile, deleteProfile, listProfiles, needsPicker, openActiveProfile, openProfile, syncProfile, type Profile } from "./lib/profiles";
+import { ProfilePicker } from "./v4/Profiles";
 import { parseQuery } from "./lib/records";
 import { getShell } from "./lib/shell";
 import { V4Shell } from "./v4/Shell";
@@ -76,6 +78,9 @@ export default function App() {
   const [signedIn, setSignedIn] = useState(() => !!getSession());
   const [mode, setModeState] = useState<Mode | null>(null);
   const [justOnboarded, setJustOnboarded] = useState(false);
+  // OTT-style profiles: one kind of work each, each with its own diary. "Who's using?" first when there are several.
+  const [profile, setProfile] = useState<Profile>(() => openActiveProfile());
+  const [picking, setPicking] = useState(() => needsPicker());
 
   const setChoice = (c: UiChoice) => {
     void setUiChoice(c).then(() => {
@@ -91,28 +96,59 @@ export default function App() {
   };
   const setScreen = (v: ScreenLang) => setChoice(v);
 
-  useEffect(() => {
-    getWorker().then(async (w) => {
-      if (w) {
-        const c = isUiChoice(w.ui_choice) ? w.ui_choice : resolveScreenLang(w.screen_language, w.language);
-        await setUiChoice(c);
-        setScreenState(baseOf(c));
-        setChoiceState(c);
-      }
-      setWorker(w);
-      if (w && getMode() === "demo") await enterDemo(w);
-      setModeState(w ? getMode() : "real");
-    });
-  }, []);
+  /** Reads the open profile's diary: her worker record, her screen language, the demo if it was open. */
+  const load = async () => {
+    const w = await getWorker();
+    if (w) {
+      const p = syncProfile(w);
+      if (p) setProfile(p); // the chip shows the kind of work at once
+      const c = isUiChoice(w.ui_choice) ? w.ui_choice : resolveScreenLang(w.screen_language, w.language);
+      await setUiChoice(c);
+      setScreenState(baseOf(c));
+      setChoiceState(c);
+    }
+    setWorker(w);
+    if (w && getMode() === "demo") await enterDemo(w);
+    setModeState(w ? getMode() : "real");
+  };
+  useEffect(() => { if (!picking) void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // Her kind of work or name changed (My work, a pull from the cloud): the profile's tile follows.
+  useEffect(() => { if (!worker) return; const p = syncProfile(worker, profile.id); if (p) setProfile(p); }, [worker, profile.id]);
+
+  /** Opens a profile's diary in place (no reload: the Echo Pod stays connected). */
+  const pickProfile = async (p: Profile) => {
+    if (getMode() === "demo") leaveDemo();
+    const next = openProfile(p.id);
+    setPicking(false);
+    setJustOnboarded(false);
+    if (next.id !== profile.id || worker === undefined) {
+      setWorker(undefined);
+      setModeState(null);
+      setProfile(next);
+      await load();
+    }
+    window.location.hash = "#/";
+  };
+  const [spokenBefore, setSpokenBefore] = useState<Lang | null>(null);
+  const addNewProfile = () => { setSpokenBefore(worker?.language ?? spokenBefore); void pickProfile(addProfile()); };
+  /** Setup of a new profile closed with "Cancel": the empty profile goes, back to the list. */
+  const cancelNewProfile = async () => {
+    const id = profile.id;
+    setWorker(undefined);
+    setModeState(null);
+    setProfile(openProfile("main"));
+    await deleteProfile(id);
+    setPicking(true);
+  };
   useEffect(() => { setMuted(muted); }, [muted]);
   useEffect(() => onSession((s) => setSignedIn(!!s)), []);
   // Logged in: copy the diary to the server every minute, when the net comes back and when the app is put away.
   // A pull that brought changes may have changed her name or work, so the worker is read again.
   const hasWorker = !!worker;
   useEffect(() => {
-    if (!signedIn || mode !== "real" || !hasWorker) return;
+    if (!signedIn || mode !== "real" || !hasWorker || profile.id !== "main") return; // only the first profile goes online
     return startAutoSync((r) => { if (r.ok && r.pulled > 0) void getWorker().then((w) => { if (w) setWorker(w); }); });
-  }, [signedIn, mode, hasWorker]);
+  }, [signedIn, mode, hasWorker, profile.id]);
   useEffect(() => {
     // Sarvam's voice in Best mode; Low cost speaks with the phone's own (free) voice.
     const apply = () => getKeys().then((k) => {
@@ -126,11 +162,21 @@ export default function App() {
     // she changed page, so the voice changed in the middle of the first conversation).
   }, [route, mode, signedIn]);
 
+  if (picking || (route.startsWith("/profiles") && worker)) {
+    return (
+      <V4Frame>
+        <ProfilePicker current={picking ? undefined : profile.id} onPick={(p) => void pickProfile(p)} onAdd={addNewProfile}
+          onClose={picking ? undefined : () => { window.location.hash = "#/menu"; }} />
+      </V4Frame>
+    );
+  }
   if (worker === undefined || mode === null) return <div className="boot">…</div>;
   if (route.startsWith("/bench")) return <TestBench households={[]} />;
   if (route.startsWith("/lab")) return <TestLab />; // Test lab (admin), also Settings -> Advanced
   if (!worker) {
-    const ob = <Onboarding screen={choice} onScreen={setChoice} onDone={(w) => { setWorker(w); setModeState("real"); setJustOnboarded(true); }} />;
+    const added = profile.id !== "main";
+    const ob = <Onboarding key={profile.id} screen={choice} onScreen={setChoice} added={added} spokenBefore={added ? spokenBefore : null} onCancel={added ? () => void cancelNewProfile() : undefined}
+      onDone={(w) => { const p = syncProfile(w, profile.id); if (p) setProfile(p); setWorker(w); setModeState("real"); setJustOnboarded(true); }} />;
     return SHELL === "v4" ? <V4Frame>{ob}</V4Frame> : ob;
   }
 
@@ -143,16 +189,18 @@ export default function App() {
 
   return (
     <>
-      <Diary key={mode} mode={mode} worker={worker} setWorker={setWorker} route={route} screen={screen} setScreen={setScreen}
-        choice={choice} setChoice={setChoice} muted={muted} setMute={setMute} switchMode={switchMode} welcome={justOnboarded} />
+      <Diary key={`${mode}:${profile.id}`} mode={mode} profile={profile} worker={worker} setWorker={setWorker} route={route} screen={screen} setScreen={setScreen}
+        choice={choice} setChoice={setChoice} muted={muted} setMute={setMute} switchMode={switchMode} welcome={justOnboarded}
+        onPickProfile={async (id) => { const p = listProfiles().find((x) => x.id === id); if (p) await pickProfile(p); }} onAddProfile={addNewProfile} />
       <LabStrip />
     </>
   );
 }
 
 /** Everything that reads the database. Keyed by mode, so the demo and the real diary never share live queries. */
-function Diary({ mode, worker, setWorker, route, screen, setScreen, choice, setChoice, muted, setMute, switchMode, welcome }: {
-  mode: Mode; worker: Worker; setWorker: (w: Worker) => void; route: string; screen: ScreenLang; setScreen: (s: ScreenLang) => void;
+function Diary({ mode, profile, worker, setWorker, route, screen, setScreen, choice, setChoice, muted, setMute, switchMode, welcome, onPickProfile, onAddProfile }: {
+  onPickProfile: (id: string) => Promise<void>; onAddProfile: () => void;
+  mode: Mode; profile: Profile; worker: Worker; setWorker: (w: Worker) => void; route: string; screen: ScreenLang; setScreen: (s: ScreenLang) => void;
   choice: UiChoice; setChoice: (c: UiChoice) => void;
   muted: boolean; setMute: (m: boolean) => void; switchMode: (m: Mode) => Promise<void>; welcome: boolean;
 }) {
@@ -161,10 +209,17 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, choice, setC
   // Voice commands may change the page or mute the voice ("records dikhao", "chup").
   // The screen language only changes what she reads. The mic and the voice follow what she SPEAKS:
   // every reply is in the language of her last sentence (detected per sentence), whatever the screen shows.
-  const convo = useConversation(worker.language, households, mode, {
+  // Each profile (and the demo) keeps its own conversation: a half-said entry never follows her into another diary.
+  const convo = useConversation(worker.language, households, `${mode}:${profile.id}`, {
     screen,
     navigate: (hash) => { window.location.hash = hash; },
     setMuted: setMute,
+    // The voice runs the app too ("screen Hindi mein karo", "tuition wala profile kholo", "demo dikhao").
+    setScreen: (l) => setChoice(l),
+    pickProfile: onPickProfile,
+    addProfile: onAddProfile,
+    switchMode,
+    mode,
   });
   // The Echo Pod (Bluetooth mic, Android app): its speech goes into this same conversation.
   const pod = usePodBridge(convo, screen);
@@ -208,7 +263,7 @@ function Diary({ mode, worker, setWorker, route, screen, setScreen, choice, setC
   else if (SHELL !== "v4") page = <Home convo={convo} worker={worker} households={households} online={online} demo={mode === "demo"} />;
   if (SHELL === "v4") {
     return (
-      <V4Shell convo={convo} worker={worker} households={households} online={online} mode={mode} path={path}
+      <V4Shell convo={convo} worker={worker} profile={profile} households={households} online={online} mode={mode} path={path}
         sheetPage={active === "/" ? null : page} screen={screen} setScreen={setScreen} choice={choice} setChoice={setChoice} onWorker={setWorker} muted={muted} setMute={setMute}
         switchMode={switchMode} quietNav={quietNav} pod={pod.state} />
     );

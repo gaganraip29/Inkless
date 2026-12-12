@@ -22,6 +22,8 @@ const HG = new Set("ka ki ke ko se ne mein hai hain tha thi ho gaya gayi gaye hu
 const MR_LAT = new Set("ahe aahe zala zali zale jhala jhali jhale kela keli kele milale milala milali kiti kay majhe maza mazi majha mala kade kadun kaku dila dile ghetla ghetle sanga dakhva pahije ani pan hota hoti nako".split(" "));
 const YESNO = new Set("haan haa ha han hanji ho nahi nahin nako yes no ok okay theek thik hmm ji bas sahi galat chhodo हाँ हां हा हो नहीं नाही नको ठीक बस सही गलत houdu howdu haudu hoon illa beda sari saari aama aamaa amaa illai venda seri sari avunu avnu kaadu ledu vaddu sare".split(" "));
 
+const MONEYISH = new Set("rs rupees rupee rupaye rupaiye rupiya rupiye rupaya rupay rupe ruppe rupya inr hazaar hazar hajar hajaar thousand thousands lakh lakhs lac lacs sau hundred hundreds crore k only रुपये रुपए रुपया रुपय रुपयांचे रुपयांची हज़ार हजार सौ लाख ರೂಪಾಯಿ ರೂಪಾಯಿಗಳು ಸಾವಿರ ನೂರು ಲಕ್ಷ ரூபாய் ரூபாய ஆயிரம் நூறு லட்சம் రూపాయలు రూపాయి వేలు వెయ్యి వంద లక్ష".split(" "));
+
 const SARVAM_TO_LANG: Record<string, ScreenLang> = { "hi-IN": "hi", "mr-IN": "mr", "en-IN": "en", "kn-IN": "kn", "ta-IN": "ta", "te-IN": "te" };
 
 /** Sarvam's language code ("mr-IN") as one of the app's languages, or undefined for anything else. */
@@ -30,8 +32,10 @@ export function fromSarvamLang(code: string | null | undefined): ScreenLang | un
 }
 
 export function spokenLanguage(text: string, detected: ScreenLang | undefined, prev: ScreenLang): ScreenLang {
-  const tokens = text.toLowerCase().normalize("NFC").match(/[\p{L}\p{M}]+/gu) ?? [];
-  if (!tokens.length) return prev === "kn" || prev === "ta" || prev === "te" ? prev : detected ?? prev;
+  // Numbers and money words ("5000", "₹500", "500 rupees", "paanch hazaar") belong to no language: an amount
+  // never moves the reply to English (Sarvam often hears a bare number as en-IN).
+  const tokens = (text.toLowerCase().normalize("NFC").match(/[\p{L}\p{M}]+/gu) ?? []).filter((t) => !MONEYISH.has(t));
+  if (!tokens.length) return prev === "kn" || prev === "ta" || prev === "te" || !detected || detected === "en" ? prev : detected;
   if (tokens.every((t) => YESNO.has(t))) return prev;
   // Kannada, Tamil and Telugu each have their own script: the letters say the language outright.
   const south = southernScript(text);
@@ -84,7 +88,10 @@ export function spokenLanguage(text: string, detected: ScreenLang | undefined, p
   const clear = (n: number, min: number) => !southernPrev || (n >= min && n * 2 >= tokens.length);
   if (mr > hg && mr >= en && mr > 0 && clear(mr, 2)) return "mr";
   if (hg > en && clear(hg, 2)) return "hi";
-  if (en > hg && clear(en, 3)) return "en";
-  // Nothing clear in the words: Sarvam's ear decides, except that it never moves her off a southern language.
-  return southernPrev ? prev : detected ?? prev;
+  // English only for a clearly English sentence: at least two English words (after a southern language, three and
+  // at least half of all the words). "500 paid", "Ramesh 1000" stay in her language.
+  if (en > hg && en >= 2 && clear(en, 3)) return "en";
+  // Nothing clear in the words: Sarvam's ear decides, except that it never moves her off a southern language,
+  // and never to English on its own.
+  return southernPrev || detected === "en" ? prev : detected ?? prev;
 }

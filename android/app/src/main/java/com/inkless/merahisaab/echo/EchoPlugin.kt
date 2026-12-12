@@ -96,6 +96,28 @@ class EchoPlugin : Plugin() {
             }
         }
         scope.launch { pod.events.collect { onPodEvent(it) } }
+        // The "call back" about voice notes: what she picks on the ringing notification reaches the page.
+        CallRing.listener = { what -> if (hasListeners("callAction")) { notifyListeners("callAction", JSObject().put("action", what)); true } else false }
+        CallRing.podRinger = { on -> ringPod(on) }
+        activity.intent?.getStringExtra(CallRing.EXTRA)?.let { what -> CallRing.cancel(context); CallRing.chose(context, what); activity.intent.removeExtra(CallRing.EXTRA) }
+        // Android's back button: the page decides (close the conversation, go back a page, or leave). Without this
+        // the activity simply finished, and back on any page closed the whole app.
+        activity.onBackPressedDispatcher.addCallback(activity, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val wv = bridge.webView
+                when {
+                    hasListeners("backButton") -> notifyListeners("backButton", JSObject().put("canGoBack", wv.canGoBack()))
+                    wv.canGoBack() -> wv.goBack()
+                    else -> activity.moveTaskToBack(true)
+                }
+            }
+        })
+        // With the screen off the page that understands her words keeps its priority: otherwise Android treats its
+        // process as "not on screen" and may stop it while the pod is in her pocket.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) runCatching {
+            val wv = bridge.webView
+            wv.post { runCatching { wv.setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, false) } }
+        }
         debugTranscribeFromIntent()
         // Reconnect to the pod used last time (if any) as soon as the app opens.
         prefs().getString("address", null)?.let { addr ->
@@ -198,7 +220,31 @@ class EchoPlugin : Plugin() {
         (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
             .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "MeraHisaab:podTurn").apply { setReferenceCounted(false) }
     }
-    private fun stayAwake(ms: Long = 60_000) { runCatching { podWake.acquire(ms) } }
+    private fun stayAwake(ms: Long = 60_000) {
+        runCatching { podWake.acquire(ms) }
+        keepPageAwake()
+        // Some phones tell the page "hidden" again later in the turn: say "visible" again every few seconds, for as
+        // long as the processor is kept awake for this turn.
+        if (pageKeeper?.isActive != true) pageKeeper = scope.launch {
+            while (runCatching { podWake.isHeld }.getOrDefault(false)) { delay(3_000); keepPageAwake() }
+        }
+    }
+    private var pageKeeper: Job? = null
+
+    /**
+     * The page that understands her words has to run with the screen off: tell its web view the window is visible
+     * and let its timers run (see handleOnStop). Only while a pod is paired; with the screen on it changes nothing.
+     */
+    private fun keepPageAwake() {
+        if (prefs().getString("address", null) == null) return
+        val wv = runCatching { bridge.webView }.getOrNull() ?: return
+        wv.post {
+            if (activity?.isFinishing == false) runCatching {
+                wv.dispatchWindowVisibilityChanged(android.view.View.VISIBLE)
+                wv.resumeTimers()
+            }
+        }
+    }
 
     /**
      * With the screen off (or the app behind another), Android tells the web view its window is hidden, and the
@@ -216,7 +262,19 @@ class EchoPlugin : Plugin() {
         }, ms)
     }
 
+    override fun handleOnResume() { super.handleOnResume(); CallRing.inFront = true; CallRing.cancel(context) }
+    override fun handleOnPause() { super.handleOnPause(); CallRing.inFront = false }
+
+    /** Answer on the ringing "call back" notification opened the app. */
+    override fun handleOnNewIntent(intent: Intent) {
+        super.handleOnNewIntent(intent)
+        intent.getStringExtra(CallRing.EXTRA)?.let { what -> CallRing.cancel(context); CallRing.chose(context, what) }
+    }
+
     override fun handleOnDestroy() {
+        CallRing.listener = null
+        CallRing.podRinger = null
+        ringPod(false)
         runCatching { if (podWake.isHeld) podWake.release() }
         PodKeepAlive.stop(context) // the app was closed: nothing to keep alive
         stopMic(discard = true)
@@ -445,7 +503,7 @@ class EchoPlugin : Plugin() {
         val voice = call.getString("voice")
         val rate = call.getFloat("rate") ?: 1f
         val pitch = call.getFloat("pitch") ?: 1f
-        if (pod.canSpeak) speakOnPod(id, text, lang, voice, rate, pitch)
+        if (pod.canSpeak && !phoneOnly) speakOnPod(id, text, lang, voice, rate, pitch)
         else speaker.speak(id, text, lang, voice, rate, pitch)
         call.resolve(JSObject().put("id", id))
     }
@@ -655,6 +713,112 @@ class EchoPlugin : Plugin() {
     @PluginMethod
     fun podFind(call: PluginCall) { pod.findPod(); call.resolve() }
 
+    // ------------------------------------------------------------------ voice notes: the "call back"
+
+    /** A call answered on the phone: the phone's own voice stays on the phone speaker, not the pod. */
+    @Volatile private var phoneOnly = false
+
+    @PluginMethod
+    fun audioRoute(call: PluginCall) { phoneOnly = call.getBoolean("phoneOnly") ?: false; call.resolve() }
+
+    /** The pod rings with the phone: its "find me" tune and buzz every 4 s, for 45 s or until answered / stopped. */
+    @Volatile private var podRinging = false
+    private var podRingUntil = 0L
+    private val ringHandler = Handler(Looper.getMainLooper())
+    private val podRingTune = object : Runnable {
+        override fun run() {
+            if (!podRinging) return
+            if (System.currentTimeMillis() > podRingUntil || !pod.isConnected) { ringPod(false); return }
+            pod.findPod()
+            ringHandler.postDelayed(this, 4_000)
+        }
+    }
+
+    private fun ringPod(on: Boolean) {
+        ringHandler.post {
+            if (on) {
+                if (!pod.isConnected) return@post
+                stayAwake(50_000)
+                podRingUntil = System.currentTimeMillis() + 45_000
+                if (!podRinging) { podRinging = true; podRingTune.run() }
+            } else if (podRinging) {
+                podRinging = false
+                ringHandler.removeCallbacks(podRingTune)
+                runCatching { pod.stopPlayback() } // the tune stops at once
+            }
+        }
+    }
+
+    @PluginMethod
+    fun podRing(call: PluginCall) { ringPod(call.getBoolean("on") ?: false); call.resolve() }
+
+    /** Rings like a call (the app is not on screen) about voice notes kept with no internet; on screen, the page rings. */
+    @PluginMethod
+    fun ringCall(call: PluginCall) {
+        saveCallWords(call)
+        val front = activity?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true
+        if (!front && !CallRing.rangRecently(context)) CallRing.show(context)
+        call.resolve(JSObject().put("shown", !front))
+    }
+
+    private fun saveCallWords(call: PluginCall) {
+        CallRing.save(context, call.getString("title") ?: "Mera Hisaab", call.getString("text") ?: "",
+            call.getString("answer") ?: "Answer", call.getString("later") ?: "In 30 min", call.getString("reject") ?: "Reject")
+    }
+
+    /** Notes kept with no internet (count): Android rings when the internet is back, even with the app closed. */
+    @PluginMethod
+    fun notesWaiting(call: PluginCall) {
+        if (call.getString("title") != null) saveCallWords(call)
+        CallRing.waiting(context, call.getInt("count") ?: 0)
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun stopRing(call: PluginCall) { CallRing.cancel(context); CallRing.cancelLater(context); call.resolve() }
+
+    /** "In 30 min" chosen in the app: ring again then, even if the app is closed by then. */
+    @PluginMethod
+    fun ringLater(call: PluginCall) { CallRing.later(context, call.getInt("minutes") ?: 30); call.resolve() }
+
+    /** A choice made on the call while the app was not running (Answer opened it). */
+    @PluginMethod
+    fun takeCallAction(call: PluginCall) { call.resolve(JSObject().put("action", CallRing.take(context))) }
+
+    /** Android 13+: the call needs notifications; Android asks her once (she answers in Android's dialog). */
+    @PluginMethod
+    fun allowCalls(call: PluginCall) {
+        if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4243)
+        }
+        call.resolve()
+    }
+
+    /** Back on Today: leave the app like the home button does (it keeps running, so the pod still works). */
+    @PluginMethod
+    fun exitApp(call: PluginCall) { activity.runOnUiThread { activity.moveTaskToBack(true) }; call.resolve() }
+
+    /** Whether Android's battery saver leaves the app running with the screen off (pod commands in a pocket). */
+    @PluginMethod
+    fun podBackground(call: PluginCall) { call.resolve(JSObject().put("unrestricted", unrestricted())) }
+
+    /**
+     * Android's own question "let this app run in the background?" (she answers it in Android's dialog; the app
+     * never does). Phones that hide that question get the app's settings page (Battery: allow background activity).
+     */
+    @SuppressLint("BatteryLife")
+    @PluginMethod
+    fun podAllowBackground(call: PluginCall) {
+        if (unrestricted()) { call.resolve(JSObject().put("unrestricted", true)); return }
+        val pkg = android.net.Uri.parse("package:${context.packageName}")
+        val asked = runCatching { activity.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)) }.isSuccess ||
+            runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) }.isSuccess
+        call.resolve(JSObject().put("unrestricted", false).put("asked", asked))
+    }
+
+    private fun unrestricted(): Boolean =
+        (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(context.packageName)
+
     private fun stateJson(): JSObject {
         val o = JSObject()
         when (val s = pod.state.value) {
@@ -696,6 +860,16 @@ class EchoPlugin : Plugin() {
 
     private fun onPodEvent(e: PodEvent) {
         stayAwake() // she pressed the pod: the turn that follows runs at full speed with the screen off
+        // The call back is ringing: a press on the pod answers it there (the call then runs on the pod).
+        if (podRinging && (e == PodEvent.RecordToggle || e == PodEvent.StopSpeaking || e == PodEvent.AskStart)) {
+            ringPod(false)
+            if (e == PodEvent.RecordToggle) pod.stopMic() // answers the press (no "phone didn't answer" buzz)
+            if (e == PodEvent.AskStart) pod.audioBusy("hold", false)
+            CallRing.cancel(context)
+            CallRing.cancelLater(context)
+            CallRing.chose(context, "answer-pod")
+            return
+        }
         if (e == PodEvent.RecordToggle && !capturing && android.os.SystemClock.elapsedRealtime() - autoEndedAt < 1_500) {
             pod.stopMic() // answers the press (no "phone didn't answer" buzz); the listen already ended
             return

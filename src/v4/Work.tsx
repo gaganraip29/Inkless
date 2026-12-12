@@ -10,7 +10,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import type { Household, ScreenLang, Worker } from "../lib/types";
 import { isEmployer } from "../lib/types";
 import { getUi, tr } from "../lib/i18n";
-import { addPayment, db, deleteLedger, deletePayment, entriesForMonth, paymentsForMonth, saveServiceBatch, saveSpend, uid } from "../lib/db";
+import { addPayment, db, deleteLedger, deletePayment, entriesForMonth, paymentsForMonth, saveServiceBatch, uid } from "../lib/db";
 import { iso, monthKey } from "../lib/dates";
 import { computePayday } from "../lib/payday";
 import { householdLabel } from "../lib/phrases";
@@ -30,7 +30,7 @@ export function enginesInOrder(w: Pick<Worker, "categories"> | null | undefined)
 /** The party word for one engine: "Tenants" for a PG owner, "Students" for a tutor… */
 export function partyFor(w: Pick<Worker, "categories"> | null | undefined, e: Engine): PartyKind {
   const c = categoriesOf(w).map(categoryOf).find((x) => x.engine === e);
-  return c?.party ?? (e === "fees" ? "student" : e === "jobs" || e === "credit" ? "customer" : e === "spend" ? "expense" : "house");
+  return c?.party ?? (e === "fees" ? "payer" : e === "jobs" || e === "credit" ? "customer" : e === "spend" ? "expense" : "house");
 }
 
 export const isSpendParty = (h: Household) => h.id.startsWith("spend-");
@@ -143,7 +143,7 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
     <section className="v4-card" aria-labelledby={`${engine}-h`} data-testid={`${engine}-card`}>
       <Toast text={toast} />
       <div className="v4-sec-head"><h2 id={`${engine}-h`}>{tr(head)}</h2></div>
-      <button className="v4-btn primary block" onClick={onAdd} data-testid="add-job">
+      <button className="v4-btn soft block" onClick={onAdd} data-testid="add-job">
         <Icon name="plus" size={22} />{credit
           ? tr({ en: "Write credit or payment", hi: "Udhaar ya payment likho", mr: "उधारी किंवा पैसे लिहा", kn: "ಸಾಲ ಅಥವಾ ಹಣ ಬರೆಯಿರಿ", ta: "கடன் அல்லது பணம் எழுது", te: "అప్పు లేదా డబ్బు రాయి" })
           : tr({ en: "Add job", hi: "Kaam jodo", mr: "काम जोडा", kn: "ಕೆಲಸ ಸೇರಿಸಿ", ta: "வேலை சேர்", te: "పని చేర్చు" })}
@@ -188,53 +188,32 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
 // ---------------------------------------------------------------- personal expenses
 
 export function SpendCard() {
-  const l = getUi();
   const today = iso(new Date());
   const ledger = useLiveQuery(() => db.ledger.where("date").equals(today).toArray(), [today], []);
-  const [head, setHead] = useState<string | null>(null);
-  const [toast, say] = useToast();
   const spends = ledger.filter((r) => r.party_id.startsWith("spend-") && r.kind === "payment_out" && !r.deleted);
-  const total = spends.reduce((a, r) => a + r.amount, 0);
   const nameOf = (party: string) => {
     const h = SPEND_HEADS.find((x) => spendPartyId(x.id) === party);
     return h ? tr(h.name) : party.slice(6);
   };
-  const save = async (id: string, n: number) => {
-    const h = SPEND_HEADS.find((x) => x.id === id)!;
-    await saveSpend(id, h.name.en, n, today, l);
-    setHead(null);
-    say(tr({ en: `Saved: ${inr(n)} on ${tr(h.name)}`, hi: `Save hua: ${tr(h.name)} par ${inr(n)}`, mr: `जतन: ${tr(h.name)} वर ${inr(n)}`, kn: `ಉಳಿಸಲಾಗಿದೆ: ${tr(h.name)} ${inr(n)}`, ta: `சேமிக்கப்பட்டது: ${tr(h.name)} ${inr(n)}`, te: `సేవ్ అయింది: ${tr(h.name)} ${inr(n)}` }));
-  };
+  // She says what she spent (the mic on top); here: what was written today, each with an undo.
+  if (!spends.length) return null;
   return (
     <section className="v4-card" aria-labelledby="spend-h" data-testid="spend-card">
-      <Toast text={toast} />
       <div className="v4-sec-head">
         <h2 id="spend-h">{tr({ en: "Spent today", hi: "Aaj ka kharcha", mr: "आजचा खर्च", kn: "ಇವತ್ತಿನ ಖರ್ಚು", ta: "இன்றைய செலவு", te: "ఈరోజు ఖర్చు" })}</h2>
-        <span className="v4-pill out">{inr(total)}</span>
       </div>
-      <div className="v4-heads" role="group" aria-label={tr({ en: "What for", hi: "Kis cheez par", mr: "कशावर", kn: "ಯಾವುದಕ್ಕೆ", ta: "எதற்கு", te: "దేనికి" })}>
-        {SPEND_HEADS.map((h) => (
-          <button key={h.id} className={`v4-head ${head === h.id ? "on" : ""}`} aria-pressed={head === h.id} onClick={() => setHead(head === h.id ? null : h.id)} data-testid={`spend-${h.id}`}>
-            <Icon name={h.icon as IconName} size={24} /><span>{tr(h.name)}</span>
-          </button>
+      <ul className="v4-list plain" data-testid="spend-today">
+        {spends.map((r) => (
+          <li key={r.id}><div className="v4-row">
+            <span className="v4-row-main">
+              <span className="v4-row-title">{nameOf(r.party_id)}</span>
+              {r.note && <span className="v4-row-sub">{r.note}</span>}
+            </span>
+            <span className="amt out">{inr(r.amount)}</span>
+            <button className="v4-undo" onClick={() => void deleteLedger(r.id)} data-testid="spend-undo">{tr({ en: "Undo", hi: "Wapas lo", mr: "परत घ्या", kn: "ರದ್ದು", ta: "செயல்தவிர்", te: "రద్దు" })}</button>
+          </div></li>
         ))}
-      </div>
-      {head && (
-        <div className="v4-spend-amt">
-          <QuickAmount key={head} label={tr(SPEND_HEADS.find((x) => x.id === head)!.name)} onSave={(n) => save(head, n)} testid="spend-save" />
-        </div>
-      )}
-      {spends.length > 0 && (
-        <ul className="v4-list plain" style={{ marginTop: 10 }}>
-          {spends.map((r) => (
-            <li key={r.id}><div className="v4-row">
-              <span className="v4-row-main"><span className="v4-row-title">{nameOf(r.party_id)}</span></span>
-              <span className="amt out">{inr(r.amount)}</span>
-              <button className="v4-undo" onClick={() => void deleteLedger(r.id)} data-testid="spend-undo">{tr({ en: "Undo", hi: "Wapas lo", mr: "परत घ्या", kn: "ರದ್ದು", ta: "செயல்தவிர்", te: "రద్దు" })}</button>
-            </div></li>
-          ))}
-        </ul>
-      )}
+      </ul>
     </section>
   );
 }

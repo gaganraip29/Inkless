@@ -32,6 +32,11 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <!-- "In 30 min" / Reject on the call about voice notes kept with no internet, and the alarm that rings again. -->
+        <receiver
+            android:name=".echo.CallActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -46,6 +51,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Ring when the internet is back (voice notes kept offline). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The call about voice notes kept with no internet (Android 13+ asks once). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Speech recognition with the phone microphone, and pod audio handed to the recognizer -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- The web view (Sarvam recording) asks for this together with RECORD_AUDIO; without it the
@@ -64,6 +73,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- Keeps the processor awake during a pod turn with the screen off (at most a minute after the last press). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Android's own "let it run in the background" question, asked from the Echo Pod screen (pod commands with the screen off). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- The pod is optional: the app works with the phone microphone alone -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />

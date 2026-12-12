@@ -53,6 +53,12 @@ const EXTRA_ROMAN: Record<string, number> = {
   ek: 1, do: 2, dho: 2, tin: 3, teen: 3, das: 10, bis: 20, bees: 20, tis: 30, tees: 30, chalis: 40, chaalis: 40, pachas: 50, pachaas: 50,
   pachis: 25, pachees: 25, pacchis: 25, sath: 60, saath: 60, sattar: 70, assi: 80, asi: 80, nabbe: 90, nabe: 90, pachattar: 75, pachhattar: 75,
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, fifty: 50,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  thirty: 30, forty: 40, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+  // Kannada / Tamil / Telugu amounts in Latin letters (only words that are not also Hindi or English words)
+  ondu: 1, eradu: 2, mooru: 3, naalku: 4, aidu: 5, hattu: 10, ippattu: 20, aivattu: 50, innooru: 200, munnooru: 300, naanooru: 400, ainooru: 500,
+  rendu: 2, moonu: 3, naalu: 4, anju: 5, pathu: 10, irubathu: 20, aimbathu: 50, irunooru: 200, ainnooru: 500,
+  okati: 1, moodu: 3, naalugu: 4, iravai: 20, yaabhai: 50, yabhai: 50,
 };
 
 const MULT: Record<string, number> = {
@@ -64,6 +70,10 @@ const MULT: Record<string, number> = {
   "ನೂರು": 100, "ಸಾವಿರ": 1000, "ಸಾವಿರದ": 1000, "ಲಕ್ಷ": 100000,
   "நூறு": 100, "ஆயிரம்": 1000, "ஆயிரத்து": 1000, "லட்சம்": 100000,
   "వంద": 100, "వందలు": 100, "వందల": 100, "నూరు": 100, "వేలు": 1000, "వేల": 1000, "లక్ష": 100000, "లక్షలు": 100000,
+  // crore, and the southern words in Latin letters
+  crore: 10000000, karod: 10000000, karor: 10000000, "करोड़": 10000000, "करोड": 10000000, "कोटी": 10000000, "ಕೋಟಿ": 10000000, "கோடி": 10000000, "కోటి": 10000000,
+  saavira: 1000, savira: 1000, saavirada: 1000, saaviram: 1000, nooru: 100, nuru: 100, aayiram: 1000, ayiram: 1000, aayirathu: 1000,
+  veyyi: 1000, veyi: 1000, velu: 1000, vanda: 100, vandalu: 100, laksha: 100000, latcham: 100000, latsam: 100000,
 };
 
 // Fractions used as a stand-alone value: dedh sau = 150, dhai hazaar = 2500.
@@ -75,6 +85,10 @@ const FRACTION: Record<string, number> = {
   "ಒಂದೂವರೆ": 1.5, "ಎರಡೂವರೆ": 2.5, "ಮೂರೂವರೆ": 3.5, "ನಾಲ್ಕೂವರೆ": 4.5,
   "ஒன்றரை": 1.5, "இரண்டரை": 2.5, "ரெண்டரை": 2.5, "மூன்றரை": 3.5, "மூணரை": 3.5, "நாலரை": 4.5,
   "ఒకటిన్నర": 1.5, "రెండున్నర": 2.5, "మూడున్నర": 3.5, "నాలుగున్నర": 4.5,
+  // the same, written in Latin letters (a model's "amount_words", Hinglish-style typing)
+  ondoovare: 1.5, onduvare: 1.5, ondhoovare: 1.5, ondovare: 1.5, eradoovare: 2.5, eraduvare: 2.5, erdoovare: 2.5, mooroovare: 3.5, mooruvare: 3.5, naalkoovare: 4.5, nalkuvare: 4.5,
+  onnarai: 1.5, onrarai: 1.5, onnara: 1.5, irandarai: 2.5, rendarai: 2.5, rendara: 2.5, moonarai: 3.5, naalarai: 4.5,
+  okatinnara: 1.5, okatinara: 1.5, rendunnara: 2.5, rendunara: 2.5, moodunnara: 3.5, naalugunnara: 4.5,
 };
 // Modifiers that change the NEXT number: saadhe teen = 3.5, sawa do = 2.25, paune teen = 2.75.
 const MODIFIER: Record<string, number> = {
@@ -206,7 +220,9 @@ export function findNumbers(tokens: string[]): NumberRun[] {
         mod = p.v;
       } else if (p.kind === "mult") {
         hasMult = true;
-        const base = cur === 0 ? 1 : cur;
+        // "sava sau" = 125, "paune hazaar" = 750: a modifier right before a multiplier works on one
+        const base = cur === 0 ? 1 + mod : cur;
+        mod = 0;
         if (p.v >= 1000) {
           total += base * p.v;
           cur = 0;

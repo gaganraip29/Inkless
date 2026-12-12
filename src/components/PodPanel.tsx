@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Echo, type PodSpeech, type PodState } from "../native/echo";
 import { usePodScan } from "../native/pod";
 import { tr } from "../lib/i18n";
+import { Icon } from "../v4/icons";
 
 function stateLine(s: PodState): string {
   switch (s.state) {
@@ -60,6 +61,25 @@ export function PodPanel({ native, state, speech }: { native: boolean; state: Po
   // The pod finished listening (released, timed out or transcribed): the button goes back to "Talk".
   useEffect(() => { if (speech && speech.phase !== "listening") setTalking(false); }, [speech]);
 
+  // Pod commands with the screen off: Android's battery saver must leave the app running. null = not known yet.
+  const [free, setFree] = useState<boolean | null>(null);
+  const checkFree = () => Echo.podBackground().then((r) => { setFree(r.unrestricted); return r.unrestricted; }, () => null);
+  useEffect(() => {
+    if (!native) return;
+    void checkFree();
+    const onShow = () => { if (document.visibilityState === "visible") void checkFree(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [native]);
+  const allowFree = async () => {
+    await Echo.podAllowBackground().catch(() => undefined);
+    // Android's dialog sits over the app: look again every second until she has answered it (or 30 s pass).
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 1_000));
+      if (await checkFree()) return;
+    }
+  };
+
   return (
     <div className="v4-menu pod-panel" data-testid="pod-panel">
       <h1>{tr({ en: "Echo Pod", hi: "Echo Pod", mr: "Echo Pod", kn: "Echo Pod", ta: "Echo Pod", te: "Echo Pod" })}</h1>
@@ -71,30 +91,56 @@ export function PodPanel({ native, state, speech }: { native: boolean; state: Po
         })}
       </p>
 
-      <p className={`pod-status pod-${state.state}`} data-testid="pod-status" role="status">
-        <span className="pod-dot" aria-hidden /> {stateLine(state)}
-        {connected && state.battery != null && <> · 🔋 {state.battery}%{state.charging ? " ⚡" : ""}</>}
-      </p>
-      {connected && state.micFault && <p className="v4-fine">{tr({ en: "The pod reports a microphone problem.", hi: "Pod ke mic mein dikkat hai.", mr: "पॉडच्या माइकमध्ये अडचण आहे.", kn: "ಪಾಡ್ ಮೈಕ್‌ನಲ್ಲಿ ತೊಂದರೆ ಇದೆ ಎನ್ನುತ್ತಿದೆ.", ta: "பாட் மைக்கில் பிரச்சனை என்கிறது.", te: "పాడ్ మైక్‌లో సమస్య ఉందని చెబుతోంది." })}</p>}
-      {line && <p className="pod-speech" data-testid="pod-speech">{line}</p>}
-
-      {native && (
-        <div className="pod-actions">
-          {!connected && (
-            <button className="v4-text-btn primary" onClick={() => void scan()} disabled={state.state === "scanning"} data-testid="pod-scan">
-              {state.state === "scanning" ? tr({ en: "Scanning…", hi: "Dhoondh raha hai…", mr: "शोधत आहे…", kn: "ಹುಡುಕುತ್ತಿದೆ…", ta: "தேடுகிறது…", te: "వెతుకుతోంది…" }) : tr({ en: "Scan for Echo Pod", hi: "Echo Pod dhoondhiye", mr: "Echo Pod शोधा", kn: "Echo Pod ಹುಡುಕಿ", ta: "Echo Pod தேடு", te: "Echo Pod వెతుకు" })}
-            </button>
-          )}
-          {connected && (
-            <>
-              <button className="v4-text-btn primary" onClick={() => void talk()} data-testid="pod-talk">
-                {talking ? tr({ en: "Done speaking", hi: "Bol liya", mr: "बोलून झालं", kn: "ಮಾತು ಮುಗಿಯಿತು", ta: "பேசி முடிந்தது", te: "మాట్లాడడం అయింది" }) : tr({ en: "Talk through the pod", hi: "Pod se boliye", mr: "पॉडमधून बोला", kn: "ಪಾಡ್ ಮೂಲಕ ಮಾತಾಡಿ", ta: "பாட் வழியாகப் பேசுங்கள்", te: "పాడ్ ద్వారా మాట్లాడండి" })}
-              </button>
-              <button className="v4-text-btn" onClick={() => void Echo.podFind()}>{tr({ en: "Find my pod (beep)", hi: "Pod dhoondho (beep)", mr: "पॉड शोधा (बीप)", kn: "ನನ್ನ ಪಾಡ್ ಹುಡುಕಿ (ಬೀಪ್)", ta: "என் பாடைக் கண்டுபிடி (பீப்)", te: "నా పాడ్ వెతుకు (బీప్)" })}</button>
-            </>
+      <section className={`pod-card pod-${state.state}`} data-keep-icon>
+        <span className="pod-orb" aria-hidden="true"><Icon name="bluetooth" size={30} /></span>
+        <div className="pod-card-main">
+          <p className="pod-status" data-testid="pod-status" role="status">
+            <span className="pod-dot" aria-hidden /> {stateLine(state)}
+          </p>
+          {connected && state.battery != null && (
+            <p className="pod-battery">
+              {state.charging && <Icon name="bolt" size={16} />}
+              {tr({ en: "Battery", hi: "Battery", mr: "बॅटरी", kn: "ಬ್ಯಾಟರಿ", ta: "பேட்டரி", te: "బ్యాటరీ" })} {state.battery}%
+            </p>
           )}
         </div>
-      )}
+        {connected && state.micFault && <p className="v4-fine pod-wide">{tr({ en: "The pod reports a microphone problem.", hi: "Pod ke mic mein dikkat hai.", mr: "पॉडच्या माइकमध्ये अडचण आहे.", kn: "ಪಾಡ್ ಮೈಕ್‌ನಲ್ಲಿ ತೊಂದರೆ ಇದೆ ಎನ್ನುತ್ತಿದೆ.", ta: "பாட் மைக்கில் பிரச்சனை என்கிறது.", te: "పాడ్ మైక్‌లో సమస్య ఉందని చెబుతోంది." })}</p>}
+        {line && <p className="pod-speech pod-wide" data-testid="pod-speech">{line}</p>}
+
+        {native && (
+          <div className="pod-actions pod-wide">
+            {!connected && (
+              <button className="v4-text-btn primary" onClick={() => void scan()} disabled={state.state === "scanning"} data-testid="pod-scan">
+                <Icon name="search" size={18} />
+                {state.state === "scanning" ? tr({ en: "Scanning…", hi: "Dhoondh raha hai…", mr: "शोधत आहे…", kn: "ಹುಡುಕುತ್ತಿದೆ…", ta: "தேடுகிறது…", te: "వెతుకుతోంది…" }) : tr({ en: "Scan for Echo Pod", hi: "Echo Pod dhoondhiye", mr: "Echo Pod शोधा", kn: "Echo Pod ಹುಡುಕಿ", ta: "Echo Pod தேடு", te: "Echo Pod వెతుకు" })}
+              </button>
+            )}
+            {connected && (
+              <>
+                <button className="v4-text-btn primary" onClick={() => void talk()} data-testid="pod-talk">
+                  <Icon name="mic" size={18} />
+                  {talking ? tr({ en: "Done speaking", hi: "Bol liya", mr: "बोलून झालं", kn: "ಮಾತು ಮುಗಿಯಿತು", ta: "பேசி முடிந்தது", te: "మాట్లాడడం అయింది" }) : tr({ en: "Talk through the pod", hi: "Pod se boliye", mr: "पॉडमधून बोला", kn: "ಪಾಡ್ ಮೂಲಕ ಮಾತಾಡಿ", ta: "பாட் வழியாகப் பேசுங்கள்", te: "పాడ్ ద్వారా మాట్లాడండి" })}
+                </button>
+                <button className="v4-text-btn" onClick={() => void Echo.podFind()}>{tr({ en: "Find my pod (beep)", hi: "Pod dhoondho (beep)", mr: "पॉड शोधा (बीप)", kn: "ನನ್ನ ಪಾಡ್ ಹುಡುಕಿ (ಬೀಪ್)", ta: "என் பாடைக் கண்டுபிடி (பீப்)", te: "నా పాడ్ వెతుకు (బీప్)" })}</button>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Phone in the pocket, screen off: the pod still works once Android's battery saver lets the app run. */}
+        {native && free !== null && (free ? (
+          <p className="pod-free is-ok pod-wide" data-testid="pod-background">
+            <Icon name="check" size={18} />{tr({ en: "Works with the screen off", hi: "Screen band hone par bhi chalega", mr: "स्क्रीन बंद असतानाही चालेल", kn: "ಪರದೆ ಆಫ್ ಆಗಿದ್ದರೂ ಕೆಲಸ ಮಾಡುತ್ತದೆ", ta: "திரை அணைந்திருந்தாலும் வேலை செய்யும்", te: "స్క్రీన్ ఆఫ్‌లో ఉన్నా పనిచేస్తుంది" })}
+          </p>
+        ) : (
+          <div className="pod-free pod-wide" data-testid="pod-background">
+            <button className="v4-text-btn" onClick={() => void allowFree()} data-testid="pod-allow-background">
+              <Icon name="bolt" size={18} />{tr({ en: "Let it work with the screen off", hi: "Screen band hone par bhi chalne do", mr: "स्क्रीन बंद असतानाही चालू द्या", kn: "ಪರದೆ ಆಫ್ ಆಗಿದ್ದರೂ ಕೆಲಸ ಮಾಡಲು ಬಿಡಿ", ta: "திரை அணைந்திருந்தாலும் வேலை செய்ய விடுங்கள்", te: "స్క్రీన్ ఆఫ్‌లో ఉన్నా పనిచేయనివ్వండి" })}
+            </button>
+            <small>{tr({ en: "Android asks once: tap Allow.", hi: "Android ek baar poochhega: Allow dabaiye.", mr: "Android एकदा विचारेल: Allow दाबा.", kn: "Android ಒಮ್ಮೆ ಕೇಳುತ್ತದೆ: Allow ಒತ್ತಿ.", ta: "Android ஒரு முறை கேட்கும்: Allow தொடுங்கள்.", te: "Android ఒకసారి అడుగుతుంది: Allow నొక్కండి." })}</small>
+          </div>
+        ))}
+      </section>
 
       {native && connected && (
         <div className="pod-speaker" data-testid="pod-speaker">
@@ -141,7 +187,7 @@ export function PodPanel({ native, state, speech }: { native: boolean; state: Po
           {found.map((d) => (
             <li key={d.address}>
               <button className="v4-link" onClick={() => void Echo.podConnect({ address: d.address, name: d.name })}>
-                🎙️ {d.name} <span className="v4-fine">· {d.rssi > -60 ? tr({ en: "very close", hi: "bahut paas", mr: "अगदी जवळ", kn: "ತುಂಬಾ ಹತ್ತಿರ", ta: "மிக அருகில்", te: "చాలా దగ్గర" }) : d.rssi > -80 ? tr({ en: "near", hi: "paas", mr: "जवळ", kn: "ಹತ್ತಿರ", ta: "அருகில்", te: "దగ్గర" }) : tr({ en: "far", hi: "door", mr: "दूर", kn: "ದೂರ", ta: "தூரம்", te: "దూరం" })}</span>
+                <Icon name="mic" size={18} /> {d.name} <span className="v4-fine">· {d.rssi > -60 ? tr({ en: "very close", hi: "bahut paas", mr: "अगदी जवळ", kn: "ತುಂಬಾ ಹತ್ತಿರ", ta: "மிக அருகில்", te: "చాలా దగ్గర" }) : d.rssi > -80 ? tr({ en: "near", hi: "paas", mr: "जवळ", kn: "ಹತ್ತಿರ", ta: "அருகில்", te: "దగ్గర" }) : tr({ en: "far", hi: "door", mr: "दूर", kn: "ದೂರ", ta: "தூரம்", te: "దూరం" })}</span>
               </button>
             </li>
           ))}
@@ -158,6 +204,7 @@ export function PodPanel({ native, state, speech }: { native: boolean; state: Po
         <li>{tr({ en: "The app answers on the pod and asks “Sahi hai?”. Just answer: the pod is already listening.", hi: "App pod par jawab deta hai aur “Sahi hai?” poochta hai. Bas jawab dijiye: pod sun raha hota hai.", mr: "ॲप पॉडवर उत्तर देतो आणि “बरोबर आहे का?” विचारतो. फक्त उत्तर द्या: पॉड ऐकत असतो.", kn: "ಆ್ಯಪ್ ಪಾಡ್‌ನಲ್ಲಿ ಉತ್ತರಿಸಿ “ಸರಿನಾ?” ಎಂದು ಕೇಳುತ್ತದೆ. ಸುಮ್ಮನೆ ಉತ್ತರಿಸಿ: ಪಾಡ್ ಕೇಳುತ್ತಿರುತ್ತದೆ.", ta: "ஆப் பாடில் பதில் சொல்லி “சரியா?” என்று கேட்கும். பதில் சொல்லுங்கள்: பாட் ஏற்கனவே கேட்டுக்கொண்டிருக்கும்.", te: "యాప్ పాడ్‌లో జవాబు చెప్పి “సరేనా?” అని అడుగుతుంది. జవాబు చెప్పండి: పాడ్ ఇప్పటికే వింటూ ఉంటుంది." })}</li>
         <li>{tr({ en: "Press twice: hear the last answer again. Press while it talks: it stops.", hi: "Do baar dabaiye: pichhla jawab phir suniye. Bolte waqt dabaiye: chup ho jayega.", mr: "दोनदा दाबा: मागचं उत्तर पुन्हा ऐका. बोलत असताना दाबा: थांबेल.", kn: "ಎರಡು ಸಲ ಒತ್ತಿ: ಕೊನೆಯ ಉತ್ತರ ಮತ್ತೆ ಕೇಳಿ. ಮಾತಾಡುವಾಗ ಒತ್ತಿ: ನಿಲ್ಲುತ್ತದೆ.", ta: "இரண்டு முறை அழுத்துங்கள்: கடைசி பதிலை மீண்டும் கேளுங்கள். பேசும்போது அழுத்தினால்: நின்றுவிடும்.", te: "రెండుసార్లు నొక్కండి: చివరి జవాబు మళ్ళీ వినండి. మాట్లాడుతున్నప్పుడు నొక్కితే: ఆగిపోతుంది." })}</li>
         <li>{tr({ en: "Press three times: replies on the pod speaker on / off. Hold 15 seconds to switch the pod off; press to switch it on.", hi: "Teen baar dabaiye: pod ke speaker par jawab chalu / band. Pod band karne ke liye 15 second dabaaye rakhiye; chalu karne ke liye ek baar dabaiye.", mr: "तीनदा दाबा: पॉडच्या स्पीकरवर उत्तरं चालू / बंद. पॉड बंद करायला 15 सेकंद दाबून ठेवा; चालू करायला एकदा दाबा.", kn: "ಮೂರು ಸಲ ಒತ್ತಿ: ಪಾಡ್ ಸ್ಪೀಕರ್‌ನಲ್ಲಿ ಉತ್ತರ ಆನ್ / ಆಫ್. ಪಾಡ್ ಆಫ್ ಮಾಡಲು 15 ಸೆಕೆಂಡ್ ಒತ್ತಿ ಹಿಡಿಯಿರಿ; ಆನ್ ಮಾಡಲು ಒಮ್ಮೆ ಒತ್ತಿ.", ta: "மூன்று முறை அழுத்துங்கள்: பாட் ஸ்பீக்கரில் பதில் ஆன் / ஆஃப். பாடை அணைக்க 15 விநாடி அழுத்திப் பிடியுங்கள்; இயக்க ஒரு முறை அழுத்துங்கள்.", te: "మూడుసార్లు నొక్కండి: పాడ్ స్పీకర్‌లో జవాబులు ఆన్ / ఆఫ్. పాడ్ ఆపడానికి 15 సెకన్లు నొక్కి పట్టండి; ఆన్ చేయడానికి ఒకసారి నొక్కండి." })}</li>
+        <li>{tr({ en: "Phone in your pocket, screen off: the pod still works. If your phone stops it, open Settings > Battery > Mera Hisaab and allow background activity.", hi: "Phone jeb mein, screen band: pod phir bhi chalta hai. Agar phone use rok de, to Settings > Battery > Mera Hisaab mein background activity allow kariye.", mr: "फोन खिशात, स्क्रीन बंद: पॉड तरीही चालतो. फोनने थांबवल्यास Settings > Battery > Mera Hisaab मध्ये background activity allow करा.", kn: "ಫೋನ್ ಜೇಬಿನಲ್ಲಿ, ಪರದೆ ಆಫ್: ಪಾಡ್ ಆದರೂ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಫೋನ್ ನಿಲ್ಲಿಸಿದರೆ Settings > Battery > Mera Hisaab ನಲ್ಲಿ background activity allow ಮಾಡಿ.", ta: "போன் பாக்கெட்டில், திரை அணைந்து: பாட் அப்போதும் வேலை செய்யும். போன் நிறுத்தினால் Settings > Battery > Mera Hisaab-ல் background activity-ஐ allow செய்யுங்கள்.", te: "ఫోన్ జేబులో, స్క్రీన్ ఆఫ్: పాడ్ అయినా పనిచేస్తుంది. ఫోన్ ఆపేస్తే Settings > Battery > Mera Hisaab లో background activity allow చేయండి." })}</li>
         <li>{tr({ en: "The pod reconnects by itself next time you open the app.", hi: "Agli baar app kholne par pod apne aap jud jayega.", mr: "पुढच्या वेळी ॲप उघडल्यावर पॉड आपोआप जोडला जाईल.", kn: "ಮುಂದಿನ ಸಲ ಆ್ಯಪ್ ತೆರೆದಾಗ ಪಾಡ್ ತಾನಾಗಿಯೇ ಸಂಪರ್ಕವಾಗುತ್ತದೆ.", ta: "அடுத்த முறை ஆப்பைத் திறக்கும்போது பாட் தானாக இணையும்.", te: "తర్వాతిసారి యాప్ తెరిచినప్పుడు పాడ్ దానంతట అదే కనెక్ట్ అవుతుంది." })}</li>
       </ul>
     </div>

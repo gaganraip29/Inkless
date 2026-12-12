@@ -2,14 +2,15 @@
 // card with big Save / Change / Cancel buttons. The buttons are always there: a person who did not hear the
 // read-back (noise, voice off, the voice failed) can still finish without speaking.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Pending, useConversation } from "../useConversation";
+import type { Pending, SavedCard, useConversation } from "../useConversation";
+import { receiptAudio, playReceipt } from "../lib/audit";
 import type { Household, ScreenLang } from "../lib/types";
 import { t, tr } from "../lib/i18n";
 import { headline, jobsTable, periodLabel, rupees, shareText, tableFor, whatsappText, type Headline } from "../lib/present";
 import { MoneyTable } from "../components/MoneyTable";
 import { householdLabel, taskLabelUi } from "../lib/phrases";
 import { stripIcons } from "../lib/shell";
-import { Icon, KindBadge, type IconName } from "./icons";
+import { Avatar, Icon, KindBadge, type IconName } from "./icons";
 import { completeRow } from "../lib/services";
 
 type Convo = ReturnType<typeof useConversation>;
@@ -80,6 +81,53 @@ function draftView(p: Pending, households: Household[], l: ScreenLang): DraftVie
   return null;
 }
 
+/** Her own voice for the record (a "voice receipt"), when the app kept the recording. */
+function ReceiptButton({ id }: { id: string }) {
+  const [has, setHas] = useState(false);
+  useEffect(() => { let on = true; void receiptAudio(id).then((b) => { if (on) setHas(!!b); }); return () => { on = false; }; }, [id]);
+  if (!has) return null;
+  return <button className="v4-link" onClick={() => void playReceipt(id)} data-testid="receipt"><Icon name="waveform" size={20} />{tr({ en: "Your words", hi: "Aapki awaaz", mr: "तुमचा आवाज", kn: "ನಿಮ್ಮ ಧ್ವನಿ", ta: "உங்கள் குரல்", te: "మీ గొంతు" })}</button>;
+}
+
+const SAVED_WHAT: Record<SavedCard["dir"], Record<ScreenLang, string>> = {
+  in: { en: "Received", hi: "Mile", mr: "मिळाले", kn: "ಸಿಕ್ಕಿತು", ta: "கிடைத்தது", te: "వచ్చింది" },
+  out: { en: "Paid", hi: "Diye", mr: "दिले", kn: "ಕೊಟ್ಟೆ", ta: "கொடுத்தேன்", te: "ఇచ్చాను" },
+  they_owe: { en: "Given on credit (to get back)", hi: "Udhaar diya (lena hai)", mr: "उधार दिले (घ्यायचे आहे)", kn: "ಸಾಲ ಕೊಟ್ಟೆ (ಬರಬೇಕು)", ta: "கடன் கொடுத்தேன் (வர வேண்டும்)", te: "అప్పు ఇచ్చాను (రావాలి)" },
+  i_owe: { en: "To pay", hi: "Dena hai", mr: "द्यायचे आहे", kn: "ಕೊಡಬೇಕು", ta: "தர வேண்டும்", te: "ఇవ్వాలి" },
+};
+
+/** After a save by voice: who, the big amount (green = money to her, red = money from her), the new balance, a big UNDO. */
+function SavedCardView({ card, said, convo, onClose }: { card: SavedCard; said: string; convo: Convo; onClose: () => void }) {
+  const toHer = card.dir === "in" || card.dir === "they_owe";
+  const b = card.balance;
+  const bal = b == null ? null : b === 0
+    ? tr({ en: `All square with ${card.name}`, hi: `${card.name} ka hisaab barabar`, mr: `${card.name} यांचा हिशोब बरोबर`, kn: `${card.name} ಲೆಕ್ಕ ಸರಿಯಾಯಿತು`, ta: `${card.name} கணக்கு சரியாகிவிட்டது`, te: `${card.name} లెక్క సరిపోయింది` })
+    : card.balanceDir === "i_owe"
+      ? tr({ en: `You now owe ${card.name} ${rupees(b)}`, hi: `Ab ${card.name} ko ${rupees(b)} dene hain`, mr: `आता ${card.name} यांना ${rupees(b)} द्यायचे आहेत`, kn: `ಈಗ ${card.name} ಅವರಿಗೆ ${rupees(b)} ಕೊಡಬೇಕು`, ta: `இப்போது ${card.name}க்கு ${rupees(b)} தர வேண்டும்`, te: `ఇప్పుడు ${card.name}కి ${rupees(b)} ఇవ్వాలి` })
+      : tr({ en: `${card.name} now owes you ${rupees(b)}`, hi: `Ab ${card.name} se ${rupees(b)} lene hain`, mr: `आता ${card.name} यांच्याकडून ${rupees(b)} घ्यायचे आहेत`, kn: `ಈಗ ${card.name} ಅವರಿಂದ ${rupees(b)} ಬರಬೇಕು`, ta: `இப்போது ${card.name}இடமிருந்து ${rupees(b)} வர வேண்டும்`, te: `ఇప్పుడు ${card.name} నుండి ${rupees(b)} రావాలి` });
+  return (
+    <div className={`v4-saved-card ${toHer ? "is-in" : "is-out"}${card.undone ? " is-undone" : ""}`} data-testid="saved-card" data-dir={card.dir}>
+      <div className="v4-saved-top">
+        <Avatar name={card.name} size={56} kind="person" />
+        <div className="v4-saved-who">
+          <div className="v4-saved-name">{card.name}</div>
+          <div className="v4-saved-what">{tr(SAVED_WHAT[card.dir])}</div>
+        </div>
+        {card.auto && !card.undone && <span className="v4-saved-auto" data-testid="saved-auto"><Icon name="check" size={14} />{tr({ en: "Checked", hi: "Jaanch ho gayi", mr: "तपासले", kn: "ಪರಿಶೀಲಿಸಲಾಗಿದೆ", ta: "சரிபார்க்கப்பட்டது", te: "తనిఖీ అయింది" })}</span>}
+      </div>
+      <p className="v4-saved-amt" data-testid="saved-amount" data-value={card.amount}>{rupees(card.amount)}</p>
+      {bal && !card.undone && <p className="v4-saved-bal" data-testid="saved-balance">{bal}</p>}
+      {!card.undone && <button className="v4-btn big undo-btn" onClick={() => convo.undoLast()} data-testid="undo"><Icon name="replay" size={24} />{tr({ en: "Undo", hi: "Undo (hatao)", mr: "Undo (काढा)", kn: "Undo (ತೆಗೆ)", ta: "Undo (நீக்கு)", te: "Undo (తీసేయి)" })}</button>}
+      <p className="v4-saved-said">{card.undone ? tr({ en: "Undone. It is out of your totals; the history keeps a note.", hi: "Hata diya. Hisaab se nikal gaya; history mein note hai.", mr: "काढले. हिशोबातून गेले; इतिहासात नोंद आहे.", kn: "ತೆಗೆದುಹಾಕಿದೆ. ಲೆಕ್ಕದಿಂದ ಹೊರಗೆ; ಇತಿಹಾಸದಲ್ಲಿ ಗುರುತು ಇದೆ.", ta: "நீக்கப்பட்டது. கணக்கிலிருந்து எடுக்கப்பட்டது; வரலாற்றில் குறிப்பு உள்ளது.", te: "తీసేశాను. లెక్క నుండి తీసేశాను; చరిత్రలో గుర్తు ఉంది." }) : said}</p>
+      <div className="v4-saved-actions">
+        {card.utteranceId && <ReceiptButton id={card.utteranceId} />}
+        <button className="v4-link" onClick={() => void convo.replay()} data-testid="replay"><Icon name="replay" size={20} />{tr({ en: "Hear again", hi: "Phir suniye", mr: "पुन्हा ऐका", kn: "ಮತ್ತೆ ಕೇಳಿ", ta: "மீண்டும் கேள்", te: "మళ్ళీ విను" })}</button>
+        <button className="v4-link" onClick={onClose}><Icon name="x" size={20} />{tr({ en: "Close", hi: "Band karo", mr: "बंद करा", kn: "ಮುಚ್ಚಿ", ta: "மூடு", te: "మూసివేయి" })}</button>
+      </div>
+    </div>
+  );
+}
+
 const REPLY_ICON: Record<string, IconName> = { saved: "check", error: "info", question: "speaker", answer: "speaker", info: "speaker" };
 
 export function Conversation({ convo, households, l, onClose, typing, setTyping }: {
@@ -101,6 +149,8 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
   const saving = convo.saveState === "saving";
   const listening = convo.phase === "listening";
   const thinking = convo.phase === "thinking";
+  const card = convo.savedCard;
+  const showCard = !!card && !p && (lastApp?.kind === "saved" || (card.undone && lastApp?.kind === "info"));
 
   let body: ReactNode = null;
   if (listening) {
@@ -165,6 +215,8 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
             <button className="v4-link" onClick={onClose}><Icon name="x" size={20} />{tr({ en: "Close", hi: "Band karo", mr: "बंद करा", kn: "ಮುಚ್ಚಿ", ta: "மூடு", te: "మూసివేయి" })}</button>
           </div>
         </div>
+      ) : !listening && showCard && card && lastApp ? (
+        <SavedCardView card={card} said={turnText(lastApp)} convo={convo} onClose={onClose} />
       ) : !listening && lastApp ? (
         <>
           <div className={`v4-bubble app kind-${lastApp.kind ?? "info"}`} data-testid="reply">
@@ -182,7 +234,7 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
         <div className="v4-choices" aria-label={tr({ en: "Choose one", hi: "Ek chuniye", mr: "एक निवडा", kn: "ಒಂದನ್ನು ಆರಿಸಿ", ta: "ஒன்றைத் தேர்ந்தெடுங்கள்", te: "ఒకటి ఎంచుకోండి" })}>
           <p className="v4-label">{tr({ en: "Tap one, or say its number", hi: "Ek dabaiye, ya number boliye", mr: "एक दाबा, किंवा नंबर सांगा", kn: "ಒಂದನ್ನು ಒತ್ತಿ, ಅಥವಾ ಅದರ ಸಂಖ್ಯೆ ಹೇಳಿ", ta: "ஒன்றைத் தொடுங்கள், அல்லது அதன் எண்ணைச் சொல்லுங்கள்", te: "ఒకటి నొక్కండి, లేదా దాని సంఖ్య చెప్పండి" })}</p>
           <ol data-testid="choices">
-            {convo.choices.map((c, i) => (
+            {convo.choices.filter((c) => !c.hidden).map((c, i) => (
               <li key={c.label}><button className="v4-choice" onClick={() => convo.submitText(c.label)}><span className="v4-n">{i + 1}</span>{c.label}</button></li>
             ))}
           </ol>

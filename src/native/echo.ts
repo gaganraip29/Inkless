@@ -80,6 +80,23 @@ export interface EchoPlugin {
   podPlay(o: { audio: string }): Promise<{ played: boolean; stopped?: boolean }>;
   podStopPlayback(): Promise<void>;
   podSettings(o: { speaker?: boolean; volume?: number }): Promise<PodState>;
+  // Battery saver: does Android leave the app running with the screen off? And Android's own dialog to allow it.
+  podBackground(): Promise<{ unrestricted: boolean }>;
+  podAllowBackground(): Promise<{ unrestricted: boolean; asked?: boolean }>;
+  // The phone's back button on Today: leave the app (it stays running for the pod).
+  exitApp(): Promise<void>;
+  // The "call back" about voice notes kept with no internet. shown: false when the app is on screen (the page rings).
+  ringCall(o: { title: string; text: string; answer: string; later: string; reject: string }): Promise<{ shown: boolean }>;
+  stopRing(): Promise<void>;
+  // Notes kept with no internet: Android watches for the internet (even with the app closed) and rings.
+  notesWaiting(o: { count: number; title?: string; text?: string; answer?: string; later?: string; reject?: string }): Promise<void>;
+  ringLater(o: { minutes: number }): Promise<void>;
+  takeCallAction(): Promise<{ action: "answer" | "answer-pod" | "later" | "reject" | null }>;
+  allowCalls(): Promise<void>;
+  // The pod rings with the phone (its "find me" tune and buzz) until answered or stopped.
+  podRing(o: { on: boolean }): Promise<void>;
+  // A call answered on the phone: the phone's own voice stays on the phone speaker (not the pod).
+  audioRoute(o: { phoneOnly: boolean }): Promise<void>;
 
   addListener(e: "recognition", fn: (ev: { type: "start" | "partial" | "final" | "error" | "audio" | "end"; text?: string; error?: string; audio?: string }) => void): Promise<PluginListenerHandle>;
   addListener(e: "tts", fn: (ev: { id: string; type: "start" | "end" | "error"; error?: string }) => void): Promise<PluginListenerHandle>;
@@ -87,6 +104,10 @@ export interface EchoPlugin {
   addListener(e: "podFound", fn: (ev: { devices: FoundPod[] }) => void): Promise<PluginListenerHandle>;
   addListener(e: "podSpeech", fn: (s: PodSpeech) => void): Promise<PluginListenerHandle>;
   addListener(e: "podButton", fn: (ev: { type: string }) => void): Promise<PluginListenerHandle>;
+  /** What she picked on the ringing call notification. */
+  addListener(e: "callAction", fn: (ev: { action: "answer" | "answer-pod" | "later" | "reject" }) => void): Promise<PluginListenerHandle>;
+  /** Android's back button (the app decides: close, go back a page, or leave). */
+  addListener(e: "backButton", fn: (ev: { canGoBack: boolean }) => void): Promise<PluginListenerHandle>;
 }
 
 export const Echo = registerPlugin<EchoPlugin>("Echo");

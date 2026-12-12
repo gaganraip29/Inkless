@@ -165,19 +165,20 @@ export async function sarvamTranscribeFull(audio: Blob, lang: SttLang, keys: Key
   }
 }
 
-export async function recordWithSarvam(
-  lang: SttLang,
-  keys: Keys,
-  h: { onLevel?: (v: number) => void; onFinal: (text: string, audio: Blob, sttMs: number, heard?: ScreenLang) => void; onError: (e: string, audio?: Blob) => void },
+/**
+ * Records her voice until she stops speaking (or 20 s), with no network: the clip and whether any speech was heard.
+ * Used for Sarvam uploads, and for voice notes kept while there is no internet.
+ */
+export async function recordClip(
+  h: { onLevel?: (v: number) => void; onDone: (audio: Blob, heardSpeech: boolean) => void },
   silenceMs = 2000,
-  keyterms: string[] = [],
+  noSpeechMs = Infinity,
 ): Promise<Recorder | null> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return null;
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const rec = new MediaRecorder(stream);
   const chunks: Blob[] = [];
   let aborted = false;
-  const fetchAbort = new AbortController();
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ac = new AC();
   const src = ac.createMediaStreamSource(stream);
@@ -195,7 +196,7 @@ export async function recordWithSarvam(
     const rms = Math.sqrt(sum / buf.length);
     h.onLevel?.(rms);
     if (rms > 0.04) { lastLoud = Date.now(); heard = true; }
-    if ((heard && Date.now() - lastLoud > silenceMs) || Date.now() - started > 20000) stop();
+    if ((heard && Date.now() - lastLoud > silenceMs) || Date.now() - started > 20000 || (!heard && Date.now() - started > noSpeechMs)) stop();
   }, 100);
 
   const cleanup = () => {
@@ -206,22 +207,40 @@ export async function recordWithSarvam(
   const stop = () => { if (rec.state !== "inactive") rec.stop(); };
 
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  rec.onstop = async () => {
+  rec.onstop = () => {
     cleanup();
     if (aborted) return;
-    const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
-    const t0 = Date.now();
-    try {
-      const r = await sarvamTranscribeFull(blob, lang, keys, keyterms, fetchAbort.signal);
-      if (aborted) return; // a newer turn (or a button tap) took over while we waited
-      h.onFinal(r.text, blob, Date.now() - t0, r.lang);
-    } catch (err) {
-      if (aborted) return;
-      h.onError(fetchAbort.signal.aborted ? "timeout" : String(err), blob);
-    }
+    h.onDone(new Blob(chunks, { type: rec.mimeType || "audio/webm" }), heard);
   };
   rec.start(250);
-  return { stop, abort: () => { aborted = true; fetchAbort.abort(); stop(); cleanup(); } };
+  return { stop, abort: () => { aborted = true; stop(); cleanup(); } };
+}
+
+export async function recordWithSarvam(
+  lang: SttLang,
+  keys: Keys,
+  h: { onLevel?: (v: number) => void; onFinal: (text: string, audio: Blob, sttMs: number, heard?: ScreenLang) => void; onError: (e: string, audio?: Blob) => void },
+  silenceMs = 2000,
+  keyterms: string[] = [],
+): Promise<Recorder | null> {
+  let aborted = false;
+  const fetchAbort = new AbortController();
+  const r = await recordClip({
+    onLevel: h.onLevel,
+    onDone: async (blob) => {
+      const t0 = Date.now();
+      try {
+        const res = await sarvamTranscribeFull(blob, lang, keys, keyterms, fetchAbort.signal);
+        if (aborted) return; // a newer turn (or a button tap) took over while we waited
+        h.onFinal(res.text, blob, Date.now() - t0, res.lang);
+      } catch (err) {
+        if (aborted) return;
+        h.onError(fetchAbort.signal.aborted ? "timeout" : String(err), blob);
+      }
+    },
+  }, silenceMs);
+  if (!r) return null;
+  return { stop: r.stop, abort: () => { aborted = true; fetchAbort.abort(); r.abort(); } };
 }
 
 // ------------------------------------------------------------------ LLM fallback parser (Sarvam, else Claude)

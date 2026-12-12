@@ -13,6 +13,40 @@ interface Meta {
   value: unknown;
 }
 
+/**
+ * The audit trail, append-only: every save and every undo, never edited or removed. An undo is a new "undo" event
+ * that names the save it reverses (and keeps a copy of what was undone), so the history of the diary can always
+ * be read back in order. `utterance_id` points at the sentence (and her voice, when kept) that made it.
+ */
+export interface DiaryEvent {
+  seq?: number;
+  at: string;
+  kind: "save" | "undo";
+  table: "entries" | "payments" | "services" | "ledger" | "households";
+  record_id: string;
+  /** Signed whole rupees: money to her or owed to her is +, money from her or owed by her is -. */
+  amount: number;
+  party: string;
+  reverses?: number;
+  utterance_id?: string | null;
+  snapshot?: unknown;
+}
+
+/** One thing she said: her words (and voice, when kept), what the model proposed, the checks and the decision. */
+export interface Utterance {
+  id: string;
+  at: string;
+  lang: string;
+  text: string;
+  text_en?: string | null;
+  engine: string;
+  audio?: Blob | null;
+  parse?: unknown;
+  checks?: unknown;
+  decision: string;
+  latency_ms?: number | null;
+}
+
 export class HisaabDB extends Dexie {
   households!: Table<Household, string>;
   entries!: Table<Entry, string>;
@@ -20,6 +54,8 @@ export class HisaabDB extends Dexie {
   payments!: Table<SalaryPayment, string>;
   ledger!: Table<LedgerEntry, string>;
   meta!: Table<Meta, string>;
+  events!: Table<DiaryEvent, number>;
+  utterances!: Table<Utterance, string>;
   constructor(name = "mera-hisaab") {
     super(name);
     this.version(1).stores({
@@ -49,6 +85,9 @@ export class HisaabDB extends Dexie {
     // v4: money going out (obligations and payments made). Existing records are untouched; every older
     // household reads as role "employer" because a missing role means employer.
     this.version(4).stores({ ledger: "id, party_id, date, kind" });
+    // v5: the append-only audit trail (saves and undos) and her sentences with their checks (voice receipts).
+    // Nothing existing changes.
+    this.version(5).stores({ events: "++seq, at, record_id, kind", utterances: "id, at" });
   }
 }
 
@@ -254,6 +293,7 @@ export interface LedgerDraftSave {
   raw_text: string;
   language: ScreenLang;
   source: LedgerEntry["source"];
+  note?: string;
 }
 
 /** Saves one confirmed draft exactly once (and the new person it names, if any) in one transaction. */
@@ -268,13 +308,16 @@ export async function saveLedgerDraft(d: LedgerDraftSave): Promise<LedgerEntry> 
       if (!name) throw new Error("no party");
       party = `p-${d.id}`;
       if (!(await db.households.get(party))) await db.households.put(newHousehold(name, 0, { id: party, role: "person", agreed_tasks: [], terms: [] }));
+    } else if (party.startsWith("spend-") && !(await db.households.get(party))) {
+      // A spending head (Rent, Ration…) used for the first time: kept as a person she pays, like saveSpend.
+      await db.households.put(newHousehold((d.new_party_name ?? "").trim() || party.slice(6), 0, { id: party, role: "person", agreed_tasks: [], terms: [] }));
     }
     if (d.settles) {
       const o = await db.ledger.get(d.settles);
       if (!o || o.kind !== "obligation" || o.party_id !== party) throw new Error("bad settle target");
     }
     const row: LedgerEntry = {
-      id: d.id, party_id: party, kind: d.kind, amount: d.amount, date: d.date, label: d.label, note: "", settles: d.kind === "payment_out" ? d.settles : null,
+      id: d.id, party_id: party, kind: d.kind, amount: d.amount, date: d.date, label: d.label, note: d.note ?? "", settles: d.kind === "payment_out" ? d.settles : null,
       raw_text: d.raw_text, language: d.language, created_at: new Date().toISOString(), source: d.source,
     };
     await db.ledger.add(row);
@@ -502,7 +545,9 @@ export async function restoreBackup(b: Backup): Promise<RestorePlan> {
 }
 
 export async function resetAll(): Promise<void> {
-  await db.transaction("rw", [db.meta, db.households, db.entries, db.payments, db.services, db.ledger], async () => {
+  await db.transaction("rw", [db.meta, db.households, db.entries, db.payments, db.services, db.ledger, db.events, db.utterances], async () => {
+    await db.events.clear();
+    await db.utterances.clear();
     await db.entries.clear();
     await db.payments.clear();
     await db.households.clear();

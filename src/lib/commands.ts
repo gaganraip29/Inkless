@@ -5,7 +5,7 @@ import { normalize } from "./normalize";
 import type { Household, ScreenLang } from "./types";
 import { findParty } from "./assistant";
 
-export type Destination = "assistant" | "records" | "people" | "overview" | "settings";
+export type Destination = "assistant" | "records" | "people" | "overview" | "settings" | "profiles" | "work" | "language" | "account" | "pod" | "menu";
 
 export type Command =
   | { kind: "replay" }
@@ -18,7 +18,11 @@ export type Command =
   | { kind: "help" }
   | { kind: "greeting"; thanks: boolean } // "hello", "kaise ho", "thank you": a friendly answer, never a lookup
   | { kind: "language"; lang: ScreenLang }
-  | { kind: "navigate"; to: Destination; partyId?: string; partyName?: string };
+  | { kind: "navigate"; to: Destination; partyId?: string; partyName?: string }
+  | { kind: "xray"; on: boolean } // "x-ray chalu" / "x-ray band": show how each sentence was checked
+  | { kind: "add_profile" } // "naya profile banao": a new profile for another kind of work
+  | { kind: "undo" } // "undo", "galat hai", "hata do": take back the last save
+  | { kind: "delete_all" }; // "sab delete kar do": never done by voice
 
 const P = (s: string) => s.split("|").map((w) => normalize(w)).filter(Boolean);
 const REPLAY = P("phir se bolo|phir se|phir bolo|dobara bolo|dobara|ek baar aur|repeat|say again|again|say that again|pardon|फिर से बोलो|फिर से|दोबारा|दोबारा बोलो|पुन्हा सांग|पुन्हा सांगा|पुन्हा बोला|परत सांगा|ಮತ್ತೆ ಹೇಳಿ|ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ|ಇನ್ನೊಮ್ಮೆ|மறுபடி சொல்லு|மறுபடியும் சொல்லுங்க|மறுபடியும்|மళ్ళీ చెప్పు|మళ్ళీ చెప్పండి|ఇంకోసారి");
@@ -53,8 +57,19 @@ const NAV: [Destination, string[]][] = [
   ["overview", P("overview|overview dikhao|saransh|saransh dikhao|show overview|open overview|summary dikhao|आढावा|आढावा दाखवा|सारांश|सारांश दिखाओ|ಸಾರಾಂಶ|ಸಾರಾಂಶ ತೋರಿಸು|சுருக்கம்|சுருக்கம் காட்டு|సారాంశం|సారాంశం చూపించు")],
   ["people", P("log dikhao|logon ko dikhao|ghar dikhao|sab ghar|people|show people|people and jobs|log aur kaam|लोक दाखवा|घर दिखाओ|लोग दिखाओ|ಮನೆಗಳು|ಜನರು|ಮನೆಗಳನ್ನು ತೋರಿಸು|வீடுகள்|ஆட்கள்|வீடுகளைக் காட்டு|ఇళ్ళు|వ్యక్తులు|ఇళ్ళు చూపించు")],
   ["settings", P("settings|settings kholo|open settings|सेटिंग्ज|सेटिंग्स|सेटिंग्ज उघडा|ಸೆಟ್ಟಿಂಗ್|ಸೆಟ್ಟಿಂಗ್‌ಗಳು|ಸೆಟ್ಟಿಂಗ್ಸ್|அமைப்புகள்|செட்டிங்ஸ்|సెట్టింగ్‌లు|సెట్టింగ్స్")],
+  ["profiles", P("profile badlo|profile badal do|profile change karo|profiles dikhao|profile dikhao|profiles kholo|profile kholo|switch profile|change profile|profiles|profile|प्रोफाइल बदलो|प्रोफ़ाइल बदलो|प्रोफाइल दिखाओ|प्रोफ़ाइल दिखाओ|प्रोफाइल बदला|प्रोफाइल दाखवा|ಪ್ರೊಫೈಲ್ ಬದಲಿಸಿ|ಪ್ರೊಫೈಲ್ ತೋರಿಸು|ಪ್ರೊಫೈಲ್|சுயவிவரம் மாற்று|சுயவிவரம்|ప్రొఫైల్ మార్చు|ప్రొఫైల్")],
+  ["work", P("mera kaam|mera kaam dikhao|kaam badlo|my work|change work|मेरा काम|मेरा काम दिखाओ|माझे काम|ನನ್ನ ಕೆಲಸ|என் வேலை|నా పని")],
+  ["language", P("bhasha badlo|language badlo|change language|screen language|bhasha|भाषा बदलो|भाषा बदला|ಭಾಷೆ ಬದಲಿಸಿ|மொழி மாற்று|భాష మార్చు")],
+  ["account", P("account|account kholo|my account|login|log in|online copy|अकाउंट|अकाउंट खोलो|खाते उघडा|ಖಾತೆ ತೆರೆ|கணக்கைத் திற|ఖాతా తెరువు")],
+  ["pod", P("echo pod|pod|pod kholo|bluetooth mic|पॉड|इको पॉड|ಪಾಡ್|பாட்|పాడ్")],
+  ["menu", P("menu|menu kholo|more options|aur options|मेन्यू|मेनू|ಮೆನು|மெனு|మెనూ")],
   ["assistant", P("home|ghar wapas|wapas jao|go back home|assistant|main screen|सहाय्यक|होम|वापस जाओ|मागे जा|ಮುಖಪುಟ|ಹಿಂದೆ ಹೋಗು|முகப்பு|பின்னால் போ|హోమ్|వెనక్కి వెళ్ళు")],
 ];
+const UNDO = P("undo|undo karo|undo kar do|undo kijiye|galat hai|galat ho gaya|galat likha|galat likh diya|wo galat hai|woh galat hai|wapas lo|wapas le lo|hata do|hatao|pichla hatao|pichli entry hatao|last wala hatao|last entry hatao|cancel last|remove last|delete last|undo last|that's wrong|thats wrong|that is wrong|गलत है|गलत हो गया|गलत लिखा|गलत लिख दिया|वापस लो|हटा दो|हटाओ|पिछला हटाओ|पिछली एंट्री हटाओ|चूक आहे|चुकले|चुकीचे आहे|काढून टाका|शेवटची नोंद काढा|ರದ್ದು|ರದ್ದು ಮಾಡಿ|ತಪ್ಪಾಗಿದೆ|ತಪ್ಪು|ತೆಗೆದುಹಾಕಿ|ಕೊನೆಯದು ತೆಗೆ|செயல்தவிர்|தப்பு|தவறு|தப்பா போச்சு|நீக்கு|கடைசியை நீக்கு|రద్దు|రద్దు చేయి|తప్పు|తప్పైంది|తీసేయి|చివరిది తీసేయి");
+const DELETE_ALL = P("sab delete kar do|sab delete karo|sab kuch delete kar do|sab mita do|sab kuch mita do|sab hata do|saara data delete karo|saari entry delete karo|delete everything|delete all|erase everything|delete all data|सब डिलीट कर दो|सब कुछ डिलीट कर दो|सब मिटा दो|सब कुछ मिटा दो|सब हटा दो|सगळे डिलीट करा|सगळे पुसा|सगळे काढा|ಎಲ್ಲಾ ಅಳಿಸು|ಎಲ್ಲಾ ಡಿಲೀಟ್ ಮಾಡಿ|ಎಲ್ಲವನ್ನೂ ಅಳಿಸಿ|எல்லாம் அழி|எல்லாவற்றையும் நீக்கு|எல்லாம் டெலீட் பண்ணு|అన్నీ తొలగించు|అన్నీ డిలీట్ చేయి|మొత్తం తీసేయి");
+const XRAY_ON = P("xray on|x ray on|xray chalu|x ray chalu|xray chalu karo|x ray chalu karo|show xray|xray dikhao|x ray dikhao|एक्सरे चालू|एक्स रे चालू|ಎಕ್ಸ್ ರೇ ಆನ್|எக்ஸ் ரே ஆன்|ఎక్స్ రే ఆన్");
+const XRAY_OFF = P("xray off|x ray off|xray band|x ray band|xray band karo|x ray band karo|hide xray|एक्सरे बंद|एक्स रे बंद|ಎಕ್ಸ್ ರೇ ಆಫ್|எக்ஸ் ரே ஆஃப்|ఎక్స్ రే ఆఫ్");
+const ADD_PROFILE = P("naya profile|naya profile banao|naya profile bana do|new profile|add profile|add a profile|create profile|profile banao|profile bana do|doosra profile banao|नया प्रोफाइल|नया प्रोफ़ाइल|नया प्रोफाइल बनाओ|नया प्रोफ़ाइल बनाओ|प्रोफाइल बनाओ|नवीन प्रोफाइल|ಹೊಸ ಪ್ರೊಫೈಲ್|புதிய சுயவிவரம்|కొత్త ప్రొఫైల్");
 const OPEN = P("kholo|khol do|dikhao|open|show|उघडा|दाखवा|खोलो|दिखाओ|ತೆರೆ|ತೆರೆಯಿರಿ|ತೋರಿಸು|ತೋರಿಸಿ|திற|திறங்க|காட்டு|காட்டுங்க|తెరువు|తెరవండి|చూపించు|చూపించండి");
 
 function whole(n: string, words: string[]): boolean {
@@ -75,6 +90,11 @@ export function parseCommand(text: string, parties: Household[] = []): Command |
   if (whole(n, END)) return { kind: "end" };
   if (whole(n, CONTINUE)) return { kind: "continue" };
   if (whole(n, HELP)) return { kind: "help" };
+  if (whole(n, UNDO)) return { kind: "undo" };
+  if (whole(n, XRAY_ON)) return { kind: "xray", on: true };
+  if (whole(n, XRAY_OFF)) return { kind: "xray", on: false };
+  if (whole(n, DELETE_ALL)) return { kind: "delete_all" };
+  if (whole(n, ADD_PROFILE)) return { kind: "add_profile" };
   const greet = greetingOf(text);
   if (greet) return { kind: "greeting", thanks: greet.thanks };
   for (const [lang, words] of LANG) if (whole(n, words)) return { kind: "language", lang };

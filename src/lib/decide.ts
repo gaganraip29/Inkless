@@ -60,7 +60,7 @@ export async function agentDecide(text: string, state: AgentState, keys: Keys, d
   const steps = planSteps(r.actions, text, state);
   if (steps[0]?.kind !== "answer" || !diary || !statesNewMoney(text, diary, state.today)) return { ...r, steps, replanned: false };
   // only the tools that write money: she told an amount
-  const again = await agentPlan(text, state, keys, signal, { without: ["answer", "nothing_to_do", "add_person", "open_page", "send_whatsapp", "yes_save", "no_cancel", "work_day"] });
+  const again = await agentPlan(text, state, keys, signal, { without: ["answer", "nothing_to_do", "add_person", "open_page", "app_task", "send_whatsapp", "yes_save", "no_cancel", "work_day"] });
   if (!again) return null; // the rules read it
   return { actions: again.actions, ms: r.ms + again.ms, steps: planSteps(again.actions, text, state), replanned: true };
 }

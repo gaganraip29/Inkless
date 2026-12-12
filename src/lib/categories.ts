@@ -1,5 +1,6 @@
-// What kind of work she does, picked at sign-up. Sixteen categories, but only five kinds of diary underneath,
-// each one an engine the app already has. A category only changes words, icons and what the screens show:
+// What kind of work she does, picked at sign-up: one of five, each one an engine the app already has (earlier
+// versions offered sixteen; those read as the one of the five they were merged into). It changes words, icons and
+// what the screens show:
 //   salary  monthly pay from one or more places (house help, cook, mechanic, NGO)     Household + Entry + SalaryPayment
 //   fees    monthly fees she collects (PG rent, tuition, gym, school van)            the same records, collector words
 //   jobs    paid per job (garage, electrician, plumber, laundry)                      ServiceJob
@@ -12,7 +13,7 @@ import { nameKey } from "./services";
 
 export type Engine = "salary" | "fees" | "jobs" | "credit" | "spend";
 type Tr = Record<ScreenLang, string>;
-export type CategoryIcon = "house" | "user" | "wrench" | "heart" | "bed" | "book" | "palette" | "dumbbell" | "bus" | "car" | "bolt" | "shirt" | "shop" | "briefcase" | "receipt";
+export type CategoryIcon = "house" | "user" | "wrench" | "heart" | "bed" | "book" | "palette" | "dumbbell" | "bus" | "car" | "bolt" | "shirt" | "shop" | "briefcase" | "receipt" | "calendar";
 
 export interface Category {
   id: CategoryId;
@@ -23,7 +24,7 @@ export interface Category {
   party: PartyKind;
 }
 
-export type PartyKind = "house" | "employer" | "org" | "tenant" | "student" | "member" | "child" | "customer" | "expense";
+export type PartyKind = "house" | "employer" | "org" | "tenant" | "student" | "member" | "child" | "customer" | "expense" | "payer";
 
 export const PARTY: Record<PartyKind, { one: Tr; many: Tr }> = {
   house: { one: { en: "House", hi: "Ghar", mr: "घर", kn: "ಮನೆ", ta: "வீடு", te: "ఇల్లు" }, many: { en: "Houses", hi: "Ghar", mr: "घरं", kn: "ಮನೆಗಳು", ta: "வீடுகள்", te: "ఇళ్ళు" } },
@@ -34,68 +35,45 @@ export const PARTY: Record<PartyKind, { one: Tr; many: Tr }> = {
   member: { one: { en: "Member", hi: "Member", mr: "सभासद", kn: "ಸದಸ್ಯ", ta: "உறுப்பினர்", te: "సభ్యుడు" }, many: { en: "Members", hi: "Members", mr: "सभासद", kn: "ಸದಸ್ಯರು", ta: "உறுப்பினர்கள்", te: "సభ్యులు" } },
   child: { one: { en: "Child", hi: "Bachcha", mr: "मूल", kn: "ಮಗು", ta: "குழந்தை", te: "పిల్లవాడు" }, many: { en: "Children", hi: "Bachche", mr: "मुलं", kn: "ಮಕ್ಕಳು", ta: "குழந்தைகள்", te: "పిల్లలు" } },
   customer: { one: { en: "Customer", hi: "Customer", mr: "ग्राहक", kn: "ಗ್ರಾಹಕ", ta: "வாடிக்கையாளர்", te: "కస్టమర్" }, many: { en: "Customers", hi: "Customers", mr: "ग्राहक", kn: "ಗ್ರಾಹಕರು", ta: "வாடிக்கையாளர்கள்", te: "కస్టమర్లు" } },
+  payer: { one: { en: "Person", hi: "Vyakti", mr: "व्यक्ती", kn: "ವ್ಯಕ್ತಿ", ta: "நபர்", te: "వ్యక్తి" }, many: { en: "People", hi: "Log", mr: "लोक", kn: "ಜನರು", ta: "நபர்கள்", te: "వ్యక్తులు" } },
   expense: { one: { en: "Expense", hi: "Kharcha", mr: "खर्च", kn: "ಖರ್ಚು", ta: "செலவு", te: "ఖర్చు" }, many: { en: "Expenses", hi: "Kharche", mr: "खर्च", kn: "ಖರ್ಚುಗಳು", ta: "செலவுகள்", te: "ఖర్చులు" } },
 };
 
-/** In the order the user listed them; the picker shows them in this order. */
+/** Five kinds of work, one per engine, in the order the user listed them; the picker shows only these. */
 export const CATEGORIES: Category[] = [
-  { id: "pg_rent", engine: "fees", icon: "bed", party: "tenant",
-    name: { en: "PG / room rent", hi: "PG / kiraya", mr: "PG / खोली भाडे", kn: "PG / ಬಾಡಿಗೆ", ta: "PG / வாடகை", te: "PG / అద్దె" },
-    hint: { en: "Collect rent from tenants", hi: "Kirayedaaron se kiraya", mr: "भाडेकरूंकडून भाडे", kn: "ಬಾಡಿಗೆದಾರರಿಂದ ಬಾಡಿಗೆ", ta: "குடியிருப்பவர்களிடம் வாடகை", te: "అద్దెదారుల నుండి అద్దె" } },
+  { id: "fees", engine: "fees", icon: "calendar", party: "payer",
+    name: { en: "Fees & rent", hi: "Fees / kiraya", mr: "फी / भाडे", kn: "ಫೀಸ್ / ಬಾಡಿಗೆ", ta: "கட்டணம் / வாடகை", te: "ఫీజు / అద్దె" },
+    hint: { en: "PG, gym, hobby class, tuition, school van", hi: "PG, gym, hobby class, tuition, school van", mr: "PG, जिम, छंद वर्ग, शिकवणी, शाळा व्हॅन", kn: "PG, ಜಿಮ್, ಹವ್ಯಾಸ ತರಗತಿ, ಟ್ಯೂಷನ್, ಶಾಲಾ ವ್ಯಾನ್", ta: "PG, ஜிம், பொழுதுபோக்கு வகுப்பு, டியூஷன், பள்ளி வேன்", te: "PG, జిమ్, హాబీ క్లాస్, ట్యూషన్, స్కూల్ వ్యాన్" } },
+  { id: "house_help", engine: "salary", icon: "house", party: "house",
+    name: { en: "House work", hi: "Ghar ka kaam", mr: "घरकाम", kn: "ಮನೆಗೆಲಸ", ta: "வீட்டு வேலை", te: "ఇంటి పని" },
+    hint: { en: "House help, cook, nanny, driver", hi: "Kaamwali, khana, bachche, driver", mr: "घरकाम, स्वयंपाक, मुलं, ड्रायव्हर", kn: "ಮನೆಗೆಲಸ, ಅಡುಗೆ, ಮಕ್ಕಳು, ಡ್ರೈವರ್", ta: "வீட்டு வேலை, சமையல், குழந்தை, டிரைவர்", te: "ఇంటి పని, వంట, పిల్లలు, డ్రైవర్" } },
+  { id: "repairs", engine: "jobs", icon: "wrench", party: "customer",
+    name: { en: "Repair work", hi: "Repair ka kaam", mr: "दुरुस्ती काम", kn: "ರಿಪೇರಿ ಕೆಲಸ", ta: "பழுது வேலை", te: "రిపేర్ పని" },
+    hint: { en: "Garage, mechanic, electrician, plumber", hi: "Garage, mechanic, bijli, plumber", mr: "गॅरेज, मेकॅनिक, इलेक्ट्रिशियन, प्लंबर", kn: "ಗ್ಯಾರೇಜ್, ಮೆಕ್ಯಾನಿಕ್, ಎಲೆಕ್ಟ್ರಿಷಿಯನ್, ಪ್ಲಂಬರ್", ta: "கேரேஜ், மெக்கானிக், எலக்ட்ரீஷியன், பிளம்பர்", te: "గ్యారేజ్, మెకానిక్, ఎలక్ట్రీషియన్, ప్లంబర్" } },
+  { id: "shop", engine: "credit", icon: "shop", party: "customer",
+    name: { en: "Shop / business", hi: "Dukaan / business", mr: "दुकान / व्यवसाय", kn: "ಅಂಗಡಿ / ವ್ಯಾಪಾರ", ta: "கடை / தொழில்", te: "దుకాణం / వ్యాపారం" },
+    hint: { en: "Kirana, shop, small business · udhaar", hi: "Kirana, dukaan, chhota business · udhaar", mr: "किराणा, दुकान, छोटा व्यवसाय · उधारी", kn: "ಕಿರಾಣಿ, ಅಂಗಡಿ, ಸಣ್ಣ ವ್ಯಾಪಾರ · ಸಾಲ", ta: "மளிகை, கடை, சிறு தொழில் · கடன்", te: "కిరాణా, దుకాణం, చిన్న వ్యాపారం · అప్పు" } },
   { id: "personal_expenses", engine: "spend", icon: "receipt", party: "expense",
     name: { en: "Personal expenses", hi: "Apna kharcha", mr: "स्वतःचा खर्च", kn: "ಸ್ವಂತ ಖರ್ಚು", ta: "சொந்தச் செலவு", te: "సొంత ఖర్చు" },
     hint: { en: "Where my money goes", hi: "Paisa kahan gaya", mr: "पैसे कुठे गेले", kn: "ಹಣ ಎಲ್ಲಿ ಹೋಯ್ತು", ta: "பணம் எங்கே போனது", te: "డబ్బు ఎక్కడికి పోయింది" } },
-  { id: "household_worker", engine: "salary", icon: "user", party: "house",
-    name: { en: "Household worker", hi: "Gharelu kaamgaar", mr: "घरगुती कामगार", kn: "ಮನೆ ಕೆಲಸಗಾರರು", ta: "வீட்டுப் பணியாளர்", te: "ఇంటి పనివారు" },
-    hint: { en: "Cook, nanny, driver", hi: "Khana, bachche, driver", mr: "स्वयंपाक, मुलं, ड्रायव्हर", kn: "ಅಡುಗೆ, ಮಕ್ಕಳು, ಡ್ರೈವರ್", ta: "சமையல், குழந்தை, டிரைவர்", te: "వంట, పిల్లలు, డ్రైవర్" } },
-  { id: "garage", engine: "jobs", icon: "car", party: "customer",
-    name: { en: "Garage", hi: "Garage", mr: "गॅरेज", kn: "ಗ್ಯಾರೇಜ್", ta: "கேரேஜ்", te: "గ్యారేజ్" },
-    hint: { en: "Repair jobs for customers", hi: "Customer ke repair kaam", mr: "ग्राहकांची दुरुस्ती कामं", kn: "ಗ್ರಾಹಕರ ರಿಪೇರಿ ಕೆಲಸ", ta: "வாடிக்கையாளர் பழுது வேலை", te: "కస్టమర్ల రిపేర్ పనులు" } },
-  { id: "mechanic_worker", engine: "salary", icon: "wrench", party: "employer",
-    name: { en: "Mechanic (salaried)", hi: "Mechanic (tankhwah)", mr: "मेकॅनिक (पगारी)", kn: "ಮೆಕ್ಯಾನಿಕ್ (ಸಂಬಳ)", ta: "மெக்கானிக் (சம்பளம்)", te: "మెకానిక్ (జీతం)" },
-    hint: { en: "Salary and advances from the owner", hi: "Malik se tankhwah aur advance", mr: "मालकाकडून पगार आणि उचल", kn: "ಮಾಲೀಕರಿಂದ ಸಂಬಳ, ಅಡ್ವಾನ್ಸ್", ta: "முதலாளியிடம் சம்பளம், அட்வான்ஸ்", te: "యజమాని నుండి జీతం, అడ్వాన్స్" } },
-  { id: "small_business", engine: "credit", icon: "briefcase", party: "customer",
-    name: { en: "Small business", hi: "Chhota business", mr: "छोटा व्यवसाय", kn: "ಸಣ್ಣ ವ್ಯಾಪಾರ", ta: "சிறு தொழில்", te: "చిన్న వ్యాపారం" },
-    hint: { en: "Customers who owe you", hi: "Kaun kitna dega", mr: "कोणाकडून किती येणं", kn: "ಯಾರು ಎಷ್ಟು ಕೊಡಬೇಕು", ta: "யார் எவ்வளவு தர வேண்டும்", te: "ఎవరు ఎంత ఇవ్వాలి" } },
-  { id: "shop", engine: "credit", icon: "shop", party: "customer",
-    name: { en: "Shop owner", hi: "Dukaan", mr: "दुकान", kn: "ಅಂಗಡಿ", ta: "கடை", te: "దుకాణం" },
-    hint: { en: "Credit book (udhaar)", hi: "Udhaar khata", mr: "उधारी वही", kn: "ಸಾಲದ ಪುಸ್ತಕ", ta: "கடன் கணக்கு", te: "అప్పు పుస్తకం" } },
-  { id: "house_help", engine: "salary", icon: "house", party: "house",
-    name: { en: "House help", hi: "Gharon mein kaam", mr: "घरकाम", kn: "ಮನೆಗೆಲಸ", ta: "வீட்டு வேலை", te: "ఇంటి పని" },
-    hint: { en: "Work in many houses", hi: "Kai gharon mein", mr: "अनेक घरांमध्ये", kn: "ಹಲವು ಮನೆಗಳಲ್ಲಿ", ta: "பல வீடுகளில்", te: "చాలా ఇళ్ళలో" } },
-  { id: "tuition", engine: "fees", icon: "book", party: "student",
-    name: { en: "Tuition teacher", hi: "Tuition", mr: "शिकवणी", kn: "ಟ್ಯೂಷನ್", ta: "டியூஷன்", te: "ట్యూషన్" },
-    hint: { en: "Monthly fees from students", hi: "Bachchon ki mahine ki fees", mr: "मुलांची महिन्याची फी", kn: "ವಿದ್ಯಾರ್ಥಿಗಳ ತಿಂಗಳ ಫೀಸ್", ta: "மாணவர்களின் மாதக் கட்டணம்", te: "విద్యార్థుల నెల ఫీజు" } },
-  { id: "school_van", engine: "fees", icon: "bus", party: "child",
-    name: { en: "School van / auto", hi: "School van / auto", mr: "शाळा व्हॅन / रिक्षा", kn: "ಶಾಲಾ ವ್ಯಾನ್ / ಆಟೋ", ta: "பள்ளி வேன் / ஆட்டோ", te: "స్కూల్ వ్యాన్ / ఆటో" },
-    hint: { en: "Monthly fare from parents", hi: "Parents se mahine ka bhaada", mr: "पालकांकडून महिन्याचे भाडे", kn: "ಪೋಷಕರಿಂದ ತಿಂಗಳ ಬಾಡಿಗೆ", ta: "பெற்றோரிடம் மாதக் கட்டணம்", te: "తల్లిదండ్రుల నుండి నెల ఛార్జీ" } },
-  { id: "ngo_worker", engine: "salary", icon: "heart", party: "org",
-    name: { en: "NGO worker", hi: "NGO kaaryakarta", mr: "NGO कार्यकर्ता", kn: "NGO ಕಾರ್ಯಕರ್ತ", ta: "NGO பணியாளர்", te: "NGO కార్యకర్త" },
-    hint: { en: "Honorarium and advances", hi: "Maandey aur advance", mr: "मानधन आणि उचल", kn: "ಗೌರವಧನ ಮತ್ತು ಅಡ್ವಾನ್ಸ್", ta: "மதிப்பூதியம், அட்வான்ஸ்", te: "గౌరవ వేతనం, అడ్వాన్స్" } },
-  { id: "electrician_plumber", engine: "jobs", icon: "bolt", party: "customer",
-    name: { en: "Electrician / plumber", hi: "Bijli / plumber", mr: "इलेक्ट्रिशियन / प्लंबर", kn: "ಎಲೆಕ್ಟ್ರಿಷಿಯನ್ / ಪ್ಲಂಬರ್", ta: "எலக்ட்ரீஷியன் / பிளம்பர்", te: "ఎలక్ట్రీషియన్ / ప్లంబర్" },
-    hint: { en: "Jobs, charged and received", hi: "Kaam, kitna liya, kitna mila", mr: "कामं, किती घेतले, किती मिळाले", kn: "ಕೆಲಸ, ಕೇಳಿದ್ದು, ಸಿಕ್ಕಿದ್ದು", ta: "வேலை, கேட்டது, கிடைத்தது", te: "పనులు, అడిగింది, వచ్చింది" } },
-  { id: "laundry", engine: "jobs", icon: "shirt", party: "customer",
-    name: { en: "Laundry / ironing", hi: "Dhobi / press", mr: "धोबी / इस्त्री", kn: "ಲಾಂಡ್ರಿ / ಇಸ್ತ್ರಿ", ta: "சலவை / இஸ்திரி", te: "లాండ్రీ / ఇస్త్రీ" },
-    hint: { en: "Clothes per house, paid later", hi: "Har ghar ke kapde, paisa baad mein", mr: "घरांचे कपडे, पैसे नंतर", kn: "ಮನೆಗಳ ಬಟ್ಟೆ, ಹಣ ನಂತರ", ta: "வீட்டுத் துணிகள், பணம் பிறகு", te: "ఇళ్ళ బట్టలు, డబ్బు తర్వాత" } },
-  { id: "kirana", engine: "credit", icon: "shop", party: "customer",
-    name: { en: "Kirana store", hi: "Kirana", mr: "किराणा", kn: "ಕಿರಾಣಿ ಅಂಗಡಿ", ta: "மளிகைக் கடை", te: "కిరాణా షాపు" },
-    hint: { en: "Who owes you (udhaar)", hi: "Udhaar kisne liya", mr: "उधारी कोणी घेतली", kn: "ಯಾರು ಸಾಲ ತೆಗೆದುಕೊಂಡರು", ta: "யார் கடன் வாங்கினார்", te: "ఎవరు అప్పు తీసుకున్నారు" } },
-  { id: "hobby_class", engine: "fees", icon: "palette", party: "student",
-    name: { en: "Hobby class", hi: "Hobby class", mr: "छंद वर्ग", kn: "ಹವ್ಯಾಸ ತರಗತಿ", ta: "பொழுதுபோக்கு வகுப்பு", te: "హాబీ క్లాస్" },
-    hint: { en: "Dance, music, art fees", hi: "Dance, music, art ki fees", mr: "नृत्य, संगीत, चित्रकला फी", kn: "ನೃತ್ಯ, ಸಂಗೀತ, ಚಿತ್ರಕಲೆ ಫೀಸ್", ta: "நடனம், இசை, ஓவியக் கட்டணம்", te: "డ్యాన్స్, సంగీతం, ఆర్ట్ ఫీజు" } },
-  { id: "gym", engine: "fees", icon: "dumbbell", party: "member",
-    name: { en: "Gym", hi: "Gym", mr: "जिम", kn: "ಜಿಮ್", ta: "ஜிம்", te: "జిమ్" },
-    hint: { en: "Monthly fees from members", hi: "Members ki mahine ki fees", mr: "सभासदांची महिन्याची फी", kn: "ಸದಸ್ಯರ ತಿಂಗಳ ಫೀಸ್", ta: "உறுப்பினர்களின் மாதக் கட்டணம்", te: "సభ్యుల నెల ఫీజు" } },
 ];
 
+/** The sixteen kinds of work of earlier versions, each read as the one of the five it was merged into. */
+const MERGED: Partial<Record<CategoryId, CategoryId>> = {
+  pg_rent: "fees", tuition: "fees", hobby_class: "fees", gym: "fees", school_van: "fees",
+  household_worker: "house_help", mechanic_worker: "house_help", ngo_worker: "house_help",
+  garage: "repairs", electrician_plumber: "repairs", laundry: "repairs",
+  kirana: "shop", small_business: "shop",
+};
+const canon = (id: CategoryId): CategoryId => MERGED[id] ?? id;
+
 const BY_ID = new Map(CATEGORIES.map((c) => [c.id, c]));
-export const categoryOf = (id: CategoryId): Category => BY_ID.get(id) ?? BY_ID.get("house_help")!;
-export const isCategoryId = (v: unknown): v is CategoryId => typeof v === "string" && BY_ID.has(v as CategoryId);
+export const categoryOf = (id: CategoryId): Category => BY_ID.get(canon(id)) ?? BY_ID.get("house_help")!;
+export const isCategoryId = (v: unknown): v is CategoryId => typeof v === "string" && (BY_ID.has(v as CategoryId) || v in MERGED);
 
 /** Her categories, oldest installs read as house help. */
 export function categoriesOf(w: Pick<Worker, "categories"> | null | undefined): CategoryId[] {
-  const c = (w?.categories ?? []).filter(isCategoryId);
+  const c = [...new Set((w?.categories ?? []).filter(isCategoryId).map(canon))];
   return c.length ? c : ["house_help"];
 }
 /** The first category she picked names things on screen. */
@@ -107,8 +85,7 @@ export const partyWords = (w: Pick<Worker, "categories"> | null | undefined) => 
 
 /** The amount asked when adding a house / tenant / student. */
 export function amountLabel(c: Category): Tr {
-  if (c.id === "pg_rent") return { en: "Monthly rent ₹", hi: "Mahine ka kiraya ₹", mr: "महिन्याचे भाडे ₹", kn: "ತಿಂಗಳ ಬಾಡಿಗೆ ₹", ta: "மாத வாடகை ₹", te: "నెల అద్దె ₹" };
-  if (c.engine === "fees") return { en: "Monthly fee ₹", hi: "Mahine ki fees ₹", mr: "महिन्याची फी ₹", kn: "ತಿಂಗಳ ಫೀಸ್ ₹", ta: "மாதக் கட்டணம் ₹", te: "నెల ఫీజు ₹" };
+  if (c.engine === "fees") return { en: "Monthly fee / rent ₹", hi: "Mahine ki fees / kiraya ₹", mr: "महिन्याची फी / भाडे ₹", kn: "ತಿಂಗಳ ಫೀಸ್ / ಬಾಡಿಗೆ ₹", ta: "மாதக் கட்டணம் / வாடகை ₹", te: "నెల ఫీజు / అద్దె ₹" };
   return { en: "Monthly pay ₹ (optional)", hi: "Mahine ki tankhwah ₹ (zaroori nahi)", mr: "महिन्याचा पगार ₹ (ऐच्छिक)", kn: "ತಿಂಗಳ ಸಂಬಳ ₹ (ಬೇಕಾದರೆ)", ta: "மாதச் சம்பளம் ₹ (விருப்பம்)", te: "నెల జీతం ₹ (ఐచ్ఛికం)" };
 }
 
@@ -141,6 +118,22 @@ export const SPEND_HEADS: { id: string; icon: CategoryIcon | "home" | "phone" | 
   { id: "other", icon: "coins", name: { en: "Other", hi: "Aur kuch", mr: "इतर", kn: "ಇತರ", ta: "மற்றவை", te: "ఇతర" } },
 ];
 export const spendPartyId = (head: string) => `spend-${head}`;
+
+// Words that say what money was spent on, in the six languages (Latin words whole, Indian scripts by stem).
+const HEAD_WORDS: [string, RegExp][] = [
+  ["travel", /\b(travel|auto|autos|bus|train|metro|taxi|cab|uber|ola|rapido|petrol|diesel|fare|ticket|tickets|rickshaw|riksha|safar|yatra)\b|ऑटो|बस |ट्रेन|मेट्रो|पेट्रोल|डीज़ल|डीजल|टिकट|सफ़र|सफर|प्रवास|रिक्षा|ಬಸ್|ಆಟೋ|ಪೆಟ್ರೋಲ್|ಟಿಕೆಟ್|ಪ್ರಯಾಣ|பஸ்|ஆட்டோ|பெட்ரோல்|டிக்கெட்|பயண|బస్|ఆటో|పెట్రోల్|టికెట్|ప్రయాణ/],
+  ["medicine", /\b(dawai|dawa|davai|dava|medicine|medicines|tablet|tablets|doctor|hospital|clinic|chemist|aushadh)\b|दवा|दवाई|डॉक्टर|डाक्टर|अस्पताल|हॉस्पिटल|औषध|दवाखान|ಔಷಧ|ಮಾತ್ರೆ|ಡಾಕ್ಟರ್|ಆಸ್ಪತ್ರೆ|மருந்து|மாத்திரை|டாக்டர்|மருத்துவ|మందు|మాత్ర|డాక్టర్|ఆసుపత్రి/],
+  ["school", /\b(school|schools|fees|fee|tuition|books|uniform|college|padhai)\b|स्कूल|फीस|फ़ीस|ट्यूशन|किताब|शाळ|ಶಾಲೆ|ಫೀಸ್|ಟ್ಯೂಷನ್|ಪುಸ್ತಕ|பள்ளி|கட்டணம்|டியூஷன்|புத்தக|స్కూల్|బడి|ఫీజు|ట్యూషన్|పుస్తక/],
+  ["bills", /\b(bill|bills|bijli|light|electricity|current|recharge|phone|mobile|gas|cylinder|wifi|internet|cable|dth|paani|water)\b|बिल|बिजली|लाइट|रिचार्ज|गैस|सिलेंडर|पानी|वीज|ಬಿಲ್|ಕರೆಂಟ್|ರೀಚಾರ್ಜ್|ಗ್ಯಾಸ್|பில்|கரண்ட்|ரீசார்ஜ்|கேஸ்|బిల్లు|కరెంట్|రీఛార్జ్|గ్యాస్/],
+  ["ration", /\b(ration|rashan|raashan|kirana|grocery|groceries|sabzi|sabji|vegetables?|doodh|milk|atta|aata|chawal|rice|dal|daal|tel|oil|sugar|cheeni|chai|tea|nashta|khana|food)\b|राशन|किराना|सब्ज़ी|सब्जी|दूध|आटा|चावल|दाल|तेल|चीनी|चाय|किराणा|भाजी|ದಿನಸಿ|ರೇಷನ್|ತರಕಾರಿ|ಹಾಲು|ಅಕ್ಕಿ|ಊಟ|மளிகை|ரேஷன்|காய்கறி|பால்|அரிசி|சாப்பாடு|కిరాణా|రేషన్|కూరగాయ|పాలు|బియ్యం|భోజనం/],
+  ["rent", /\b(rent|kiraya|kiraaya|kiraye|kiraaye|bhada|bhaada|bhade|room)\b|किराया|किराए|किराये|भाड|ಬಾಡಿಗೆ|வாடகை|అద్దె/],
+];
+
+/** Which spending head a sentence is about ("1000 rent Ramesh ko diya" → rent); "other" when nothing says. */
+export function spendHeadFor(text: string): string {
+  const t = ` ${text.toLowerCase()} `;
+  return HEAD_WORDS.find(([, re]) => re.test(t))?.[0] ?? "other";
+}
 
 /** Credit book: what each customer still owes (all credit given minus all payments), most first. */
 export function creditByCustomer(jobs: ServiceJob[]): { key: string; name: string; given: number; paid: number; left: number; last: string }[] {

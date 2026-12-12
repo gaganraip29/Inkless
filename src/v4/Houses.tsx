@@ -61,16 +61,20 @@ export function Houses({ sel, worker, households, say }: { sel: string | null; w
     if ((e === "jobs" || e === "credit") && !tabs.some((x) => x.id === "customers")) tabs.push({ id: "customers", label: PARTY.customer.many, count: customers.length });
     if (e === "spend") tabs.push({ id: "spend", label: PARTY.expense.many, count: SPEND_HEADS.length });
   }
-  // Saved earlier under another kind of work: still shown, never hidden.
-  if (salary.length && !tabs.some((x) => x.id === "houses")) tabs.push({ id: "houses", label: salaryParty.many, count: salary.length });
-  if (customers.length && !tabs.some((x) => x.id === "customers")) tabs.push({ id: "customers", label: PARTY.customer.many, count: customers.length });
-  if (people.length) tabs.push({ id: "people", label: { en: "People you pay", hi: "Jinhe dena hai", mr: "ज्यांना द्यायचे", kn: "ನೀವು ಕೊಡಬೇಕಾದವರು", ta: "நீங்கள் தர வேண்டியவர்கள்", te: "మీరు ఇవ్వాల్సిన వారు" }, count: people.length });
+  // Only this profile's own kind of work (anything saved earlier under another kind stays in Records).
+  // People she pays: part of running a business or a household job, never of personal expenses.
+  if (people.length && !engines.includes("spend")) tabs.push({ id: "people", label: { en: "People you pay", hi: "Jinhe dena hai", mr: "ज्यांना द्यायचे", kn: "ನೀವು ಕೊಡಬೇಕಾದವರು", ta: "நீங்கள் தர வேண்டியவர்கள்", te: "మీరు ఇవ్వాల్సిన వారు" }, count: people.length });
   const tab: Tab = picked && tabs.some((x) => x.id === picked) ? picked : tabs[0]?.id ?? "houses";
   const current = tabs.find((x) => x.id === tab);
   const title = tabs.length === 1 && current ? tr(current.label) : tr(PARTY[categoryOf(categoriesOf(worker)[0]).party].many);
   const match = (s: string) => !q.trim() || s.toLowerCase().includes(q.trim().toLowerCase());
   const canAdd = tab === "houses" || tab === "fees" || tab === "people";
   const feeCat = categoriesOf(worker).map(categoryOf).find((c) => c.engine === "fees");
+  const spendHeads = SPEND_HEADS.map((x) => {
+    const id = spendPartyId(x.id);
+    const spent = ledger.filter((r) => r.party_id === id && r.kind === "payment_out" && !r.deleted && r.date.startsWith(month)).reduce((a, r) => a + r.amount, 0);
+    return { x, id, spent };
+  }).filter((r) => r.spent > 0).sort((a, b) => b.spent - a.spent);
 
   const addLabel: Tr = tab === "people" ? { en: "Add person", hi: "Vyakti jodo", mr: "व्यक्ती जोडा", kn: "ವ್ಯಕ್ತಿ ಸೇರಿಸಿ", ta: "நபரைச் சேர்", te: "వ్యక్తిని చేర్చు" }
     : { en: `Add ${(tab === "fees" ? feeParty : salaryParty).one.en.toLowerCase()}`, hi: `${(tab === "fees" ? feeParty : salaryParty).one.hi} jodo`, mr: `${(tab === "fees" ? feeParty : salaryParty).one.mr} जोडा`, kn: `${(tab === "fees" ? feeParty : salaryParty).one.kn} ಸೇರಿಸಿ`, ta: `${(tab === "fees" ? feeParty : salaryParty).one.ta} சேர்`, te: `${(tab === "fees" ? feeParty : salaryParty).one.te} చేర్చు` };
@@ -164,13 +168,13 @@ export function Houses({ sel, worker, households, say }: { sel: string | null; w
           );
         })}
 
-        {tab === "spend" && SPEND_HEADS.map((x) => {
-          const id = spendPartyId(x.id);
-          const spent = ledger.filter((r) => r.party_id === id && r.kind === "payment_out" && !r.deleted && r.date.startsWith(month)).reduce((a, r) => a + r.amount, 0);
+        {/* Where the money went this month, most first; only what she spent on. */}
+        {tab === "spend" && !spendHeads.length && <li className="v4-empty" data-testid="spend-none">{tr({ en: "Nothing spent this month yet. Tap the mic and say what you spent.", hi: "Is mahine abhi koi kharcha nahi. Mic dabaakar boliye kya kharcha kiya.", mr: "या महिन्यात अजून खर्च नाही. माइक दाबून सांगा काय खर्च केला.", kn: "ಈ ತಿಂಗಳು ಇನ್ನೂ ಖರ್ಚಿಲ್ಲ. ಮೈಕ್ ಒತ್ತಿ ಏನು ಖರ್ಚು ಮಾಡಿದಿರಿ ಎಂದು ಹೇಳಿ.", ta: "இந்த மாதம் இன்னும் செலவு இல்லை. மைக்கைத் தொட்டு என்ன செலவு என்று சொல்லுங்கள்.", te: "ఈ నెల ఇంకా ఖర్చు లేదు. మైక్ నొక్కి ఏమి ఖర్చు చేశారో చెప్పండి." })}</li>}
+        {tab === "spend" && spendHeads.map(({ x, id, spent }) => {
           const inner = <>
-            <span className="kind-badge tone-out" style={{ width: 48, height: 48 }}><Icon name={x.icon as "coins"} size={24} /></span>
+            <span className={`kind-badge ${spent > 0 ? "tone-out" : "tone-muted"}`} style={{ width: 48, height: 48 }}><Icon name={x.icon as "coins"} size={24} /></span>
             <span className="v4-row-main"><span className="v4-row-title">{tr(x.name)}</span></span>
-            <span className="amt out">{inr(spent)}</span>
+            <span className={spent > 0 ? "amt out" : "amt v4-zero"}>{inr(spent)}</span>
           </>;
           // A head with no spending yet has no page.
           return (
@@ -182,7 +186,7 @@ export function Houses({ sel, worker, households, say }: { sel: string | null; w
           );
         })}
       </ul>
-      {tab === "spend" && <p className="v4-fine">{tr({ en: "This month. Add spending on Today.", hi: "Is mahine ka. Kharcha Aaj page par jodiye.", mr: "या महिन्याचा. खर्च आज पानावर जोडा.", kn: "ಈ ತಿಂಗಳು. ಖರ್ಚನ್ನು ಇವತ್ತು ಪುಟದಲ್ಲಿ ಸೇರಿಸಿ.", ta: "இந்த மாதம். செலவை இன்று பக்கத்தில் சேருங்கள்.", te: "ఈ నెల. ఖర్చు ఈరోజు పేజీలో చేర్చండి." })}</p>}
+      {tab === "spend" && spendHeads.length > 0 && <p className="v4-fine">{tr({ en: "This month.", hi: "Is mahine ka.", mr: "या महिन्याचा.", kn: "ಈ ತಿಂಗಳು.", ta: "இந்த மாதம்.", te: "ఈ నెల." })}</p>}
     </div>
   );
 }
