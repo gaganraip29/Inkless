@@ -37,6 +37,16 @@
             android:name=".echo.CallActionReceiver"
             android:exported="false" />
 
+        <!-- Keeps the call back waiting after a restart of the phone or an update of the app. -->
+        <receiver
+            android:name=".echo.CallBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -53,6 +63,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Ring when the internet is back (voice notes kept offline). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Set the call back up again after a restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- The call about voice notes kept with no internet (Android 13+ asks once). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Speech recognition with the phone microphone, and pod audio handed to the recognizer -->

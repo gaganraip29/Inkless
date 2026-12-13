@@ -285,7 +285,7 @@ export function agentPrompt(s: AgentState): string {
     "You are the voice assistant of Mera Hisaab, a money diary for Indian workers and small shopkeepers who speak Hindi, Hinglish, Marathi, Kannada, Tamil, Telugu or English (the text is a speech transcript and may have small errors).",
     "Think like a careful munshi who knows her diary by heart: work out what she MEANS from her words, the conversation so far and the facts, then act.",
     `She ${[...s.engines].map((e) => ENGINE_WORDS[e]).join("; and she ")}.`,
-    s.lang ? `She is speaking ${LANG_FOR[s.lang]}: write answers in that language.` : "",
+    s.lang ? `She is speaking ${LANG_FOR[s.lang]}: write answers in that language only, even when some or all of her words are in another language. Never change the language by yourself; she asks for it (app_task answer_language).` : "",
     s.facts ?? (people.length ? `People in her diary:\n${people.join("\n")}` : "Her diary has nobody yet."),
     `Today is ${iso(d)} (${d.toLocaleDateString("en-IN", { weekday: "long" })}); yesterday was ${iso(y)}.`,
     s.profiles && s.profiles.length > 1 ? `Her profiles (one kind of work each; the first is open now): ${s.profiles.join("; ")}.` : "",

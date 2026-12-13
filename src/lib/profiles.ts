@@ -103,8 +103,30 @@ export function addProfile(name = ""): Profile {
   return p;
 }
 
+/** A profile brought back by a restore: the same id (and so the same database) it had. */
+export function restoredProfile(p: { id: string; name: string; category: CategoryId | null; color: number }): Profile {
+  const next: Profile = { id: p.id, name: String(p.name ?? "").slice(0, 24), category: p.category, color: p.color, db: `${MAIN_DB}-${p.id}`, created: new Date().toISOString() };
+  save([...listProfiles(), next]);
+  return next;
+}
+
 export function renameProfile(id: string, name: string): void {
   save(listProfiles().map((p) => (p.id === id ? { ...p, name: name.trim().slice(0, 24) } : p)));
+}
+
+/**
+ * "Personal expenses" is now "Income diary". Rewrites the old stored name in the profile list and in every
+ * profile's diary, so the phone (and the next backup) says the new one. Safe to run at every start.
+ */
+export async function renameStoredKinds(): Promise<void> {
+  const renamed = (c: CategoryId): CategoryId => (c === "personal_expenses" ? "income_diary" : c);
+  const list = listProfiles();
+  if (list.some((p) => p.category === "personal_expenses")) save(list.map((p) => (p.category ? { ...p, category: renamed(p.category) } : p)));
+  for (const p of list) {
+    const d = profileDb(p);
+    const w = (await d.meta.get("worker"))?.value as Worker | undefined;
+    if (w?.categories?.includes("personal_expenses")) await d.meta.put({ key: "worker", value: { ...w, categories: w.categories.map(renamed) } });
+  }
 }
 
 /** Keeps the tile in step with the profile's own diary (its kind of work, its name). */

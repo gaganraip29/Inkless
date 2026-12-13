@@ -1,9 +1,9 @@
-// "Always answer in my language": by default every reply follows the language of her last sentence (she can mix
-// Hindi and Kannada freely). Someone who picked Kannada and wants Kannada answers even when they type or speak
-// Hinglish turns this on in Settings; the app still understands every language, it only answers in hers.
+// "Always answer in this language": on unless she turns it off in Settings. Replies, questions and the call back
+// stay in the language she chose; it changes only when she chooses another, on screen or by asking. Turned off,
+// every reply follows the language of her last sentence.
 const KEY = "mh.replyLock";
 export function readReplyLock(): boolean {
-  try { return localStorage.getItem(KEY) === "1"; } catch { return false; }
+  try { return localStorage.getItem(KEY) !== "0"; } catch { return true; }
 }
 export function writeReplyLock(on: boolean) {
   try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* storage blocked */ }

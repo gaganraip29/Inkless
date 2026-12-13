@@ -19,12 +19,11 @@ import { People } from "./components/People";
 import { Overview } from "./components/Overview";
 import { getUi, getUiChoice, resolveScreenLang, SCREEN_LANG_LABEL, setUiChoice, t, tr } from "./lib/i18n";
 import { getSession, onSession } from "./lib/cloud";
-import { startAutoSync } from "./lib/sync";
 import { setCloudVoice, setMuted, setSavedVoice } from "./lib/speech";
 import { getKeys, sarvamAudio, sarvamSavedAudio } from "./lib/upgrades";
 import { onQualityChange, plan } from "./lib/quality";
 import { enterDemo, getMode, leaveDemo, type Mode } from "./lib/demo";
-import { addProfile, deleteProfile, listProfiles, needsPicker, openActiveProfile, openProfile, syncProfile, type Profile } from "./lib/profiles";
+import { addProfile, deleteProfile, listProfiles, needsPicker, openActiveProfile, openProfile, renameStoredKinds, syncProfile, type Profile } from "./lib/profiles";
 import { ProfilePicker } from "./v4/Profiles";
 import { parseQuery } from "./lib/records";
 import { getShell } from "./lib/shell";
@@ -142,13 +141,9 @@ export default function App() {
   };
   useEffect(() => { setMuted(muted); }, [muted]);
   useEffect(() => onSession((s) => setSignedIn(!!s)), []);
-  // Logged in: copy the diary to the server every minute, when the net comes back and when the app is put away.
-  // A pull that brought changes may have changed her name or work, so the worker is read again.
-  const hasWorker = !!worker;
-  useEffect(() => {
-    if (!signedIn || mode !== "real" || !hasWorker || profile.id !== "main") return; // only the first profile goes online
-    return startAutoSync((r) => { if (r.ok && r.pulled > 0) void getWorker().then((w) => { if (w) setWorker(w); }); });
-  }, [signedIn, mode, hasWorker, profile.id]);
+  // Nothing goes online by itself: the backup is hers to ask for (More → Account, or by voice).
+  // "Personal expenses" is now "Income diary": diaries saved before that are rewritten.
+  useEffect(() => { void renameStoredKinds().catch(() => undefined); }, []);
   useEffect(() => {
     // Sarvam's voice in Best mode; Low cost speaks with the phone's own (free) voice.
     const apply = () => getKeys().then((k) => {
@@ -207,13 +202,14 @@ function Diary({ mode, profile, worker, setWorker, route, screen, setScreen, cho
   const online = useOnline();
   const households = useLiveQuery(() => db.households.orderBy("display_name").toArray(), [], []);
   // Voice commands may change the page or mute the voice ("records dikhao", "chup").
-  // The screen language only changes what she reads. The mic and the voice follow what she SPEAKS:
-  // every reply is in the language of her last sentence (detected per sentence), whatever the screen shows.
+  // The screen language only changes what she reads. The mic and the voice follow the language she chose to
+  // SPEAK, whatever the screen shows; it changes only when she chooses or asks for another.
   // Each profile (and the demo) keeps its own conversation: a half-said entry never follows her into another diary.
   const convo = useConversation(worker.language, households, `${mode}:${profile.id}`, {
     screen,
     navigate: (hash) => { window.location.hash = hash; },
     setMuted: setMute,
+    setSpoken: (l) => { if (l === worker.language) return; const w = { ...worker, language: l }; setWorker(w); void saveWorker(w); },
     // The voice runs the app too ("screen Hindi mein karo", "tuition wala profile kholo", "demo dikhao").
     setScreen: (l) => setChoice(l),
     pickProfile: onPickProfile,

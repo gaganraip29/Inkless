@@ -715,7 +715,7 @@ button.v4-cal-day:disabled { cursor: default; }
 .v4-quick-rs { font-weight: 800; color: var(--ink-2); }
 .v4-quick input, .v4 .v4-quick input { width: 6.5em; min-height: 46px; font-size: 1.05rem; font-weight: 700; padding: 0 10px; }
 
-/* Personal expenses: one big button per head */
+/* Income diary: one big button per head */
 .v4-heads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0; }
 .v4 .v4-head { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 74px; padding: 8px 4px; border-radius: 16px;
   border: 1.5px solid var(--hairline); background: var(--surface); color: var(--ink); font-size: .85rem; font-weight: 650; cursor: pointer; text-align: center; }

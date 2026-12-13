@@ -7,11 +7,11 @@ import type { CategoryId, Lang, ScreenLang, UiChoice, Worker } from "../lib/type
 import { tr } from "../lib/i18n";
 import { categoryOf, type Engine } from "../lib/categories";
 import { cloudConfigured, getSession } from "../lib/cloud";
-import { syncNow } from "../lib/sync";
+import { findBackup, restoreNow } from "../lib/cloudBackup";
 import { HouseSetup } from "./HouseSetup";
 import { Icon } from "../v4/icons";
 import { CategoryGrid, LanguageGrid } from "../v4/Pickers";
-import { AccountForm } from "../v4/Account";
+import { AccountForm, BACKUP_ERR } from "../v4/Account";
 
 // First use, one question per screen:
 //   1. Language: what the screen shows (11 choices, each in its own script) and what she usually speaks.
@@ -50,14 +50,30 @@ export function Onboarding({ screen, onScreen, onDone, added, onCancel, spokenBe
     onDone(await firstRun(spoken, baseOf(screen), name.trim(), { categories: [cat ?? "house_help"], ui_choice: screen }));
   };
 
-  /** Logged in: bring the diary back from the cloud; a diary that already exists skips the rest of the setup. */
+  /** The backup found in her account at log-in (at: when it was made), waiting for her to restore it or not. */
+  const [found, setFound] = useState<{ at: string } | null>(null);
+  const [problem, setProblem] = useState("");
+
+  /** Logged in: a diary that already exists skips the rest of the setup; a backup is only offered. */
   const afterLogin = async () => {
-    setBusy(true);
-    await syncNow();
     const w = await getWorker();
+    if (w) { onDone(w); return; }
+    setBusy(true);
+    const there = await findBackup();
     setBusy(false);
-    if (w) onDone(w);
+    if (there) setFound(there);
     else go(1);
+  };
+
+  const restore = async () => {
+    setBusy(true);
+    setProblem("");
+    const r = await restoreNow();
+    if (!r.ok) { setBusy(false); setProblem(tr(BACKUP_ERR[r.reason])); return; }
+    if (await getWorker()) { window.location.reload(); return; } // her diary is back: open the app on it
+    setBusy(false);
+    setFound(null);
+    go(1);
   };
 
   const progress = (
@@ -108,10 +124,19 @@ export function Onboarding({ screen, onScreen, onDone, added, onCancel, spokenBe
           {progress}
           <div className="ob-hero soft" aria-hidden="true"><Icon name="cloud" size={44} /></div>
           <h1 className="ob-title">{tr({ en: "Keep your diary safe", hi: "Apni diary surakshit rakhiye", mr: "तुमची वही सुरक्षित ठेवा", kn: "ನಿಮ್ಮ ಡೈರಿ ಸುರಕ್ಷಿತವಾಗಿಡಿ", ta: "உங்கள் டைரியைப் பாதுகாப்பாக வையுங்கள்", te: "మీ డైరీ సురక్షితంగా ఉంచుకోండి" })}</h1>
-          <p className="ob-hint">{tr({ en: "With an account, a copy is saved online. A new phone gets everything back with your number and PIN.", hi: "Account se ek copy online save hoti hai. Naye phone par number aur PIN se sab wapas.", mr: "खात्यामुळे एक प्रत ऑनलाइन जतन होते. नवीन फोनवर नंबर आणि PIN ने सगळं परत.", kn: "ಖಾತೆಯಿದ್ದರೆ ಒಂದು ಪ್ರತಿ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಯುತ್ತದೆ. ಹೊಸ ಫೋನಿನಲ್ಲಿ ನಂಬರ್ ಮತ್ತು PIN ನಿಂದ ಎಲ್ಲಾ ಮರಳಿ.", ta: "கணக்கு இருந்தால் ஒரு நகல் ஆன்லைனில் சேமிக்கப்படும். புதிய போனில் எண்ணும் PIN-உம் போதும், எல்லாம் திரும்ப வரும்.", te: "ఖాతా ఉంటే ఒక కాపీ ఆన్‌లైన్‌లో సేవ్ అవుతుంది. కొత్త ఫోన్‌లో నంబర్, PINతో అన్నీ తిరిగి వస్తాయి." })}</p>
+          <p className="ob-hint">{tr({ en: "With an account you can back up your diary online, and restore it on a new phone.", hi: "Account se aap diary ka online backup le sakte hain, aur naye phone par wapas la sakte hain.", mr: "खात्यामुळे तुम्ही वहीचा ऑनलाइन बॅकअप घेऊ शकता आणि नवीन फोनवर परत आणू शकता.", kn: "ಖಾತೆಯಿದ್ದರೆ ಡೈರಿಯನ್ನು ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಬ್ಯಾಕಪ್ ಮಾಡಿ, ಹೊಸ ಫೋನಿನಲ್ಲಿ ಮರಳಿ ತರಬಹುದು.", ta: "கணக்கு இருந்தால் டைரியை ஆன்லைனில் பேக்கப் எடுத்து, புதிய போனில் மீட்டெடுக்கலாம்.", te: "ఖాతా ఉంటే డైరీని ఆన్‌లైన్‌లో బ్యాకప్ చేసి, కొత్త ఫోన్‌లో తిరిగి తెచ్చుకోవచ్చు." })}</p>
           {getSession()
             ? <p className="ob-note" data-testid="ob-logged-in"><Icon name="check" size={20} />{tr({ en: "You are logged in.", hi: "Aap login hain.", mr: "तुम्ही लॉग इन आहात.", kn: "ನೀವು ಲಾಗಿನ್ ಆಗಿದ್ದೀರಿ.", ta: "நீங்கள் உள்நுழைந்துள்ளீர்கள்.", te: "మీరు లాగిన్ అయ్యారు." })}</p>
             : <AccountForm onDone={() => void afterLogin()} />}
+          {found && (
+            <div className="ob-note" data-testid="ob-restore">
+              <p>{found.at
+                ? tr({ en: `Your account has a backup from ${new Date(found.at).toLocaleString()}.`, hi: `Aapke account mein ${new Date(found.at).toLocaleString()} ka backup hai.`, mr: `तुमच्या खात्यात ${new Date(found.at).toLocaleString()} चा बॅकअप आहे.`, kn: `ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ${new Date(found.at).toLocaleString()} ರ ಬ್ಯಾಕಪ್ ಇದೆ.`, ta: `உங்கள் கணக்கில் ${new Date(found.at).toLocaleString()} பேக்கப் உள்ளது.`, te: `మీ ఖాతాలో ${new Date(found.at).toLocaleString()} బ్యాకప్ ఉంది.` })
+                : tr({ en: "Your account has a saved copy.", hi: "Aapke account mein ek saved copy hai.", mr: "तुमच्या खात्यात जतन केलेली प्रत आहे.", kn: "ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಉಳಿಸಿದ ಪ್ರತಿ ಇದೆ.", ta: "உங்கள் கணக்கில் சேமித்த நகல் உள்ளது.", te: "మీ ఖాతాలో సేవ్ చేసిన కాపీ ఉంది." })}</p>
+              <button className="v4-btn primary block" onClick={() => void restore()} disabled={busy} data-testid="ob-restore-yes">{tr({ en: "Restore backup", hi: "Backup wapas laiye", mr: "बॅकअप परत आणा", kn: "ಬ್ಯಾಕಪ್ ಮರಳಿ ತನ್ನಿ", ta: "பேக்கப்பை மீட்டெடு", te: "బ్యాకప్ తిరిగి తెండి" })}</button>
+              {problem && <p className="v4-fine" role="alert">{problem}</p>}
+            </div>
+          )}
           <div className="ob-spacer" />
           <button className="big-btn start-btn" disabled={busy} onClick={() => go(1)} data-testid="ob-next-account">
             {getSession() ? next : tr({ en: "Continue without account", hi: "Bina account aage", mr: "खात्याशिवाय पुढे", kn: "ಖಾತೆ ಇಲ್ಲದೆ ಮುಂದೆ", ta: "கணக்கு இல்லாமல் தொடர்", te: "ఖాతా లేకుండా కొనసాగు" })}<Icon name="right" size={20} />
@@ -172,7 +197,7 @@ export function Onboarding({ screen, onScreen, onDone, added, onCancel, spokenBe
           </button>
           {backRow}
           <p className="ob-fine"><Icon name="lock" size={16} />{getSession()
-            ? tr({ en: "Your records stay on this phone, with a private copy online.", hi: "Records isi phone par rehte hain, ek nijee copy online.", mr: "नोंदी याच फोनवर राहतात, एक खाजगी प्रत ऑनलाइन.", kn: "ದಾಖಲೆಗಳು ಈ ಫೋನಿನಲ್ಲೇ, ಒಂದು ಖಾಸಗಿ ಪ್ರತಿ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ.", ta: "பதிவுகள் இந்த போனிலேயே, ஒரு தனிப்பட்ட நகல் ஆன்லைனில்.", te: "రికార్డులు ఈ ఫోన్‌లోనే, ఒక ప్రైవేట్ కాపీ ఆన్‌లైన్‌లో." })
+            ? tr({ en: "Your records stay on this phone. Back them up from More → Account.", hi: "Records isi phone par rehte hain. Backup More → Account se lijiye.", mr: "नोंदी याच फोनवर राहतात. बॅकअप More → Account मधून घ्या.", kn: "ದಾಖಲೆಗಳು ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತವೆ. More → Account ನಿಂದ ಬ್ಯಾಕಪ್ ಮಾಡಿ.", ta: "பதிவுகள் இந்த போனிலேயே இருக்கும். More → Account இல் பேக்கப் எடுங்கள்.", te: "రికార్డులు ఈ ఫోన్‌లోనే ఉంటాయి. More → Account నుంచి బ్యాకప్ చేయండి." })
             : tr({ en: "Your records stay on this phone.", hi: "Aapke records isi phone par rehte hain.", mr: "तुमच्या नोंदी याच फोनवर राहतात.", kn: "ನಿಮ್ಮ ದಾಖಲೆಗಳು ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತವೆ.", ta: "உங்கள் பதிவுகள் இந்த போனிலேயே இருக்கும்.", te: "మీ రికార్డులు ఈ ఫోన్‌లోనే ఉంటాయి." })}</p>
         </section>
       )}

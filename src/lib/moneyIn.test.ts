@@ -1,4 +1,4 @@
-// Step 2: money coming in for Personal expenses (salary, refund, gift), kept apart from what she spent.
+// Step 2: money coming in for the Income diary (salary, refund, gift), kept apart from what she spent.
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { incomeNameFrom, isMoneyIn } from "./moneyIn";

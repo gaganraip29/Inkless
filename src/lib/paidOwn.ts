@@ -1,5 +1,5 @@
 // Money SHE paid out, said in a profile that collects money (Fees & rent): "my son's school fees". It is filed like
-// a Personal-expenses entry, under her words, and never pinned on the last person she talked about.
+// an Income diary entry, under her words, and never pinned on the last person she talked about.
 import { spendWhatFrom } from "./categories";
 import { purposesOf } from "./purpose";
 import { isMoneyIn } from "./moneyIn";

@@ -302,7 +302,7 @@ function More(props: ShellProps & { onType: () => void }) {
         </a>
         <label className="v4-item">
           <KindBadge kind="work" />
-          <span className="v4-item-main">{tr({ en: "I speak", hi: "Main bolti hoon", mr: "मी बोलते", kn: "ನಾನು ಮಾತಾಡುವುದು", ta: "நான் பேசுவது", te: "నేను మాట్లాడేది" })}<small>{tr({ en: "The app answers in the language you speak", hi: "App usi bhasha mein jawab dega jo aap bolengi", mr: "तुम्ही ज्या भाषेत बोलाल त्याच भाषेत ॲप उत्तर देईल", kn: "ನೀವು ಮಾತಾಡುವ ಭಾಷೆಯಲ್ಲೇ ಆ್ಯಪ್ ಉತ್ತರಿಸುತ್ತದೆ", ta: "நீங்கள் பேசும் மொழியிலேயே ஆப் பதில் சொல்லும்", te: "మీరు మాట్లాడే భాషలోనే యాప్ జవాబు ఇస్తుంది" })}</small></span>
+          <span className="v4-item-main">{tr({ en: "I speak", hi: "Main bolti hoon", mr: "मी बोलते", kn: "ನಾನು ಮಾತಾಡುವುದು", ta: "நான் பேசுவது", te: "నేను మాట్లాడేది" })}<small>{tr({ en: "The app listens and answers in this language", hi: "App isi bhasha mein sunta aur jawaab deta hai", mr: "ॲप याच भाषेत ऐकतं आणि उत्तर देतं", kn: "ಆ್ಯಪ್ ಇದೇ ಭಾಷೆಯಲ್ಲಿ ಕೇಳಿ ಉತ್ತರಿಸುತ್ತದೆ", ta: "ஆப் இந்த மொழியிலேயே கேட்டு பதில் சொல்லும்", te: "యాప్ ఇదే భాషలో విని జవాబు ఇస్తుంది" })}</small></span>
           <select value={convo.micAuto ? "auto" : convo.micLang} onChange={(e) => convo.chooseMicLang(e.target.value as ScreenLang | "auto")} data-testid="mic-lang">
             <option value="auto">{tr({ en: "Any (detect)", hi: "Koi bhi (pehchane)", mr: "कोणतीही (ओळखा)", kn: "ಯಾವುದಾದರೂ (ಗುರುತಿಸಿ)", ta: "எதுவும் (கண்டறி)", te: "ఏదైనా (గుర్తించు)" })}</option>
             {[...SPOKEN_LANGS, "en" as const].map((l) => <option key={l} value={l}>{LANG_NAME_NATIVE[l]}</option>)}

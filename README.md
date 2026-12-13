@@ -6,10 +6,41 @@
 
 **New in December:**
 
-* **For 16 kinds of work.** At sign-up she picks her work: house help, PG / room rent, tuition, school van, gym, garage, kirana, electrician, laundry, personal expenses and more. The screens then show only what that work needs: houses and salary, monthly fees with advances and fines, jobs, a credit book, or spending.
+* **For five kinds of work.** At sign-up she picks one: Fees & rent, House work, Repair work, Shop / business or Income diary. The screens then show only what that work needs: monthly fees, houses and salary, jobs, a credit book, or spending. Another kind of work gets its own profile.
 * **Screen text in 11 languages.** Bengali, Gujarati, Punjabi, Malayalam and Odia were added as screen-only languages. They are machine-made and **need a native-speaker review**.
-* **An optional account and online copy.** Log in with a phone number and a PIN. A private copy is kept in Mumbai, and a new phone gets everything back. Server guide: **[docs/server-setup.md](docs/server-setup.md)**. Without it, the app works exactly as before, with no keys.
+* **An optional account and online backup.** Log in with Google or a phone number and a PIN. Nothing is uploaded until she taps **Back up now**; the backup is kept in Mumbai and holds every profile, and **Restore backup** brings it to a new phone. Server guide: **[docs/server-setup.md](docs/server-setup.md)**. Without it, the app works exactly as before, with no keys.
 * **Send on WhatsApp in two taps.** On a house, tenant or student page, "Send" opens WhatsApp in that person's chat with the month's record already typed; she only taps Send. The number is asked once (typed, or picked from the phone's contacts) and saved. WhatsApp never lets an app press Send itself.
+
+**Also new in the Android app:**
+
+* **Continue with Google**, next to the phone number and PIN. Setup: [Google sign-in](#google-sign-in-android).
+* **English** can be chosen under "You will mostly speak in".
+* **Income diary** keeps what each payment was for, answer questions about one kind of spending only, and count money received separately.
+* **Fees & rent** files money paid out as spending, and entries can be deleted.
+* **Shop / business** lists the items on a bill with quantity and price, and answers questions about items, prices and totals.
+
+The live demo above is built from `main`, so it may not include these yet.
+
+## Screenshots
+
+From the Android app, using test entries.
+
+<table>
+<tr>
+<td align="center" width="20%"><img src="docs/screens/app/01-language.jpg" width="180" alt="Choose languages"><br><sub>Choose languages</sub></td>
+<td align="center" width="20%"><img src="docs/screens/app/02-sign-in.jpg" width="180" alt="Google or phone and PIN"><br><sub>Google or phone and PIN</sub></td>
+<td align="center" width="20%"><img src="docs/screens/app/03-kind-of-work.jpg" width="180" alt="Pick the work"><br><sub>Pick the work</sub></td>
+<td align="center" width="20%"><img src="docs/screens/app/04-profiles.jpg" width="180" alt="One profile per work"><br><sub>One profile per work</sub></td>
+<td align="center" width="20%"><img src="docs/screens/app/05-expenses-today.jpg" width="180" alt="Today's spending"><br><sub>Today's spending</sub></td>
+</tr>
+<tr>
+<td align="center" width="20%"><img src="docs/screens/app/06-confirm-entry.jpg" width="180" alt="Confirm before saving"><br><sub>Confirm before saving</sub></td>
+<td align="center" width="20%"><img src="docs/screens/app/07-expenses-list.jpg" width="180" alt="Spending by heading"><br><sub>Spending by heading</sub></td>
+<td align="center" width="20%"><img src="docs/screens/app/08-fees-and-rent.jpg" width="180" alt="Fees & rent"><br><sub>Fees & rent</sub></td>
+<td align="center" width="20%"><img src="docs/screens/app/09-shop-bill.jpg" width="180" alt="A customer's bill"><br><sub>A customer's bill</sub></td>
+<td align="center" width="20%"><img src="docs/screens/app/10-repair-customers.jpg" width="180" alt="Repair customers"><br><sub>Repair customers</sub></td>
+</tr>
+</table>
 
 > Team **Inkless** · *India Runs on Voice* (Scaler × Wispr Flow), Round 2
 > **Pitch deck (28 slides, with app screenshots): [docs/Mera-Hisaab-Pitch-Deck.pdf](docs/Mera-Hisaab-Pitch-Deck.pdf)** · full pitch text: **[PITCH.md](PITCH.md)** · how to test: **[TESTING.md](TESTING.md)** · the product requirements are in **[docs/PRD.pdf](docs/PRD.pdf)** · the build notes are in **[BUILD_LOG.md](BUILD_LOG.md)**
@@ -54,13 +85,13 @@ or `docker compose up --build`.
 * The image is built in two stages: Node 20 builds the static PWA, then **nginx-alpine** serves it. Node is not in the runtime image.
 * **Speed:** the app bundle builds in about 3 s. A cached rebuild takes about 14 s. The container goes from `docker run` to serving requests in about **0.75 s** warm (1.4 s on the very first start, measured including Docker's own overhead). It has a health endpoint at `/healthz`.
 * The image needs **no API keys and no environment variables**, at build time or at run time.
-* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the 557 unit tests).
+* To run the whole test suite in Docker: `docker build -f Dockerfile.test -t mera-hisaab-test .` (this runs the type-check plus the unit tests).
 
 ### Node
 
 ```bash
 npm install && npm run dev      # http://localhost:5173  (the PRD's "keyless start" check)
-npm test                        # 557 unit tests, including the 30-sentence test set
+npm test                        # the unit tests, including the 30-sentence test set
 npm run build && npm run preview  # production build on http://localhost:8080
 ```
 
@@ -121,15 +152,15 @@ Every P0 requirement is implemented and has a test or a visible check. The P1 ro
 | FR-21 | Offline voice queue | P2 | ⏳ later | — |
 | FR-22 | Month close | P2 | ➖ partly | the month switcher lets you view any month; formal archiving comes later |
 | FR-23 | App lock (PIN) | P2 | ⏳ later | — |
-| New | Kinds of work: 16 at sign-up, mapped to 5 screen layouts (salary, fees, jobs, credit book, spending) | — | ✅ | `src/lib/categories.ts`, `src/v4/Work.tsx`, `src/v4/Today.tsx` |
+| New | Kinds of work: 5 at sign-up, each with its own screen layout (salary, fees, jobs, credit book, spending) | — | ✅ | `src/lib/categories.ts`, `src/v4/Work.tsx`, `src/v4/Today.tsx` |
 | New | 11 screen languages: the 6 full ones plus Bengali, Gujarati, Punjabi, Malayalam and Odia (screen only) | — | ✅ needs native review | `src/lib/extraLang.ts`, `src/lib/i18n-extra/` |
-| New | Optional account (phone + PIN) and a private online copy that syncs, with Sarvam through the server | — | ✅ built, **not yet run on a live project** | `supabase/`, `src/lib/cloud.ts`, `src/lib/sync.ts`, [docs/server-setup.md](docs/server-setup.md) |
+| New | Optional account (Google, or phone + PIN) and a private online backup she asks for, with Sarvam through the server | — | ✅ built and connected to a Supabase project | `supabase/`, `src/lib/cloud.ts`, `src/lib/cloudBackup.ts`, [docs/server-setup.md](docs/server-setup.md) |
 
 **Non-functional requirements**
 
 * **Keyless start:** `npm install && npm run dev` and `docker run` both work with no keys.
 * **Honest offline wording:** the app says *"entries are saved on your phone"*. It does not say "works offline", because browser speech recognition may need a connection.
-* **Privacy:** by default there is no backend. Nothing leaves the phone except two things: the speech audio that goes to the recogniser, and the summary she chooses to share. If the optional server is set up and she makes an account, a private copy of her diary is also kept in Mumbai. Row Level Security means only her account can read it, and **Delete my account** removes it.
+* **Privacy:** by default there is no backend. Nothing leaves the phone except two things: the speech audio that goes to the recogniser, and the summary she chooses to share. If the optional server is set up and she makes an account, a copy of her diary is kept in Mumbai only when she taps **Back up now**. Row Level Security means only her account can read it, and **Delete my account** removes it.
 * **Performance:** the rule-based parser runs locally in under 1 ms, so the read-back starts as soon as she stops speaking.
 * **Devices:** the layout works at 360 px wide.
 * **Accessibility:** the mic button is 132 px. Text is at least 18 px. Every state has an icon, a colour and a tone. The core flow needs no reading.
@@ -190,10 +221,22 @@ leave deduction = max(0, leave days − allowed leave) × round(monthly pay / wo
 **Optional server** ([docs/server-setup.md](docs/server-setup.md)): Supabase in Mumbai, with three parts:
 
 * a phone + PIN account (the `pin-auth` function);
-* a private online copy that the phone syncs to (one `records` table under Row Level Security, `src/lib/sync.ts`);
+* a private backup she asks for (one row per account in the `backups` table under Row Level Security, `src/lib/cloudBackup.ts`). Create it once with `supabase/migrations/20261214000000_backups.sql`. The earlier automatic copy (`records`) is no longer written to, and is read only when there is no backup yet;
 * a Sarvam proxy, so the Sarvam key stays on the server (the `sarvam` function, with a daily limit per person).
 
 The phone stays the main copy.
+
+### Google sign-in (Android)
+
+The button shows only in the Android app, and only when the server settings and `VITE_GOOGLE_WEB_CLIENT_ID` are in the build.
+
+1. In Google Cloud, create a **Web application** OAuth client, and an **Android** OAuth client in the same project for the package `com.inkless.merahisaab` with the SHA-1 of the key that signs the APK.
+2. In Supabase, turn on the **Google** provider with the Web client ID and secret. The secret goes only there.
+3. Run `supabase/migrations/20261213000000_google_only_signups.sql`, then enable it under **Authentication → Auth Hooks → Before User Created**.
+4. Only then turn **Allow new users to sign up** on. Without the hook, anyone with the public key could create e-mail accounts.
+5. Add `VITE_GOOGLE_WEB_CLIENT_ID=` (the Web client ID) to `.env`, next to the two Supabase values, and build the app again.
+
+`supabase/config.toml` still has sign-ups turned off, so pushing that config to the project would likely break a first Google sign-in.
 
 | Layer | Default (no key) | Optional upgrade |
 |---|---|---|
@@ -230,7 +273,7 @@ src/
 
 ## 7. Tests
 
-`npm test` runs **557 tests** (Node 20+), and all of them pass. Highlights:
+`npm test` runs **1137 tests** (Node 20+): 1134 pass and 3 are skipped. Highlights:
 
 * All **30** sentences in the test set, across three groups: Hinglish in Latin script, Hindi in Devanagari (the output of Chrome's `hi-IN` recogniser), and Marathi. The PRD's demo target is 25 of 30; the parser gets **30 / 30**.
 * 22 number-word cases (dedh sau, saadhe teen hazaar, पाचशे, अडीच हजार, ₹1,500, ५००, 2k…).
@@ -239,6 +282,8 @@ src/
 * Payday: the PRD worked example, the no-deduction default, unconfirmed entries, deleted entries and other months, per-day rounding, and two entries on the same day.
 * The English employer summary, checked against the PRD's example text.
 * v2: playback states with a fake speech engine (never-started speech is a failure, start-without-end, engine error, missing voice, mute and replay interrupting, a slow cloud reply never speaking over a newer turn, a hung cloud request falling back); duplicate confirmation and storage errors (one draft saves once); salary payments (partial, excess, corrected); pay terms per month (a December raise leaves November intact); backup export/restore (no keys, idempotent, rollback on failure, v1 files) and the v1 → v2 database migration.
+
+**Currently failing** (13 December): the four browser scripts in `scripts/` (`test-agent`, `test-diary`, `test-login-voice`, `test-v4`) each stop part-way, and Android `lintDebug` reports 3 errors in the Echo Pod code.
 
 ### Test lab: measuring accuracy with real voices
 
@@ -292,7 +337,7 @@ Without keys, the app behaves exactly the same, minus the upgrade. If an upgrade
 * **Read-back voice:** many phones have a Hindi TTS voice, and fewer have Marathi. When Marathi is missing, the app uses a Hindi voice to read the Devanagari text. When no Indic voice exists at all, the app shows the text and plays a tone.
 * **Payday figures are the worker's record.** The app does not rule on who is right.
 * **Bengali, Gujarati, Punjabi, Malayalam and Odia** (added 9 Dec) are screen text only: the app does not listen or speak in them. The words were machine-made and need a native-speaker review. A line not translated yet shows in English.
-* **The optional server has not been run on a live Supabase project yet.** Its SQL, functions and sync code are written and type-checked. **The PIN log-in does not prove she owns the phone number**: that needs an SMS code. See [docs/server-setup.md §6](docs/server-setup.md).
+* **The optional server has had only light testing on a live project.** Google sign-in has been used on a phone, and signed-out requests are refused; the whole account, sync and delete flow has not been tested end to end. **The PIN log-in does not prove she owns the phone number**: that needs an SMS code. See [docs/server-setup.md §6](docs/server-setup.md).
 * The **interviews and the pilot** described in the pitch are plans and hypotheses. They are not results.
 
 ---

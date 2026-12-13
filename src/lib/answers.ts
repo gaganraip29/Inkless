@@ -244,7 +244,7 @@ export interface LedgerDraft {
   settles: string | null;
   raw_text: string;
   language: ScreenLang;
-  /** Personal expenses: who it was paid to ("Ramesh"), kept with the expense. */
+  /** Income diary: who it was paid to ("Ramesh"), kept with the expense. */
   note?: string;
   /** An expense name in English, when the AI gave one. */
   label_en?: string;
