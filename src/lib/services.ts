@@ -6,7 +6,11 @@ import type { ScreenLang } from "./types";
 import { southernScript } from "./langs";
 import type { PhraseFn } from "./phrases";
 
+/** One thing taken on credit, in her words; a price only if she said it. */
+export interface ShopItem { name: string; qty: number | null; amount: number | null }
+
 export interface ServiceRow {
+  items?: ShopItem[]; // shop: what was taken
   name: string;
   charged: number | null;
   received: number | null;
@@ -20,8 +24,10 @@ export interface ServiceBatch {
   rows: ServiceRow[];
   /** Credit book (udhaar): "price" is credit she gave, "received" is what came back. Read back as udhaar. */
   credit?: boolean;
-  /** What was taken on credit ("rice"), said in the read-back only. */
+  /** What was taken on credit ("2 cookies, 2 teas"), said in the read-back. */
   item?: string;
+  /** The same as a list, saved with the record. */
+  items?: ShopItem[];
   /** The amount was not said: the next number she says goes in this column. */
   ask?: "charged" | "received";
 }
@@ -29,6 +35,7 @@ export interface ServiceJob extends ServiceRow {
   id: string;
   date: string;
   raw: string;
+  at?: string; // ISO time it was written (credit book)
 }
 
 export function validMoney(n: unknown): n is number {

@@ -1,9 +1,10 @@
-// Account: phone number + 6-digit PIN, and the cloud copy of the diary. Only shown when the build has a
+// Account: phone number + 6-digit PIN (or Google, on Android), and the cloud copy of the diary. Only shown when the build has a
 // Supabase project (cloud.ts). The diary on the phone always works without it.
 import { useEffect, useState } from "react";
 import { tr } from "../lib/i18n";
 import { deleteAccount, getSession, logout, maskPhone, onSession, pinAuth, type AuthError, type Session } from "../lib/cloud";
 import { forgetSync, lastSyncAt, syncNow, type SyncResult } from "../lib/sync";
+import { googleAvailable, signInWithGoogle } from "../native/google";
 import { Icon } from "./icons";
 
 type Tr6 = Parameters<typeof tr>[0];
@@ -29,6 +30,16 @@ const SYNC_ERR: Record<Exclude<SyncResult, { ok: true }>["reason"], Tr6> = {
   offline: ERR.network,
   server: ERR.server,
 };
+
+/** Google's "G", as its sign-in button rules ask. */
+const GoogleG = () => (
+  <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+  </svg>
+);
 
 /** Create an account or log in. */
 export function AccountForm({ onDone, startWith = "signup" }: { onDone: (s: Session) => void; startWith?: "signup" | "login" }) {
@@ -58,8 +69,28 @@ export function AccountForm({ onDone, startWith = "signup" }: { onDone: (s: Sess
     if (r.error === "exists") setMode("login");
   };
 
+  const google = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr("");
+    const r = await signInWithGoogle();
+    setBusy(false);
+    if (r.ok) { onDone(r.session); return; }
+    if (r.error === "cancelled") setErr(tr({ en: "Google sign-in was not finished. Try again.", hi: "Google login poora nahi hua. Dobara koshish kijiye.", mr: "Google लॉग इन पूर्ण झाले नाही. पुन्हा प्रयत्न करा.", kn: "Google ಲಾಗಿನ್ ಪೂರ್ಣವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", ta: "Google உள்நுழைவு முடியவில்லை. மீண்டும் முயலுங்கள்.", te: "Google లాగిన్ పూర్తి కాలేదు. మళ్ళీ ప్రయత్నించండి." }));
+    else if (r.error === "no_account") setErr(tr({ en: "Add a Google account to this phone, then try again.", hi: "Is phone mein Google account jodiye, phir koshish kijiye.", mr: "या फोनवर Google खाते जोडा, मग पुन्हा प्रयत्न करा.", kn: "ಈ ಫೋನಿಗೆ Google ಖಾತೆ ಸೇರಿಸಿ, ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", ta: "இந்த போனில் Google கணக்கைச் சேர்த்து, மீண்டும் முயலுங்கள்.", te: "ఈ ఫోన్‌లో Google ఖాతా జోడించి, మళ్ళీ ప్రయత్నించండి." }));
+    else setErr(tr(ERR[r.error]));
+  };
+
   return (
     <form className="v4-account-form" onSubmit={(e) => { e.preventDefault(); void go(); }} data-testid="account-form">
+      {googleAvailable() && (
+        <>
+          <button type="button" className="v4-btn block" onClick={() => void google()} disabled={busy} data-testid="acct-google">
+            <GoogleG />{tr({ en: "Continue with Google", hi: "Google se aage badhiye", mr: "Google ने पुढे जा", kn: "Google ಮೂಲಕ ಮುಂದುವರಿಯಿರಿ", ta: "Google மூலம் தொடரவும்", te: "Google తో కొనసాగండి" })}
+          </button>
+          <p className="v4-fine" style={{ textAlign: "center" }}>{tr({ en: "or use your phone number", hi: "ya apna phone number likhiye", mr: "किंवा तुमचा फोन नंबर वापरा", kn: "ಅಥವಾ ನಿಮ್ಮ ಫೋನ್ ನಂಬರ್ ಬಳಸಿ", ta: "அல்லது உங்கள் போன் எண்ணைப் பயன்படுத்தவும்", te: "లేదా మీ ఫోన్ నంబర్ వాడండి" })}</p>
+        </>
+      )}
       <div className="v4-seg" role="tablist">
         <button type="button" role="tab" aria-selected={signup} className={signup ? "on" : ""} onClick={() => { setMode("signup"); setErr(""); }} data-testid="acct-signup">
           {tr({ en: "New account", hi: "Naya account", mr: "नवीन खाते", kn: "ಹೊಸ ಖಾತೆ", ta: "புதிய கணக்கு", te: "కొత్త ఖాతా" })}</button>
@@ -122,7 +153,7 @@ export function AccountPage() {
             <div className="v4-row">
               <span className="kind-badge tone-in" style={{ width: 44, height: 44 }} aria-hidden="true"><Icon name="cloud" size={22} /></span>
               <span className="v4-row-main">
-                <span className="v4-row-title">{maskPhone(s.phone)}</span>
+                <span className="v4-row-title">{s.phone ? maskPhone(s.phone) : s.email ?? "Google"}</span>
                 <span className="v4-row-sub">{at ? `${tr({ en: "Last saved to cloud", hi: "Cloud mein aakhri save", mr: "शेवटचे क्लाउड जतन", kn: "ಕೊನೆಯ ಕ್ಲೌಡ್ ಉಳಿಕೆ", ta: "கடைசி கிளவுட் சேமிப்பு", te: "చివరి క్లౌడ్ సేవ్" })}: ${new Date(at).toLocaleString()}` : tr({ en: "Not saved to cloud yet", hi: "Abhi cloud mein save nahi", mr: "अजून क्लाउडवर जतन नाही", kn: "ಇನ್ನೂ ಕ್ಲೌಡ್‌ಗೆ ಉಳಿಸಿಲ್ಲ", ta: "இன்னும் கிளவுடில் சேமிக்கவில்லை", te: "ఇంకా క్లౌడ్‌లో సేవ్ కాలేదు" })}</span>
               </span>
             </div>
@@ -132,7 +163,7 @@ export function AccountPage() {
             </div>
             {msg && <p className="v4-fine" role="status" data-testid="sync-msg">{msg}</p>}
           </section>
-          <p className="v4-fine">{tr({ en: "Your diary stays on this phone and works without internet. The cloud copy is kept in India, locked to your number: other users cannot see it.", hi: "Diary isi phone par rehti hai aur bina internet chalti hai. Cloud copy Bharat mein rehti hai, aapke number se bandh: doosre log nahi dekh sakte.", mr: "वही याच फोनवर राहते आणि इंटरनेटशिवाय चालते. क्लाउड प्रत भारतात असते, तुमच्या नंबरशी बांधलेली: इतर लोक पाहू शकत नाहीत.", kn: "ಡೈರಿ ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತದೆ, ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಕ್ಲೌಡ್ ಪ್ರತಿ ಭಾರತದಲ್ಲಿದೆ, ನಿಮ್ಮ ನಂಬರಿಗೆ ಮಾತ್ರ: ಬೇರೆಯವರು ನೋಡಲಾಗದು.", ta: "டைரி இந்த போனிலேயே இருக்கும், இணையம் இல்லாமல் வேலை செய்யும். கிளவுட் நகல் இந்தியாவில் உள்ளது, உங்கள் எண்ணுக்கு மட்டும்: மற்றவர்கள் பார்க்க முடியாது.", te: "డైరీ ఈ ఫోన్‌లోనే ఉంటుంది, ఇంటర్నెట్ లేకుండా పని చేస్తుంది. క్లౌడ్ కాపీ భారతదేశంలో ఉంటుంది, మీ నంబర్‌కే: ఇతరులు చూడలేరు." })}</p>
+          <p className="v4-fine">{s.phone ? tr({ en: "Your diary stays on this phone and works without internet. The cloud copy is kept in India, locked to your number: other users cannot see it.", hi: "Diary isi phone par rehti hai aur bina internet chalti hai. Cloud copy Bharat mein rehti hai, aapke number se bandh: doosre log nahi dekh sakte.", mr: "वही याच फोनवर राहते आणि इंटरनेटशिवाय चालते. क्लाउड प्रत भारतात असते, तुमच्या नंबरशी बांधलेली: इतर लोक पाहू शकत नाहीत.", kn: "ಡೈರಿ ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತದೆ, ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಕ್ಲೌಡ್ ಪ್ರತಿ ಭಾರತದಲ್ಲಿದೆ, ನಿಮ್ಮ ನಂಬರಿಗೆ ಮಾತ್ರ: ಬೇರೆಯವರು ನೋಡಲಾಗದು.", ta: "டைரி இந்த போனிலேயே இருக்கும், இணையம் இல்லாமல் வேலை செய்யும். கிளவுட் நகல் இந்தியாவில் உள்ளது, உங்கள் எண்ணுக்கு மட்டும்: மற்றவர்கள் பார்க்க முடியாது.", te: "డైరీ ఈ ఫోన్‌లోనే ఉంటుంది, ఇంటర్నెట్ లేకుండా పని చేస్తుంది. క్లౌడ్ కాపీ భారతదేశంలో ఉంటుంది, మీ నంబర్‌కే: ఇతరులు చూడలేరు." }) : tr({ en: "Your diary stays on this phone and works without internet. The cloud copy is kept in India, locked to your Google account: other users cannot see it.", hi: "Diary isi phone par rehti hai aur bina internet chalti hai. Cloud copy Bharat mein rehti hai, aapke Google account se bandh: doosre log nahi dekh sakte.", mr: "वही याच फोनवर राहते आणि इंटरनेटशिवाय चालते. क्लाउड प्रत भारतात असते, तुमच्या Google खात्याशी बांधलेली: इतरांना दिसत नाही.", kn: "ಡೈರಿ ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತದೆ ಮತ್ತು ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಕ್ಲೌಡ್ ಪ್ರತಿ ಭಾರತದಲ್ಲಿದೆ, ನಿಮ್ಮ Google ಖಾತೆಗೆ ಲಾಕ್ ಆಗಿದೆ: ಬೇರೆಯವರು ನೋಡಲಾರರು.", ta: "டைரி இந்த போனிலேயே இருக்கும், இணையம் இல்லாமலும் இயங்கும். கிளவுட் நகல் இந்தியாவில் உள்ளது, உங்கள் Google கணக்குடன் பூட்டப்பட்டது: மற்றவர்கள் பார்க்க முடியாது.", te: "డైరీ ఈ ఫోన్‌లోనే ఉంటుంది, ఇంటర్నెట్ లేకుండా పనిచేస్తుంది. క్లౌడ్ కాపీ భారత్‌లో ఉంటుంది, మీ Google ఖాతాకు లాక్ చేయబడింది: ఇతరులు చూడలేరు." })}</p>
           <details className="v4-fold">
             <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="trash" size={19} /></span>{tr({ en: "Delete my account", hi: "Mera account mitao", mr: "माझे खाते पुसा", kn: "ನನ್ನ ಖಾತೆ ಅಳಿಸಿ", ta: "என் கணக்கை நீக்கு", te: "నా ఖాతా తొలగించు" })}<Icon name="down" className="chev" /></summary>
             <div className="v4-fold-body">

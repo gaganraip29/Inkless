@@ -23,7 +23,7 @@ export type EntryType = "work" | "leave" | "advance" | "extra";
 export interface Worker {
   id: string;
   name: string;
-  language: Lang; // spoken language (speech in and voice replies)
+  language: ScreenLang; // spoken language (speech in and voice replies)
   screen_language?: ScreenLang; // what the screen shows; missing on installs from before v2
   /** The picker's choice when it is a screen-only language (then screen_language is "en", the fallback). */
   ui_choice?: UiChoice;
@@ -82,10 +82,11 @@ export interface Household {
 export interface LedgerEntry {
   id: string;
   party_id: string;
-  kind: "obligation" | "payment_out";
+  kind: "obligation" | "payment_out" | "payment_in"; // payment_in: money that came to her (Personal expenses)
   amount: number; // whole rupees
   date: string; // YYYY-MM-DD
-  label: string; // e.g. "advance" when she said "advance dena hai"; "" otherwise
+  label: string; // "advance" when she said "advance dena hai"; an expense: what it was for, in her words ("spend" = not said)
+  label_en?: string; // that expense name in English, when the AI gave one
   note: string;
   settles: string | null;
   raw_text: string; // her words, never edited
@@ -143,6 +144,7 @@ export interface SalaryPayment {
   date: string; // YYYY-MM-DD it was received
   amount: number; // whole rupees
   note: string;
+  raw_text?: string; // her words, when it was saved by voice or typing
   created_at: string;
   deleted?: boolean;
   history?: PaymentVersion[];

@@ -6,6 +6,10 @@ import type { ExtraLang, Lang, ScreenLang, UiChoice } from "./types";
 import { EXTRA_LANGS, getExtra, isExtraLang } from "./extraLang";
 
 export const SPOKEN_LANGS: Lang[] = ["hi", "mr", "kn", "ta", "te"];
+/** What she can pick as "I mostly speak": the five Indian languages, and English. */
+export const MOSTLY_SPOKEN: ScreenLang[] = [...SPOKEN_LANGS, "en"];
+/** Records and Hindi/Marathi-only phrases need one of the five: for an English speaker that is Hindi, as before. */
+export const homeLang = (l: ScreenLang): Lang => (l === "en" ? "hi" : l);
 export const SCREEN_LANGS: ScreenLang[] = ["en", "hi", "mr", "kn", "ta", "te"];
 /** Everything the language picker offers, in the order shown. */
 export const UI_CHOICES: UiChoice[] = [...SCREEN_LANGS, ...EXTRA_LANGS];

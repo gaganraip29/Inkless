@@ -40,7 +40,7 @@ function has(n: string, words: string[], whole = false): boolean {
 const cap = (s: string) => s.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
 /** The person: one she already has, else the words before "ne/ko/se/pe…", else the first Kannada/Tamil/Telugu word. */
-function nameIn(text: string, n: string, households: Household[], customers: { name: string }[]): { name: string; house: Household | null } | null {
+export function nameIn(text: string, n: string, households: Household[], customers: { name: string }[]): { name: string; house: Household | null } | null {
   const c = customers.find((x) => mentions(text, x.name));
   if (c) return { name: c.name, house: null };
   const hit = findParty(text, households);
@@ -97,4 +97,19 @@ export function creditRule(text: string, households: Household[], customers: { n
   if (has(k, TOOK) && !self && !mine && !/(^|\s)(se|से|कडून)(\s|$)/.test(k)) return step(amount, null);
   if (customers.some((c) => c.name === who.name) && !self && (has(k, CAME) || has(k, GAVE))) return step(null, amount);
   return null;
+}
+
+// "सुरेश का 200 रुपये हो गया", "Suresh ka 200 ho gaya": the shopkeeper's way of saying his things came to that much.
+const CAME_TO = /हो ग(?:या|ए|ये|ई)|हुआ|हुए|झाले|झाला|\bho gay[aei]\b|\bhu[ae]\b|ಆಯ್ತು|ಆಯಿತು|ஆச்சு|ஆகியது|అయింది/i;
+/** Words that make it a payment or her own spending instead. */
+const NOT_A_BILL = /जमा|चुक|मिल|दिया|दिए|खर्च|पेमेंट|क्लियर|\b(jama|chuka|mila|mile|diya|diye|kharch\w*|paid|payment|received|clear)\b|ಕೊಟ್ಟ|ಜಮಾ|ಖರ್ಚ|கொடுத்த|ఇచ్చ/i;
+
+/** A customer's bill said as "it came to N": they owe it. Shop profile only. */
+export function billRule(text: string, households: Household[], customers: { name: string }[], today: Date): Extract<Step, { kind: "credit" }> | null {
+  if (isQuestion(text) || !CAME_TO.test(text) || NOT_A_BILL.test(text)) return null;
+  const n = normalize(text);
+  const amount = amountOf(text, today);
+  if (!amount || new Set(n.match(/\d+/g) ?? []).size > 1) return null;
+  const who = nameIn(text, n, households, customers);
+  return who ? { kind: "credit", name: who.name, charged: amount, received: null, date: resolveDate(text, today).date, item: "", credit: true } : null;
 }

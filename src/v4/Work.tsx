@@ -15,7 +15,7 @@ import { iso, monthKey } from "../lib/dates";
 import { computePayday } from "../lib/payday";
 import { householdLabel } from "../lib/phrases";
 import { formatINR } from "../lib/numbers";
-import { categoriesOf, categoryOf, creditByCustomer, PARTY, SPEND_HEADS, spendPartyId, type Engine, type PartyKind } from "../lib/categories";
+import { categoriesOf, categoryOf, creditByCustomer, PARTY, SPEND_HEADS, spendPartyId, spendWhat, type Engine, type PartyKind } from "../lib/categories";
 import { tone, vibrate } from "../lib/speech";
 import { Avatar, Icon, type IconName } from "./icons";
 
@@ -206,8 +206,10 @@ export function SpendCard() {
         {spends.map((r) => (
           <li key={r.id}><div className="v4-row">
             <span className="v4-row-main">
-              <span className="v4-row-title">{nameOf(r.party_id)}</span>
-              {r.note && <span className="v4-row-sub">{r.note}</span>}
+              <span className="v4-row-title">{spendWhat(r) || nameOf(r.party_id)}</span>
+              {(r.note || (getUi() === "en" && r.label_en && r.label_en.toLowerCase() !== r.label.toLowerCase())) && (
+                <span className="v4-row-sub">{[getUi() === "en" && r.label_en?.toLowerCase() !== r.label.toLowerCase() ? r.label_en : "", r.note].filter(Boolean).join(" · ")}</span>
+              )}
             </span>
             <span className="amt out">{inr(r.amount)}</span>
             <button className="v4-undo" onClick={() => void deleteLedger(r.id)} data-testid="spend-undo">{tr({ en: "Undo", hi: "Wapas lo", mr: "परत घ्या", kn: "ರದ್ದು", ta: "செயல்தவிர்", te: "రద్దు" })}</button>

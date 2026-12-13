@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Entry, Household, ScreenLang, Worker } from "../lib/types";
+import { homeLang } from "../lib/langs";
 import { tr, getUi } from "../lib/i18n";
 import { addEntries, deleteEntry, editEntry, entriesBetween, uid } from "../lib/db";
 import { moneyWords, type Engine } from "../lib/categories";
@@ -61,7 +62,8 @@ function heroSums(e: Engine, t: MoneyTotals): Sum[] {
   switch (e) {
     case "spend": return [
       { label: tr(SPENT_TODAY), amount: t.spentOn, tone: "spent", id: "hero-spent-today" },
-      { label: tr(SPENT_MONTH), amount: t.spent, tone: "spent", id: "hero-spent" }];
+      { label: tr(SPENT_MONTH), amount: t.spent, tone: "spent", id: "hero-spent" },
+      { label: tr(GOT_MONTH), amount: t.gotIn, tone: "got", id: "hero-got" }];
     case "jobs": return [{ label: tr(GOT_TODAY), amount: t.receivedOn, tone: "got", id: "hero-got-today" }, toGet];
     case "credit": return [toGet, t.tp.left > 0
       ? { label: tr(TO_PAY), amount: t.tp.left, tone: "pay", id: "hero-pay" }
@@ -154,7 +156,7 @@ export function Today({ worker, households, mode, switchMode, submit, onAddJobs,
   const markDone = async (h: Household) => {
     const e: Entry = {
       id: uid(), household_id: h.id, date: today, type: "work", tasks: [...h.agreed_tasks], amount: 0, raw_text: "(marked done by tap)",
-      language: worker.language, confidence: 1, confirmed: true, created_at: new Date().toISOString(), source: "manual",
+      language: homeLang(worker.language), confidence: 1, confirmed: true, created_at: new Date().toISOString(), source: "manual",
     };
     await addEntries([e]);
     tone("saved");
@@ -217,6 +219,7 @@ export function Today({ worker, households, mode, switchMode, submit, onAddJobs,
         : e === "fees" ? <FeesCard key="fees" parties={fees} party={partyFor(worker, "fees")} />
           : e === "jobs" || e === "credit" ? <JobsCard key={e} engine={e} onAdd={onAddJobs} />
             : <SpendCard key="spend" />)}
+      {engines.includes("fees") && !engines.includes("spend") && <SpendCard />}
       {mode === "demo" && !engines.includes("salary") && salaryCard}
 
       {waiting.length > 0 && (

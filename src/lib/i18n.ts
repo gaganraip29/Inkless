@@ -35,7 +35,7 @@ export async function initUi(): Promise<void> {
 }
 
 /** Settles the screen language once the worker record is known (keeps what older installs showed). */
-export function resolveScreenLang(saved: ScreenLang | undefined, spoken: Lang): ScreenLang {
+export function resolveScreenLang(saved: ScreenLang | undefined, spoken: ScreenLang): ScreenLang {
   if (saved) return saved;
   const v = readCached();
   if (v === "native") return spoken;
@@ -83,7 +83,7 @@ export function screenLangLabel(): string {
   return ui === "en" ? "Screen language" : `${S.screenLang[ui]} · Language`;
 }
 
-export const SPOKEN_LANG_LABEL: Record<Lang, string> = { hi: "हिंदी / Hinglish", mr: "मराठी", kn: "ಕನ್ನಡ", ta: "தமிழ்", te: "తెలుగు" };
+export const SPOKEN_LANG_LABEL: Record<ScreenLang, string> = { hi: "हिंदी / Hinglish", mr: "मराठी", kn: "ಕನ್ನಡ", ta: "தமிழ்", te: "తెలుగు", en: "English" };
 
 type Tr = Record<ScreenLang, string>;
 const S = {

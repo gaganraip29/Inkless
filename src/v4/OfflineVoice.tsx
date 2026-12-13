@@ -3,7 +3,7 @@
 //     play from the phone offline instead of the phone's robotic voice.
 //  2. In the Android app: download the phone's own offline voice and offline speech-recognition language packs.
 import { useEffect, useRef, useState } from "react";
-import type { Household, Lang, ScreenLang } from "../lib/types";
+import type { Household, ScreenLang } from "../lib/types";
 import { LANG_NAME_NATIVE, SPOKEN_LANGS } from "../lib/langs";
 import { tr } from "../lib/i18n";
 import { fixedSentences } from "../lib/offlinevoice";
@@ -29,7 +29,7 @@ export function hasOfflineVoice(voices: PhoneVoice[], l: ScreenLang): boolean {
   return ok(l) || (l === "mr" && ok("hi"));
 }
 
-export function OfflineVoice({ households, language }: { households: Household[]; language: Lang }) {
+export function OfflineVoice({ households, language }: { households: Household[]; language: ScreenLang }) {
   const [lang, setLang] = useState<ScreenLang>(language);
   const [keys, setKeys] = useState<Keys | null>(null);
   const [need, setNeed] = useState<{ total: number; missing: string[]; rupees: number } | null>(null);

@@ -9,7 +9,7 @@ import { iso, monthKey } from "../lib/dates";
 import { nameKey } from "../lib/services";
 import { Icon, KindBadge } from "./icons";
 
-const BADGE: Record<RecordKind, string> = { work: "work", leave: "leave", advance_in: "advance", extra: "extra", salary_in: "salary", to_pay: "to_pay", paid: "paid", job: "job" };
+const BADGE: Record<RecordKind, string> = { work: "work", leave: "leave", advance_in: "advance", extra: "extra", salary_in: "salary", to_pay: "to_pay", paid: "paid", job: "job", money_in: "salary" };
 
 /** Every entry, newest first, grouped by day; search, quick filters, and one entry's full details. */
 export function RecordsPage({ query }: { query: Record<string, string> }) {

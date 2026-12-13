@@ -13,7 +13,7 @@ export const credit = {
   took(name: string, amount: number, item: string, lang: L): PhraseFn {
     return reply((l, sp) => {
       const a = rs(amount, l, sp), it = item ? ` (${item})` : "";
-      return { en: `${name} took ${a} on credit${it} — shall I save it?`, hi: sp ? `${name} ने ${a} उधार लिए${it}, लिख दूँ?` : `${name} ne ${a} udhaar liya${it} — likh doon?`, mr: `${name} यांनी ${a} उधार घेतले${it}, लिहू का?`, kn: `${name} ${a} ಸಾಲ ತೆಗೆದುಕೊಂಡರು${it}, ಬರೆಯಲಾ?`, ta: `${name} ${a} கடன் வாங்கினார்${it}, எழுதட்டுமா?`, te: `${name} ${a} అప్పు తీసుకున్నారు${it}, రాయనా?` }[l];
+      return { en: `${name} took ${a}${it} — shall I save it?`, hi: sp ? `${name} ने ${a} का सामान लिया${it}, लिख दूँ?` : `${name} ne ${a} ka saaman liya${it} — likh doon?`, mr: `${name} यांनी ${a} चे सामान घेतले${it}, लिहू का?`, kn: `${name} ${a} ಸಾಮಾನು ತೆಗೆದುಕೊಂಡರು${it}, ಬರೆಯಲಾ?`, ta: `${name} ${a} பொருள் வாங்கினார்${it}, எழுதட்டுமா?`, te: `${name} ${a} సామాను తీసుకున్నారు${it}, రాయనా?` }[l];
     }, lang);
   },
   /** "Ramesh se ₹200 mile — likh doon?" (a customer paying, or paying back) */
@@ -22,6 +22,49 @@ export const credit = {
       const a = rs(amount, l, sp);
       return { en: `${name} paid you ${a} — shall I save it?`, hi: sp ? `${name} से ${a} मिले, लिख दूँ?` : `${name} se ${a} mile — likh doon?`, mr: `${name} यांच्याकडून ${a} मिळाले, लिहू का?`, kn: `${name} ಅವರಿಂದ ${a} ಸಿಕ್ಕಿತು, ಬರೆಯಲಾ?`, ta: `${name} இடமிருந்து ${a} கிடைத்தது, எழுதட்டுமா?`, te: `${name} నుండి ${a} వచ్చింది, రాయనా?` }[l];
     }, lang);
+  },
+  /** "Ramesh owes ₹70 for 2 cookies, 2 teas, taken at 3:40 pm." */
+  tab(name: string, left: number, lines: { what: string; amount: number; left: number; when: string }[], lang: L): PhraseFn {
+    return reply((l, sp) => {
+      const tot = rs(left, l, sp);
+      const shown = lines.slice(-3), more = lines.length - shown.length;
+      const list = shown.map((x) => `${x.what ? `${x.what} ` : ""}${rs(x.amount, l, sp)}${x.left < x.amount ? ` (${rs(x.left, l, sp)})` : ""}${x.when ? `, ${x.when}` : ""}`).join("; ") + (more > 0 ? ` +${more}` : "");
+      if (left <= 0) return { en: `${name} owes you nothing now.`, hi: sp ? `${name} से कुछ लेना बाकी नहीं।` : `${name} se kuch lena baaki nahi.`, mr: `${name} यांच्याकडून काही येणे नाही.`, kn: `${name} ಏನೂ ಕೊಡಬೇಕಿಲ್ಲ.`, ta: `${name} எதுவும் தர வேண்டியதில்லை.`, te: `${name} ఏమీ ఇవ్వాల్సింది లేదు.` }[l];
+      const one = lines.length === 1 && lines[0].left === lines[0].amount && lines[0].what;
+      return {
+        en: one ? `${name} owes ${tot} for ${lines[0].what}${lines[0].when ? `, taken at ${lines[0].when}` : ""}.` : `${name} owes ${tot}: ${list}.`,
+        hi: sp ? `${name} से ${tot} लेने हैं: ${list}।` : `${name} se ${tot} lene hain: ${list}.`,
+        mr: `${name} यांच्याकडून ${tot} येणे: ${list}.`,
+        kn: `${name} ${tot} ಕೊಡಬೇಕು: ${list}.`,
+        ta: `${name} ${tot} தர வேண்டும்: ${list}.`,
+        te: `${name} ${tot} ఇవ్వాలి: ${list}.`,
+      }[l];
+    }, lang);
+  },
+  /** "What did Abhishek take?": the things only, no money. */
+  tookItems(name: string, list: string, lang: L): PhraseFn {
+    return reply((l, sp) => ({ en: `${name} took ${list}.`, hi: sp ? `${name} ने ${list} लिया।` : `${name} ne ${list} liya.`, mr: `${name} यांनी ${list} घेतले.`, kn: `${name} ತೆಗೆದುಕೊಂಡದ್ದು: ${list}.`, ta: `${name} வாங்கியது: ${list}.`, te: `${name} తీసుకున్నవి: ${list}.` }[l]), lang);
+  },
+  /** "How much did Abhishek take / owe?": the whole amount only. */
+  total(name: string, amount: number, owes: boolean, lang: L): PhraseFn {
+    return reply((l, sp) => {
+      const a = rs(amount, l, sp);
+      return owes
+        ? { en: `${name} owes ${a}.`, hi: sp ? `${name} से ${a} लेने हैं।` : `${name} se ${a} lene hain.`, mr: `${name} यांच्याकडून ${a} येणे.`, kn: `${name} ${a} ಕೊಡಬೇಕು.`, ta: `${name} ${a} தர வேண்டும்.`, te: `${name} ${a} ఇవ్వాలి.` }[l]
+        : { en: `${name} took ${a} in all.`, hi: sp ? `${name} ने कुल ${a} का सामान लिया।` : `${name} ne kul ${a} ka saaman liya.`, mr: `${name} यांनी एकूण ${a} चे सामान घेतले.`, kn: `${name} ಒಟ್ಟು ${a} ಸಾಮಾನು ತೆಗೆದುಕೊಂಡರು.`, ta: `${name} மொத்தம் ${a} வாங்கினார்.`, te: `${name} మొత్తం ${a} తీసుకున్నారు.` }[l];
+    }, lang);
+  },
+  /** One thing's price; when none was said for it, the bill it was part of. */
+  itemPrice(name: string, item: string, amount: number | null, bill: number, lang: L): PhraseFn {
+    return reply((l, sp) => {
+      const a = rs(amount ?? bill, l, sp);
+      return amount != null
+        ? { en: `${name}'s ${item}: ${a}.`, hi: sp ? `${name} का ${item}: ${a}।` : `${name} ka ${item}: ${a}.`, mr: `${name} यांचे ${item}: ${a}.`, kn: `${name} ಅವರ ${item}: ${a}.`, ta: `${name} அவர்களின் ${item}: ${a}.`, te: `${name} గారి ${item}: ${a}.` }[l]
+        : { en: `No separate price was said for ${item}. It was in a ${a} bill.`, hi: sp ? `${item} का अलग दाम नहीं बताया था। वह ${a} के हिसाब में था।` : `${item} ka alag daam nahi bataya tha. Woh ${a} ke hisaab mein tha.`, mr: `${item} ची वेगळी किंमत सांगितली नव्हती. ते ${a} च्या हिशोबात होते.`, kn: `${item} ಗೆ ಬೇರೆ ಬೆಲೆ ಹೇಳಿಲ್ಲ. ಅದು ${a} ಲೆಕ್ಕದಲ್ಲಿತ್ತು.`, ta: `${item} தனி விலை சொல்லவில்லை. அது ${a} கணக்கில் இருந்தது.`, te: `${item} కి విడిగా ధర చెప్పలేదు. అది ${a} లెక్కలో ఉంది.` }[l];
+    }, lang);
+  },
+  notTaken(name: string, thing: string, lang: L): PhraseFn {
+    return reply((l, sp) => ({ en: `${name} has not taken ${thing}.`, hi: sp ? `${name} ने ${thing} नहीं लिया।` : `${name} ne ${thing} nahi liya.`, mr: `${name} यांनी ${thing} घेतले नाही.`, kn: `${name} ${thing} ತೆಗೆದುಕೊಂಡಿಲ್ಲ.`, ta: `${name} ${thing} வாங்கவில்லை.`, te: `${name} ${thing} తీసుకోలేదు.` }[l]), lang);
   },
   /** "Kisne liya?" */
   who(lang: L): PhraseFn {

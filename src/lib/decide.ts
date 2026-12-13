@@ -16,6 +16,8 @@ import type { Keys } from "./upgrades";
 const QUESTION = /\?|(^|[^\p{L}])(kya|kyaa|kitna|kitne|kitni|kab|kaun|kis|kisne|kisko|kiska|kiske|kahan|kaise|kyun|kyon|batao|bataiye|bolo|did|does|how|what|who|whom|when|why|which|is it|was it|right)(?=$|[^\p{L}])|क्या|कितन|कब|कौन|किस|कहाँ|कहां|कैसे|क्यों|बताओ|बताइए|किती|कधी|कोण|कुठे|का\s*$|ಎಷ್ಟು|ಏನು|ಯಾರು|ಯಾವಾಗ|ಎಲ್ಲಿ|ಹೇಗೆ|ಯಾಕೆ|ಆ\s*$|ಅಲ್ವಾ|ಅಲ್ಲವಾ|ಎವ್ವಳವು|எவ்வளவு|என்ன|யார்|எப்போ|ஏன்|ஆ\s*$|இல்லையா|ఎంత|ఏమి|ఎవరు|ఎప్పుడు|ఎందుకు|కదా|ఆ\s*$/iu;
 const TAG = /(^|[\s,])(na|naa|ना|ನಾ|ನ)\s*[.?!।]*\s*$/iu;
 
+const REMARK = /(^|[^\p{L}\p{M}])(tha|thi|lekin|magar|but|already|pehle|था|थी|थे|लेकिन|पहले|ही|तो)($|[^\p{L}\p{M}])|ಈಗಾಗಲೇ|ஏற்கனவே|ఇప్పటికే/iu;
+
 /** What this person owes or is owed now, in every form the diary shows (for "she is only confirming it"). */
 function balancesOf(text: string, d: Diary, today: Date): number[] {
   const out: number[] = [];
@@ -45,7 +47,8 @@ export function statesNewMoney(text: string, d: Diary, today: Date): boolean {
   if (!amounts.length || QUESTION.test(text) || TAG.test(text)) return false;
   const h = findParty(text, d.households);
   const who = h ? { householdId: h.id } : { name: creditByCustomer(d.jobs).find((c) => mentions(text, c.name))?.name ?? null };
-  if (amounts.some((a) => savedToday(d, today, who, a).length)) return false; // talking about today's money
+  // The same amount said again is new money, unless she is only remarking on what is written.
+  if (amounts.some((a) => savedToday(d, today, who, a, text).length)) return !REMARK.test(text);
   const bal = balancesOf(text, d, today);
   if (amounts.some((a) => bal.includes(a))) return false; // confirming what the diary shows
   return true;

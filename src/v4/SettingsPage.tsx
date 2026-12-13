@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { LANG_NAME_EN, SCREEN_LANGS, SPOKEN_LANGS } from "../lib/langs";
-import type { Household, Lang, ScreenLang, Worker } from "../lib/types";
+import { LANG_NAME_EN, MOSTLY_SPOKEN, SCREEN_LANGS, SPOKEN_LANGS } from "../lib/langs";
+import type { Household, ScreenLang, Worker } from "../lib/types";
 import {
   exportAll, getMeta, parseBackup, planRestore, removeDemo, resetAll, restoreBackup, saveWorker, setMeta,
   type Backup, type RestorePlan,
@@ -71,7 +71,7 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
       keyRef.current?.focus();
     }
   };
-  const setLang = async (language: Lang) => {
+  const setLang = async (language: ScreenLang) => {
     const w = { ...worker, language };
     await saveWorker(w);
     onWorker(w);
@@ -190,7 +190,7 @@ export function SettingsPage({ worker, households, onWorker, screen, onScreen, o
         </div>
         <div className="field">{tr({ en: "I mostly speak", hi: "Main zyaadatar bolti hoon", mr: "मी बहुतेक बोलते", kn: "ನಾನು ಹೆಚ್ಚಾಗಿ ಮಾತಾಡುವುದು", ta: "நான் பெரும்பாலும் பேசுவது", te: "నేను ఎక్కువగా మాట్లాడేది" })}
           <div className="v4-seg v4-seg-wrap">
-            {SPOKEN_LANGS.map((l) => (
+            {MOSTLY_SPOKEN.map((l) => (
               <button key={l} className={worker.language === l ? "on" : ""} aria-pressed={worker.language === l} onClick={() => void setLang(l)} data-testid={`set-spoken-${l}`}>{SPOKEN_LANG_LABEL[l]}</button>
             ))}
           </div>

@@ -31,7 +31,7 @@ export function Money({ query, worker }: { query: Record<string, string>; worker
   const month = period || thisMonth; // monthly money is worked out per month
   const ml = monthLabelUi(month, l);
   // the same totals Today's hero shows (totals.ts)
-  const { salaryRows, feeRows, customers, toGet, received, spendRows, spent, po, tp } = moneyTotals(data, engines, period);
+  const { salaryRows, feeRows, customers, toGet, received, spendRows, spent, po, tp, gotIn } = moneyTotals(data, engines, period);
   const owedBy = [...new Set(tp.items.filter((s) => s.left > 0).map((s) => s.o.party_id))].filter((id) => !id.startsWith("spend-"));
   const spendOnly = engines.every((e) => e === "spend");
   const hero = primary === "spend" ? { label: moneyWords("spend").toGet, amount: spent, tone: "out" } : { label: moneyWords(primary).toGet, amount: toGet, tone: "owed" };
@@ -77,6 +77,16 @@ export function Money({ query, worker }: { query: Record<string, string>; worker
         <p className="v4-hero-label">{tr(hero.label)}</p>
         <p className="v4-hero-amt" data-testid="ov-to-get">{inr(hero.amount)}</p>
       </section>
+
+      {spendOnly && (
+        <div className="v4-tiles two" style={{ marginTop: 14 }}>
+          <a className="v4-tile" href={recordsHref({ dir: "in", period })} data-testid="ov-got-in">
+            <KindBadge kind="in" size={34} />
+            <span className="v4-tile-label">{tr(moneyWords("salary").got)}</span>
+            <span className="v4-tile-amt amt in">{inr(gotIn)}</span>
+          </a>
+        </div>
+      )}
 
       {!spendOnly && (
         <div className="v4-tiles two" style={{ marginTop: 14 }}>

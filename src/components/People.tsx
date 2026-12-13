@@ -9,6 +9,8 @@ import { advancesIn, openObligations, paidOut, toPay } from "../lib/ledger";
 import { computePayday } from "../lib/payday";
 import { iso, monthKey } from "../lib/dates";
 import { nameKey, copy } from "../lib/services";
+import { cleanItems, whenText } from "../lib/shopItems";
+import type { ServiceJob } from "../lib/services";
 import { HouseholdPage } from "./HouseholdPage";
 import { AddHouseForm } from "./Home";
 import { DirPill, Figure, fmtDate } from "./ui";
@@ -192,6 +194,51 @@ export function MoneyOut({ h }: { h: Household }) {
   );
 }
 
+/** A shop customer's slate: each thing with its price ("-" when none was said), when, and what is still owed. */
+function ShopList({ rows }: { rows: ServiceJob[] }) {
+  const today = iso(new Date());
+  const sorted = [...rows].sort((a, b) => (b.date + (b.at ?? "")).localeCompare(a.date + (a.at ?? "")));
+  const taken = rows.reduce((a, j) => a + (j.charged ?? 0), 0), paid = rows.reduce((a, j) => a + (j.received ?? 0), 0);
+  const money = (n: number) => `₹${formatINR(n)}`;
+  const word = {
+    item: tr({ en: "Item", hi: "Saaman", mr: "वस्तू", kn: "ವಸ್ತು", ta: "பொருள்", te: "వస్తువు" }),
+    price: tr({ en: "Price", hi: "Daam", mr: "किंमत", kn: "ಬೆಲೆ", ta: "விலை", te: "ధర" }),
+    qty: tr({ en: "Qty", hi: "Kitna", mr: "नग", kn: "ಸಂಖ್ಯೆ", ta: "எண்", te: "సంఖ్య" }),
+    bill: tr({ en: "Bill", hi: "Bill", mr: "बिल", kn: "ಬಿಲ್", ta: "பில்", te: "బిల్లు" }),
+    paid: tr({ en: "Paid", hi: "Diye", mr: "दिले", kn: "ಕೊಟ್ಟರು", ta: "கொடுத்தார்", te: "ఇచ్చారు" }),
+    owes: tr({ en: "Still owes", hi: "Baaki", mr: "बाकी", kn: "ಬಾಕಿ", ta: "பாக்கி", te: "బాకీ" }),
+    taken: tr({ en: "Taken", hi: "Liya", mr: "घेतले", kn: "ತೆಗೆದುಕೊಂಡದ್ದು", ta: "வாங்கியது", te: "తీసుకున్నది" }),
+    credit: tr({ en: "On credit", hi: "Udhaar", mr: "उधारी", kn: "ಸಾಲ", ta: "கடன்", te: "అప్పు" }),
+  };
+  return (
+    <div data-testid="shop-items">
+      <div className="v4-card">
+        <div className="v4-row"><span className="v4-row-main">{word.taken}</span><span className="amt">{money(taken)}</span></div>
+        <div className="v4-row"><span className="v4-row-main">{word.paid}</span><span className="amt in">{money(paid)}</span></div>
+        <div className="v4-row"><span className="v4-row-main"><strong>{word.owes}</strong></span><span className="amt owed" data-testid="shop-owes">{money(Math.max(0, taken - paid))}</span></div>
+      </div>
+      {sorted.map((j) => j.charged ? (
+        <div className="v4-card" key={j.id} data-testid="shop-bill">
+          <p className="v4-row-sub">{whenText(j, today)}</p>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr><th style={{ textAlign: "left" }}>{word.item}</th><th style={{ textAlign: "center" }}>{word.qty}</th><th style={{ textAlign: "right" }}>{word.price}</th></tr></thead>
+            <tbody>
+              {(j.items?.length ? cleanItems(j.items) : [{ name: word.credit, qty: null, amount: null }]).map((i, n) => (
+                <tr key={n}><td style={{ padding: "6px 0" }}>{i.name}</td><td style={{ textAlign: "center" }}>{i.qty ?? "-"}</td><td style={{ textAlign: "right" }}>{i.amount != null ? money(i.amount) : "-"}</td></tr>
+              ))}
+            </tbody>
+            <tfoot><tr style={{ borderTop: "1px solid var(--line, #ddd)" }}><th style={{ textAlign: "left", paddingTop: 6 }} colSpan={2}>{word.bill}</th><th style={{ textAlign: "right", paddingTop: 6 }}>{money(j.charged)}</th></tr></tfoot>
+          </table>
+        </div>
+      ) : (
+        <div className="v4-card" key={j.id}>
+          <div className="v4-row"><span className="v4-row-main"><span className="v4-row-title">{word.paid}</span><span className="v4-row-sub">{whenText(j, today)}</span></span><span className="amt in">{money(j.received ?? 0)}</span></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function JobDetail({ jobKey }: { jobKey: string }) {
   const l = getUi();
   const services = useLiveQuery(() => db.services.toArray(), [], []);
@@ -199,12 +246,21 @@ export function JobDetail({ jobKey }: { jobKey: string }) {
   if (!rows.length) return <p className="card">{tr({ en: "No jobs saved with this name.", hi: "Is naam se koi kaam nahi.", mr: "या नावाने काम नाही.", kn: "ಈ ಹೆಸರಿನಲ್ಲಿ ಯಾವ ಕೆಲಸವೂ ಉಳಿಸಿಲ್ಲ.", ta: "இந்தப் பெயரில் எந்த வேலையும் சேமிக்கப்படவில்லை.", te: "ఈ పేరుతో ఏ పనీ సేవ్ కాలేదు." })}</p>;
   const received = rows.reduce((a, j) => a + (j.received ?? 0), 0);
   const charged = rows.filter((j) => j.charged != null).reduce((a, j) => a + (j.charged ?? 0), 0);
+  const shop = rows.some((j) => j.items?.length); // a shop customer whose things were written
   return (
     <div className="job-detail">
       <h1>{rows[0].name}</h1>
-      <p className="answer-headline" data-testid="job-received"><span className="hl-figure dir-text-in">₹{formatINR(received)}</span><span className="hl-rest"> · {copy.received[l]}{charged ? ` · ${copy.charged[l]} ₹${formatINR(charged)}` : ""}</span></p>
+      {!shop && <p className="answer-headline" data-testid="job-received"><span className="hl-figure dir-text-in">₹{formatINR(received)}</span><span className="hl-rest"> · {copy.received[l]}{charged ? ` · ${copy.charged[l]} ₹${formatINR(charged)}` : ""}</span></p>}
+      {shop ? <>
+        <ShopList rows={rows} />
+        <details className="v4-fold" data-testid="full-entries">
+          <summary>{tr({ en: "Full entries", hi: "Poori entries", mr: "सर्व नोंदी", kn: "ಎಲ್ಲಾ ನಮೂದುಗಳು", ta: "அனைத்துப் பதிவுகள்", te: "అన్ని నమోదులు" })}</summary>
+          <MoneyTable testid="job-table" model={jobsTable(rows, l, rows[0].name, { showJob: false })} />
+        </details>
+      </> : <>
       {/* plan.md T4: price, received and balance per job */}
       <MoneyTable testid="job-table" model={jobsTable(rows, l, rows[0].name, { showJob: false })} />
+      </>}
       <p><a href={recordsHref({ party: `job:${jobKey}` })}>{tr({ en: "View in records", hi: "Records mein dekho", mr: "नोंदींमध्ये पाहा", kn: "ದಾಖಲೆಗಳಲ್ಲಿ ನೋಡಿ", ta: "பதிவுகளில் பாருங்கள்", te: "రికార్డులలో చూడండి" })}</a></p>
     </div>
   );
