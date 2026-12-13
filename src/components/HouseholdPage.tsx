@@ -17,8 +17,6 @@ import { DOMESTIC } from "../vocab/domestic";
 import type { PlayOutcome } from "../lib/speech";
 import { TYPE_ICON } from "./DraftCard";
 
-export const APP_URL = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "https://gaganraip29.github.io/Inkless/";
-
 export function shiftMonth(month: string, n: number): string {
   const [y, m] = month.split("-").map(Number);
   return monthKey(new Date(y, m - 1 + n, 1));
@@ -45,7 +43,7 @@ export function HouseholdPage({ id, worker, households, say }: {
   const p = computePayday(h, inMonth, month, payments);
   const tm = termsFor(h, month);
   const el = empLang ?? h.employer_language;
-  const summary = employerSummary(worker, h, p, el, APP_URL);
+  const summary = employerSummary(worker, h, p, el);
   const sorted = [...inMonth].sort((a, b) => (a.date === b.date ? b.created_at.localeCompare(a.created_at) : b.date.localeCompare(a.date)));
   const note = (m: string) => { setFlash(m); setTimeout(() => setFlash(""), 2500); };
 

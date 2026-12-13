@@ -97,10 +97,10 @@ describe("salary payments (v2)", () => {
     expect(en).toContain("Amount due: ₹2,600");
     expect(en).toContain("Received ₹2,000. Still to get: ₹600.");
     expect(paydayPhrase(H, p, "hi").speech).toContain("बाकी 600 रुपये");
-    const s = employerSummary({ id: "w", name: "Sunita", language: "hi", created_at: "" }, H, p, "en", "https://example.org");
-    expect(s).toContain("Amount due: ₹2,600");
-    expect(s).toContain("Received: ₹2,000");
-    expect(s).toContain("Balance: ₹600");
+    const s = employerSummary({ id: "w", name: "Sunita", language: "hi", created_at: "" }, H, p, "en");
+    expect(s).toContain("Total for this month: ₹2,600");
+    expect(s).toContain("Already received: ₹2,000");
+    expect(s).toContain("Still to be paid: ₹600");
   });
 });
 
@@ -140,10 +140,22 @@ describe("pay terms per month (v2)", () => {
 describe("employer summary (FR-13)", () => {
   it("English summary matches the PRD example", () => {
     const p = computePayday(H, month(), "2026-11");
-    const s = employerSummary({ id: "w", name: "Sunita", language: "hi", created_at: "" }, H, p, "en", "https://example.org");
-    expect(s).toContain("Mera Hisaab · Sunita · November 2026 · Sharma household");
-    expect(s).toContain("Days worked: 27 · Leave: 3 (2 allowed) · Advance: 500 · Extra: 200");
-    expect(s).toContain("Amount due: ₹2,600");
-    expect(s).toContain("Recorded by voice on Sunita's phone, entry by entry.");
+    const s = employerSummary({ id: "w", name: "Sunita", language: "hi", created_at: "" }, H, p, "en");
+    expect(s).toBe([
+      "Namaste Sharma ji,", "", "Here is my work account for November 2026.", "",
+      "• Days I worked: 27", "• Days off: 3 (2 allowed)", "• Monthly salary: ₹3,000", "• Extra work: + ₹200",
+      "• Advance already taken: − ₹500", "• Cut for extra days off: − ₹100", "",
+      "Total for this month: ₹2,600", "Still to be paid: ₹2,600", "", "Thank you,", "Sunita",
+    ].join("\n"));
+  });
+  it("is written in the chosen language, with no web address", () => {
+    const p = computePayday(H, month(), "2026-11");
+    const start = { en: "Namaste", hi: "नमस्ते", mr: "नमस्कार", kn: "ನಮಸ್ಕಾರ", ta: "வணக்கம்", te: "నమస్తే" } as const;
+    for (const l of ["en", "hi", "mr", "kn", "ta", "te"] as const) {
+      const s = employerSummary({ id: "w", name: "", language: "hi", created_at: "" }, H, p, l);
+      expect(s, l).toContain(start[l]);
+      expect(s, l).toContain("₹2,600");
+      expect(s, l).not.toMatch(/localhost|http|undefined/);
+    }
   });
 });

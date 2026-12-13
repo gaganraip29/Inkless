@@ -14,7 +14,7 @@ import {
 } from "../lib/db";
 import { canPickContact, pickContactNumber, sendOnWhatsApp, showNumber, takeSendRequest, waNumber } from "../lib/whatsapp";
 import type { PlayOutcome } from "../lib/speech";
-import { APP_URL, EntryForm, PaymentForm, TermsForm, shiftMonth } from "../components/HouseholdPage";
+import { EntryForm, PaymentForm, TermsForm, shiftMonth } from "../components/HouseholdPage";
 import { Avatar, Icon, KindBadge } from "./icons";
 import { partyFor } from "./Work";
 import { enginesOf, PARTY, spendWhat } from "../lib/categories";
@@ -33,24 +33,29 @@ export function HousePage({ id, worker, households, say, collect = false }: { id
   const [addDate, setAddDate] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [terms, setTerms] = useState(false);
-  const [empLang, setEmpLang] = useState<EmployerLang | null>(null);
   const [flash, setFlash] = useState("");
-  const inMonth = useLiveQuery(() => householdMonthEntries(id, month), [id, month], []);
-  const payments = useLiveQuery(() => householdMonthPayments(id, month), [id, month], []);
+  // Each answer says whose month it is, so a message is never built from figures still loading (or another person's).
+  const of = `${id}|${month}`;
+  const entryRows = useLiveQuery(async () => ({ of, rows: await householdMonthEntries(id, month) }), [id, month]);
+  const paymentRows = useLiveQuery(async () => ({ of, rows: await householdMonthPayments(id, month) }), [id, month]);
+  const inMonth = entryRows?.rows ?? [];
+  const payments = paymentRows?.rows ?? [];
+  const loaded = entryRows?.of === of && paymentRows?.of === of;
   // Fees & rent: money she paid out under this name is listed too (so it can be deleted), and the person can go.
   const fees = enginesOf(worker).has("fees");
   const paidOut = useLiveQuery(async () => (await db.ledger.where("party_id").equals(id).toArray())
     .filter((r) => r.kind === "payment_out" && r.date.startsWith(month)).sort((a, b) => b.created_at.localeCompare(a.created_at)), [id, month], []);
   const [askRemove, setAskRemove] = useState(false);
-  // "Sharma ji ko WhatsApp karo" from the assistant: send as if she tapped the button, once.
+  // "Sharma ji ko WhatsApp karo" from the assistant: send as if she tapped the button, once. Checked after every
+  // render: she may already be on this page, and the figures arrive a moment after it opens.
   const sendRef = useRef<(() => void) | null>(null);
-  useEffect(() => { if (takeSendRequest(id)) setTimeout(() => sendRef.current?.(), 0); }, [id]);
+  useEffect(() => { if (h && loaded && takeSendRequest(id)) sendRef.current?.(); });
   if (!h) return <div className="v4-empty"><strong>{t("notFound")}</strong><a className="v4-link" href="#/people">{t("back")}</a></div>;
 
   const p = computePayday(h, inMonth, month, payments);
   const tm = termsFor(h, month);
-  const el = empLang ?? h.employer_language;
-  const summary = employerSummary(worker, h, p, el, APP_URL);
+  const el = h.employer_language; // the message's language, as chosen below; kept with this house
+  const summary = employerSummary(worker, h, p, el);
   const message = collect ? feeReminder(h.display_name, worker.name ?? "", monthLabel(month, el), p.agreed, p.got, p.balance, el) : summary;
   const note = (m: string) => { setFlash(m); setTimeout(() => setFlash(""), 2500); };
   const thisMonth = monthKey(new Date());
@@ -273,7 +278,7 @@ export function HousePage({ id, worker, households, say, collect = false }: { id
         <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="share" size={19} /></span>{collect ? tr({ en: "Reminder message", hi: "Yaad dilane ka sandesh", mr: "आठवणीचा संदेश", kn: "ನೆನಪಿನ ಸಂದೇಶ", ta: "நினைவூட்டல் செய்தி", te: "గుర్తు సందేశం" }) : t("employerSummary")}<Icon name="down" className="chev" /></summary>
         <div className="v4-fold-body">
           <label className="field">{t("employerLang")}
-            <select value={el} onChange={(e) => setEmpLang(e.target.value as EmployerLang)}>
+            <select value={el} onChange={(e) => void db.households.update(h.id, { employer_language: e.target.value as EmployerLang })}>
               {SCREEN_LANGS.map((l) => <option key={l} value={l}>{LANG_NAME_NATIVE[l]}</option>)}
             </select>
           </label>

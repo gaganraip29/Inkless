@@ -454,65 +454,73 @@ function todayLocal(entries: Entry[], households: Household[], lang: Lang, date:
 
 // ---------------------------------------------------------------- employer summary (FR-13)
 
-export function employerSummary(worker: Worker, h: Household, p: Payday, lang: EmployerLang, appUrl: string): string {
-  const who = worker.name?.trim() || { en: "the worker", hi: "कामगार", mr: "कामगार", kn: "ಕೆಲಸಗಾರರು", ta: "பணியாளர்", te: "పనివారు" }[lang];
-  const month = monthLabel(p.month, lang);
-  if (lang === "en") {
-    return [
-      `Mera Hisaab · ${who} · ${month} · ${h.display_name.replace(/\s+ji$/i, "")} household`,
-      `Days worked: ${p.days_worked} · Leave: ${p.leave_days} (${p.allowed_leave} allowed) · Advance: ${formatINR(p.advances)} · Extra: ${formatINR(p.extras)}`,
-      p.leave_deduction ? `Leave deduction: ${formatINR(p.leave_deduction)} (${p.excess_leave} extra day${p.excess_leave > 1 ? "s" : ""} × ${formatINR(p.per_day)})` : null,
-      `Monthly pay: ${formatINR(p.monthly_pay)}`,
-      `Amount due: ₹${formatINR(p.owed)}`,
-      p.received ? `Received: ₹${formatINR(p.received)}` : null,
-      p.received ? (p.excess ? `Received more than due: ₹${formatINR(p.excess)}` : `Balance: ₹${formatINR(p.pending)}`) : null,
-      `Recorded by voice on ${who}'s phone, entry by entry.`,
-      `— Keep your own record: ${appUrl}`,
-    ].filter(Boolean).join("\n");
-  }
-  if (isSouthern(lang)) {
-    const name = southernName(h, lang);
-    const L = {
-      kn: { head: `ನನ್ನ ಲೆಕ್ಕ (Mera Hisaab) · ${who} · ${month} · ${name} ಮನೆ`, days: "ಕೆಲಸದ ದಿನಗಳು", leave: "ರಜೆ", allowed: "ಅನುಮತಿ", adv: "ಅಡ್ವಾನ್ಸ್", extra: "ಹೆಚ್ಚುವರಿ", ded: "ರಜೆ ಕಡಿತ", pay: "ತಿಂಗಳ ಸಂಬಳ", due: "ಕೊಡಬೇಕಾದ ಮೊತ್ತ", got: "ಸಿಕ್ಕಿದ್ದು", more: "ಬರಬೇಕಾದ್ದಕ್ಕಿಂತ ಹೆಚ್ಚು ಸಿಕ್ಕಿದೆ", bal: "ಬಾಕಿ", by: `${who} ಅವರ ಫೋನಿನಲ್ಲಿ, ಪ್ರತಿ ನಮೂದನ್ನು ಮಾತಿನಿಂದ ಬರೆಯಲಾಗಿದೆ.`, own: "ನಿಮ್ಮ ಲೆಕ್ಕ ನೀವೇ ಇಡಿ" },
-      ta: { head: `என் கணக்கு (Mera Hisaab) · ${who} · ${month} · ${name} வீடு`, days: "வேலை நாட்கள்", leave: "லீவு", allowed: "அனுமதி", adv: "அட்வான்ஸ்", extra: "கூடுதல்", ded: "லீவு பிடித்தம்", pay: "மாதச் சம்பளம்", due: "தர வேண்டிய தொகை", got: "கிடைத்தது", more: "தர வேண்டியதைவிட அதிகம் கிடைத்தது", bal: "மீதம்", by: `${who} அவர்களின் போனில், ஒவ்வொரு பதிவும் பேசிப் பதியப்பட்டது.`, own: "உங்கள் கணக்கை நீங்களே வைத்துக்கொள்ளுங்கள்" },
-      te: { head: `నా లెక్క (Mera Hisaab) · ${who} · ${month} · ${name} ఇల్లు`, days: "పని రోజులు", leave: "సెలవులు", allowed: "అనుమతి", adv: "అడ్వాన్స్", extra: "అదనం", ded: "సెలవు కోత", pay: "నెల జీతం", due: "ఇవ్వాల్సిన మొత్తం", got: "వచ్చింది", more: "ఇవ్వాల్సిన దానికంటే ఎక్కువ వచ్చింది", bal: "బాకీ", by: `${who} గారి ఫోన్‌లో, ప్రతి నమోదు మాట్లాడి రాయబడింది.`, own: "మీ లెక్క మీరే ఉంచుకోండి" },
-    }[lang];
-    return [
-      L.head,
-      `${L.days}: ${p.days_worked} · ${L.leave}: ${p.leave_days} (${p.allowed_leave} ${L.allowed}) · ${L.adv}: ${formatINR(p.advances)} · ${L.extra}: ${formatINR(p.extras)}`,
-      p.leave_deduction ? `${L.ded}: ${formatINR(p.leave_deduction)}` : null,
-      `${L.pay}: ${formatINR(p.monthly_pay)}`,
-      `${L.due}: ₹${formatINR(p.owed)}`,
-      p.received ? `${L.got}: ₹${formatINR(p.received)}` : null,
-      p.received ? (p.excess ? `${L.more}: ₹${formatINR(p.excess)}` : `${L.bal}: ₹${formatINR(p.pending)}`) : null,
-      L.by,
-      `— ${L.own}: ${appUrl}`,
-    ].filter(Boolean).join("\n");
-  }
-  if (lang === "hi") {
-    return [
-      `मेरा हिसाब · ${who} · ${month} · ${householdName(h, "hi", true).replace(/\s+(जी|ji)$/i, "")} परिवार`,
-      `काम के दिन: ${p.days_worked} · छुट्टी: ${p.leave_days} (${p.allowed_leave} की छूट) · एडवांस: ${formatINR(p.advances)} · एक्स्ट्रा: ${formatINR(p.extras)}`,
-      p.leave_deduction ? `छुट्टी कटौती: ${formatINR(p.leave_deduction)}` : null,
-      `महीने का वेतन: ${formatINR(p.monthly_pay)}`,
-      `देय राशि: ₹${formatINR(p.owed)}`,
-      p.received ? `मिला: ₹${formatINR(p.received)}` : null,
-      p.received ? (p.excess ? `देय से ज़्यादा मिला: ₹${formatINR(p.excess)}` : `बाकी: ₹${formatINR(p.pending)}`) : null,
-      `${who} के फ़ोन पर, हर एंट्री बोलकर दर्ज की गई।`,
-      `— अपना हिसाब खुद रखें: ${appUrl}`,
-    ].filter(Boolean).join("\n");
-  }
+/** The words of the message to the employer. Written as she would say it, not as a report. */
+const SUMMARY: Record<EmployerLang, {
+  hello: (name: string) => string; intro: (month: string) => string; days: string; leave: (n: number, allowed: number) => string;
+  pay: string; extra: string; advance: string; cut: string; total: string; got: string; due: string;
+  extraPaid: (amount: string) => string; clear: string; thanks: string;
+}> = {
+  en: {
+    hello: (n) => `Namaste ${n},`, intro: (m) => `Here is my work account for ${m}.`,
+    days: "Days I worked", leave: (n, a) => `Days off: ${n} (${a} allowed)`, pay: "Monthly salary", extra: "Extra work",
+    advance: "Advance already taken", cut: "Cut for extra days off", total: "Total for this month", got: "Already received", due: "Still to be paid",
+    extraPaid: (x) => `You have paid ${x} extra.`, clear: "Nothing is pending.", thanks: "Thank you",
+  },
+  hi: {
+    hello: (n) => `नमस्ते ${n},`, intro: (m) => `${m} का मेरा हिसाब यह है।`,
+    days: "काम के दिन", leave: (n, a) => `छुट्टी: ${n} (${a} की छूट)`, pay: "महीने की तनख्वाह", extra: "अलग काम के",
+    advance: "एडवांस लिया हुआ", cut: "ज़्यादा छुट्टी की कटौती", total: "इस महीने का कुल", got: "अब तक मिला", due: "अभी देना बाकी",
+    extraPaid: (x) => `आपने ${x} ज़्यादा दिए हैं।`, clear: "कुछ बाकी नहीं है।", thanks: "धन्यवाद",
+  },
+  mr: {
+    hello: (n) => `नमस्कार ${n},`, intro: (m) => `${m} चा माझा हिशोब असा आहे.`,
+    days: "कामाचे दिवस", leave: (n, a) => `सुट्ट्या: ${n} (${a} मान्य)`, pay: "महिन्याचा पगार", extra: "जादा कामाचे",
+    advance: "घेतलेली उचल", cut: "जास्त सुट्ट्यांची कपात", total: "या महिन्याची एकूण रक्कम", got: "आत्तापर्यंत मिळाले", due: "अजून देणे बाकी",
+    extraPaid: (x) => `तुम्ही ${x} जास्त दिले आहेत.`, clear: "काही बाकी नाही.", thanks: "धन्यवाद",
+  },
+  kn: {
+    hello: (n) => `ನಮಸ್ಕಾರ ${n} ಅವರೇ,`, intro: (m) => `${m} ತಿಂಗಳ ನನ್ನ ಕೆಲಸದ ಲೆಕ್ಕ ಇಲ್ಲಿದೆ.`,
+    days: "ಕೆಲಸ ಮಾಡಿದ ದಿನಗಳು", leave: (n, a) => `ರಜೆ: ${n} (${a} ಅನುಮತಿ)`, pay: "ತಿಂಗಳ ಸಂಬಳ", extra: "ಹೆಚ್ಚುವರಿ ಕೆಲಸ",
+    advance: "ತೆಗೆದುಕೊಂಡ ಅಡ್ವಾನ್ಸ್", cut: "ಹೆಚ್ಚು ರಜೆಯ ಕಡಿತ", total: "ಈ ತಿಂಗಳ ಒಟ್ಟು", got: "ಇಲ್ಲಿಯವರೆಗೆ ಸಿಕ್ಕಿದ್ದು", due: "ಇನ್ನೂ ಕೊಡಬೇಕಾದದ್ದು",
+    extraPaid: (x) => `ನೀವು ${x} ಹೆಚ್ಚು ಕೊಟ್ಟಿದ್ದೀರಿ.`, clear: "ಏನೂ ಬಾಕಿ ಇಲ್ಲ.", thanks: "ಧನ್ಯವಾದಗಳು",
+  },
+  ta: {
+    hello: (n) => `வணக்கம் ${n} அவர்களே,`, intro: (m) => `${m} மாதத்திற்கான என் வேலைக் கணக்கு இதோ.`,
+    days: "வேலை செய்த நாட்கள்", leave: (n, a) => `விடுமுறை: ${n} (${a} அனுமதி)`, pay: "மாதச் சம்பளம்", extra: "கூடுதல் வேலை",
+    advance: "வாங்கிய அட்வான்ஸ்", cut: "கூடுதல் விடுமுறைக்கான பிடித்தம்", total: "இந்த மாத மொத்தம்", got: "இதுவரை கிடைத்தது", due: "இன்னும் தர வேண்டியது",
+    extraPaid: (x) => `நீங்கள் ${x} அதிகம் கொடுத்துள்ளீர்கள்.`, clear: "பாக்கி எதுவும் இல்லை.", thanks: "நன்றி",
+  },
+  te: {
+    hello: (n) => `నమస్తే ${n} గారు,`, intro: (m) => `${m} నెల నా పని లెక్క ఇది.`,
+    days: "పని చేసిన రోజులు", leave: (n, a) => `సెలవులు: ${n} (${a} అనుమతి)`, pay: "నెల జీతం", extra: "అదనపు పని",
+    advance: "తీసుకున్న అడ్వాన్స్", cut: "అదనపు సెలవుల కోత", total: "ఈ నెల మొత్తం", got: "ఇప్పటివరకు వచ్చింది", due: "ఇంకా ఇవ్వాల్సింది",
+    extraPaid: (x) => `మీరు ${x} ఎక్కువ ఇచ్చారు.`, clear: "బాకీ ఏమీ లేదు.", thanks: "ధన్యవాదాలు",
+  },
+};
+
+export function employerSummary(worker: Worker, h: Household, p: Payday, lang: EmployerLang): string {
+  const w = SUMMARY[lang];
+  const name = isSouthern(lang) ? southernName(h, lang) : lang === "en" ? h.display_name : householdName(h, lang, true);
+  const rs = (n: number) => `₹${formatINR(n)}`;
+  const sender = worker.name?.trim();
   return [
-    `माझा हिशोब (Mera Hisaab) · ${who} · ${month} · ${householdName(h, "mr", true).replace(/\s+(जी|ji)$/i, "")} कुटुंब`,
-    `कामाचे दिवस: ${p.days_worked} · सुट्ट्या: ${p.leave_days} (${p.allowed_leave} मान्य) · उचल: ${formatINR(p.advances)} · एक्स्ट्रा: ${formatINR(p.extras)}`,
-    p.leave_deduction ? `सुट्टी कपात: ${formatINR(p.leave_deduction)}` : null,
-    `मासिक पगार: ${formatINR(p.monthly_pay)}`,
-    `देय रक्कम: ₹${formatINR(p.owed)}`,
-    p.received ? `मिळाले: ₹${formatINR(p.received)}` : null,
-    p.received ? (p.excess ? `देयपेक्षा जास्त मिळाले: ₹${formatINR(p.excess)}` : `बाकी: ₹${formatINR(p.pending)}`) : null,
-    `${who} यांच्या फोनवर, प्रत्येक नोंद बोलून केली.`,
-    `— स्वतःचा हिशोब ठेवा: ${appUrl}`,
-  ].filter(Boolean).join("\n");
+    w.hello(name),
+    "",
+    w.intro(monthLabel(p.month, lang)),
+    "",
+    `• ${w.days}: ${p.days_worked}`,
+    `• ${w.leave(p.leave_days, p.allowed_leave)}`,
+    `• ${w.pay}: ${rs(p.monthly_pay)}`,
+    p.extras ? `• ${w.extra}: + ${rs(p.extras)}` : null,
+    p.advances ? `• ${w.advance}: − ${rs(p.advances)}` : null,
+    p.leave_deduction ? `• ${w.cut}: − ${rs(p.leave_deduction)}` : null,
+    "",
+    p.owed >= 0 ? `${w.total}: ${rs(p.owed)}` : null,
+    p.received ? `${w.got}: ${rs(p.received)}` : null,
+    p.pending > 0 ? `${w.due}: ${rs(p.pending)}` : p.excess > 0 ? w.extraPaid(rs(p.excess)) : w.clear,
+    "",
+    sender ? `${w.thanks},\n${sender}` : w.thanks,
+  ].filter((line) => line !== null).join("\n");
 }
 
 /** Entry type as shown on screen. */
