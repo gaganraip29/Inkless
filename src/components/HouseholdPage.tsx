@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LANG_NAME_NATIVE, SCREEN_LANGS } from "../lib/langs";
+import { homeLang, LANG_NAME_NATIVE, SCREEN_LANGS } from "../lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { EmployerLang, Entry, EntryType, Household, SalaryPayment, Worker } from "../lib/types";
 import { FROM_START } from "../lib/types";
@@ -27,7 +27,7 @@ export function shiftMonth(month: string, n: number): string {
 export function HouseholdPage({ id, worker, households, say }: {
   id: string; worker: Worker; households: Household[]; say: (fn: PhraseFn, kind?: "answer") => Promise<PlayOutcome>;
 }) {
-  const lang = worker.language;
+  const lang = homeLang(worker.language);
   const ui = getUi();
   const h = households.find((x) => x.id === id);
   const [month, setMonth] = useState(monthKey(new Date()));

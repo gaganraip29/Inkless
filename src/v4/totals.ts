@@ -29,12 +29,15 @@ export function moneyTotals(data: AllData, engines: Engine[], period: string, da
   const spends = (p: string) => data.ledger.filter((r) => r.party_id.startsWith("spend-") && r.kind === "payment_out" && !r.deleted && (!p || r.date.startsWith(p)));
   const sum = (rows: { amount: number }[]) => rows.reduce((a, r) => a + r.amount, 0);
   const spendRows = spends(period);
+  // Personal expenses: salary, refunds and the rest that came in.
+  const gotIn = sum(data.ledger.filter((r) => r.kind === "payment_in" && !r.deleted && (!period || r.date.startsWith(period))));
   return {
     salaryRows, feeRows, monthlyPending, customers, servicePending,
     toGet: monthlyPending + servicePending,
     received: cameIn(period),
     spendRows,
     spent: sum(spendRows),
+    gotIn,
     po: paidOut(data.ledger, null, period),
     tp: toPay(data.ledger),
     receivedOn: day ? cameIn(day) : 0,

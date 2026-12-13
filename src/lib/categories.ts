@@ -10,6 +10,8 @@
 import type { CategoryId, ScreenLang, Worker } from "./types";
 import type { ServiceJob } from "./services";
 import { nameKey } from "./services";
+import { findNumbers } from "./numbers";
+import { normalize } from "./normalize";
 
 export type Engine = "salary" | "fees" | "jobs" | "credit" | "spend";
 type Tr = Record<ScreenLang, string>;
@@ -118,6 +120,8 @@ export const SPEND_HEADS: { id: string; icon: CategoryIcon | "home" | "phone" | 
   { id: "other", icon: "coins", name: { en: "Other", hi: "Aur kuch", mr: "इतर", kn: "ಇತರ", ta: "மற்றவை", te: "ఇతర" } },
 ];
 export const spendPartyId = (head: string) => `spend-${head}`;
+/** Money that came to her in Personal expenses is filed here; it is not a person, so no household is made. */
+export const INCOME_PARTY = "income";
 
 // Words that say what money was spent on, in the six languages (Latin words whole, Indian scripts by stem).
 const HEAD_WORDS: [string, RegExp][] = [
@@ -133,6 +137,39 @@ const HEAD_WORDS: [string, RegExp][] = [
 export function spendHeadFor(text: string): string {
   const t = ` ${text.toLowerCase()} `;
   return HEAD_WORDS.find(([, re]) => re.test(t))?.[0] ?? "other";
+}
+
+// Words around an expense that do not name it: verbs, dates, money, "my son's". What is left is what it was for.
+const NOT_THE_THING = new Set((
+  "i we have has had paid pay payed gave give given spent spend bought buy got took for on of the a an my our his her their me to today yesterday tomorrow this that month week day rupees rupee rs inr money amount only also and is was it just so then please save add write note son daughter kid kids wife husband child children about around total worth with at in from by as am now yes " +
+  "maine mene main mai ne ko ki ka ke kai se mein par pe diya diye di dia dene bhara bhari bhare kharcha kharch kiya kiye hua hue hui gaya gaye aaj kal rupaye rupay paise paisa mera meri mere apna apne apni bete beta beti bachche bachchon liye liya lagaye lage likho do haan " +
+  "मैंने मैं ने को की का के से में पर दिया दिए दिये दी भरा भरी भरे खर्च खर्चा किया किये हुआ हुए गया आज कल रुपये रुपए रुपया पैसे मेरा मेरी मेरे अपना अपने बेटे बेटा बेटी बच्चे बच्चों लिए लिया मी माझ्या माझा माझी ची चे चा ला दिले दिली दिला भरले भरली झाला झाले काल साठी मुलाची मुलीची मुलाच्या केले केला घेतले दिलेत " +
+  "ನಾನು ನನ್ನ ಮಗನ ಮಗಳ ಮಕ್ಕಳ ಮಗಂದು ಮಗಳಂದು ಮಗನದು ಮಗಳದು ಮಗನದ್ದು ಮಗಳದ್ದು ಮಗುವಿನ ಪೇ ಪಾವತಿಸಿದೆ ಮಾಡಿದ್ದೇನೆ ಕಟ್ಟಿದೆ ಕಟ್ಟಿದ್ದೇನೆ ಕಟ್ಟಿದೆನು ಕೊಟ್ಟೆ ಕೊಟ್ಟಿದ್ದೇನೆ ಕೊಟ್ಟಿದ್ದೆ ಆಯ್ತು ಖರ್ಚು ಖರ್ಚಾಯ್ತು ಮಾಡಿದೆ ತಗೊಂಡೆ ತೆಗೆದುಕೊಂಡೆ ಇವತ್ತು ಇಂದು ನಿನ್ನೆ ರೂಪಾಯಿ ರೂ ರೂಪಾಯಿಗಳು ಗೆ ಕ್ಕೆ ಹಣ " +
+  "நான் என் எனது மகனின் மகளின் கட்டினேன் கொடுத்தேன் செலவு செய்தேன் ஆனது இன்று நேற்று ரூபாய் ரூ வாங்கினேன் பணம் " +
+  "నేను నా మా కొడుకు కూతురు కట్టాను ఇచ్చాను ఖర్చు చేశాను అయింది ఈరోజు నిన్న రూపాయలు రూ కొన్నాను డబ్బు"
+).split(" "));
+
+/** Thinking aloud, never part of a name: "uh tuition fees". */
+const FILLERS = new Set("uh uhh um umm hmm hm er erm ah eh oh basically actually matlab अं उम्म मतलब".split(" "));
+const capital = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/** What one expense was for, in her own words ("college fees"); "" = only its heading is known (older rows too). */
+export function spendWhat(r: { label?: string | null }): string {
+  if (!r.label || r.label === "spend" || r.label === "advance") return "";
+  const words = r.label.split(/\s+/), kept = words.filter((w) => !FILLERS.has(w.toLowerCase()));
+  return kept.length === words.length ? r.label : capital(kept.join(" "));
+}
+
+/** The name for an expense from her sentence: "Paid college fees 6000" -> "College fees". "" when unsure. */
+export function spendWhatFrom(text: string, paidTo?: string | null): string {
+  const who = new Set((paidTo ?? "").toLowerCase().split(/\s+/).filter(Boolean));
+  const kept = text.split(/[\s,.;:!?।"“”()₹\/-]+/u).filter((w) => {
+    const k = w.toLowerCase().replace(/['’]s?$/, "");
+    return /\p{L}/u.test(k) && !/\d/.test(k) && !NOT_THE_THING.has(k) && !FILLERS.has(k) && !who.has(k) && !findNumbers([normalize(k)]).length;
+  });
+  if (!kept.length || kept.length > 4) return ""; // nothing said, or too long a sentence to be a name
+  const s = kept.join(" ");
+  return s[0].toUpperCase() + s.slice(1);
 }
 
 /** Credit book: what each customer still owes (all credit given minus all payments), most first. */

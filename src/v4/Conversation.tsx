@@ -12,6 +12,8 @@ import { householdLabel, taskLabelUi } from "../lib/phrases";
 import { stripIcons } from "../lib/shell";
 import { Avatar, Icon, KindBadge, type IconName } from "./icons";
 import { completeRow } from "../lib/services";
+import { itemsText } from "../lib/shopItems";
+import { spendWhat } from "../lib/categories";
 
 type Convo = ReturnType<typeof useConversation>;
 
@@ -43,7 +45,7 @@ function BigFigure({ h, k }: { h: Headline; k: string }) {
   );
 }
 
-interface DraftView { kind: string; what: string; who: string | null; when: string; amount: number | null; tasks: string[] }
+interface DraftView { kind: string; what: string; who: string | null; when: string; amount: number | null; tasks: string[]; items?: string[] }
 
 /** What a pending entry would save, in words and an icon. */
 function draftView(p: Pending, households: Household[], l: ScreenLang): DraftView | null {
@@ -54,7 +56,8 @@ function draftView(p: Pending, households: Household[], l: ScreenLang): DraftVie
   if (p.kind === "household" && p.hd) return { kind: "work", what: tr({ en: "New house", hi: "Naya ghar", mr: "नवीन घर", kn: "ಹೊಸ ಮನೆ", ta: "புது வீடு", te: "కొత్త ఇల్లు" }), who: p.hd.display_name || "?", when: tr({ en: "from this month", hi: "is mahine se", mr: "या महिन्यापासून", kn: "ಈ ತಿಂಗಳಿನಿಂದ", ta: "இந்த மாதம் முதல்", te: "ఈ నెల నుండి" }), amount: p.hd.monthly_pay || null, tasks: [] };
   if (p.kind === "ledger" && p.ledger) {
     const d = p.ledger;
-    return { kind: d.kind === "obligation" ? "to_pay" : "paid", what: d.kind === "obligation" ? tr({ en: "Money I must pay", hi: "Mujhe dena hai", mr: "मला द्यायचे आहेत", kn: "ನಾನು ಕೊಡಬೇಕಾದ ಹಣ", ta: "நான் கொடுக்க வேண்டிய பணம்", te: "నేను ఇవ్వాల్సిన డబ్బు" }) : tr({ en: "Money I paid", hi: "Maine diye", mr: "मी दिले", kn: "ನಾನು ಕೊಟ್ಟ ಹಣ", ta: "நான் கொடுத்த பணம்", te: "నేను ఇచ్చిన డబ్బు" }), who: name(d.party_id, d.party_name), when: periodLabel(d.date, l), amount: d.amount ?? null, tasks: [] };
+    if (d.kind === "payment_in") return { kind: "in", what: tr({ en: "Money received", hi: "Paise mile", mr: "पैसे मिळाले", kn: "ಹಣ ಸಿಕ್ಕಿತು", ta: "பணம் கிடைத்தது", te: "డబ్బు వచ్చింది" }), who: spendWhat(d) || null, when: periodLabel(d.date, l), amount: d.amount ?? null, tasks: [] };
+    return { kind: d.kind === "obligation" ? "to_pay" : "paid", what: d.kind === "obligation" ? tr({ en: "Money I must pay", hi: "Mujhe dena hai", mr: "मला द्यायचे आहेत", kn: "ನಾನು ಕೊಡಬೇಕಾದ ಹಣ", ta: "நான் கொடுக்க வேண்டிய பணம்", te: "నేను ఇవ్వాల్సిన డబ్బు" }) : tr({ en: "Money I paid", hi: "Maine diye", mr: "मी दिले", kn: "ನಾನು ಕೊಟ್ಟ ಹಣ", ta: "நான் கொடுத்த பணம்", te: "నేను ఇచ్చిన డబ్బు" }), who: (d.party_id?.startsWith("spend-") && spendWhat(d)) || name(d.party_id, d.party_name), when: periodLabel(d.date, l), amount: d.amount ?? null, tasks: [] };
   }
   if (p.kind === "salary" && p.salary) return { kind: "salary", what: tr({ en: "Salary received", hi: "Tankhwah mili", mr: "पगार मिळाला", kn: "ಸಂಬಳ ಸಿಕ್ಕಿತು", ta: "சம்பளம் கிடைத்தது", te: "జీతం వచ్చింది" }), who: name(p.salary.household_id), when: periodLabel(p.salary.date, l), amount: p.salary.amount, tasks: [] };
   if (p.batch) {
@@ -62,9 +65,9 @@ function draftView(p: Pending, households: Household[], l: ScreenLang): DraftVie
     if (p.batch.credit && one) {
       // Credit book: "Ramesh · udhaar diya ₹500" (they owe her) or "Ramesh · paise mile ₹200" (paid back).
       const gave = one.charged != null || one.received == null;
-      return { kind: gave ? "owed" : "in", what: gave ? tr({ en: "Credit given (they owe you)", hi: "Udhaar diya (lena baaki)", mr: "उधार दिले (घेणे बाकी)", kn: "ಸಾಲ ಕೊಟ್ಟಿದ್ದು (ಬರಬೇಕು)", ta: "கடன் கொடுத்தது (வர வேண்டும்)", te: "అప్పు ఇచ్చింది (రావాలి)" })
+      return { kind: gave ? "owed" : "in", what: gave ? tr({ en: "They owe you", hi: "Aapko lena hai", mr: "तुम्हाला घ्यायचे आहे", kn: "ನಿಮಗೆ ಬರಬೇಕು", ta: "உங்களுக்கு வர வேண்டும்", te: "మీకు రావాలి" })
         : tr({ en: "Money received", hi: "Paise mile", mr: "पैसे मिळाले", kn: "ಹಣ ಸಿಕ್ಕಿತು", ta: "பணம் கிடைத்தது", te: "డబ్బు వచ్చింది" }),
-        who: one.name || "?", when: periodLabel(p.batch.date, l), amount: one.charged ?? one.received ?? null, tasks: [] };
+        who: one.name || "?", when: periodLabel(p.batch.date, l), amount: one.charged ?? one.received ?? null, tasks: [], items: gave ? p.batch.items?.map((i) => itemsText([i]) + (i.amount != null ? ` · ${rupees(i.amount)}` : "")) : undefined };
     }
     const rec = p.batch.rows.reduce((a, r) => a + (r.received ?? 0), 0);
     return { kind: "job", what: tr({ en: "Jobs", hi: "Kaam", mr: "कामे", kn: "ಕೆಲಸಗಳು", ta: "வேலைகள்", te: "పనులు" }), who: null, when: periodLabel(p.batch.date, l), amount: rec || null, tasks: [] };
@@ -92,7 +95,7 @@ function ReceiptButton({ id }: { id: string }) {
 const SAVED_WHAT: Record<SavedCard["dir"], Record<ScreenLang, string>> = {
   in: { en: "Received", hi: "Mile", mr: "मिळाले", kn: "ಸಿಕ್ಕಿತು", ta: "கிடைத்தது", te: "వచ్చింది" },
   out: { en: "Paid", hi: "Diye", mr: "दिले", kn: "ಕೊಟ್ಟೆ", ta: "கொடுத்தேன்", te: "ఇచ్చాను" },
-  they_owe: { en: "Given on credit (to get back)", hi: "Udhaar diya (lena hai)", mr: "उधार दिले (घ्यायचे आहे)", kn: "ಸಾಲ ಕೊಟ್ಟೆ (ಬರಬೇಕು)", ta: "கடன் கொடுத்தேன் (வர வேண்டும்)", te: "అప్పు ఇచ్చాను (రావాలి)" },
+  they_owe: { en: "To get back", hi: "Lena hai", mr: "घ्यायचे आहेत", kn: "ಬರಬೇಕು", ta: "வர வேண்டும்", te: "రావాలి" },
   i_owe: { en: "To pay", hi: "Dena hai", mr: "द्यायचे आहे", kn: "ಕೊಡಬೇಕು", ta: "தர வேண்டும்", te: "ఇవ్వాలి" },
 };
 
@@ -189,6 +192,7 @@ export function Conversation({ convo, households, l, onClose, typing, setTyping 
             </div>
           </div>
           {dv.amount != null && <p className="v4-entry-amt" data-testid="figure" data-value={dv.amount}>{rupees(dv.amount)}</p>}
+          {!!dv.items?.length && <div className="v4-entry-tasks" data-testid="draft-items">{dv.items.map((x, n) => <span key={n} className="v4-pill brand">{x}</span>)}</div>}
           {dv.tasks.length > 0 && <div className="v4-entry-tasks">{dv.tasks.map((tk) => <span key={tk} className="v4-pill brand">{taskLabelUi(tk, l)}</span>)}</div>}
           {p.batch && !p.batch.credit && <MoneyTable testid="draft-jobs" model={jobsTable(p.batch.rows.map((r, i) => ({ ...r, id: `${p.batch!.id}-${i}`, date: p.batch!.date, raw: "" })), l, tr({ en: "Jobs to save", hi: "Save hone wale kaam", mr: "जतन होणारी कामे", kn: "ಉಳಿಸಬೇಕಾದ ಕೆಲಸಗಳು", ta: "சேமிக்க வேண்டிய வேலைகள்", te: "సేవ్ చేయాల్సిన పనులు" }))} />}
           {lastApp && <p className="v4-entry-ask">{turnText(lastApp)}</p>}

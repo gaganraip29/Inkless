@@ -7,7 +7,7 @@ import { fromIso, iso, monthKey, monthLabel } from "../lib/dates";
 import { formatINR } from "../lib/numbers";
 import { employerSummary, householdLabel, paydayPhrase, taskLabelUi, typeLabel, type PhraseFn } from "../lib/phrases";
 import { getUi, t, tr } from "../lib/i18n";
-import { dateLocale, LANG_NAME_NATIVE, SCREEN_LANGS } from "../lib/langs";
+import { dateLocale, homeLang, LANG_NAME_NATIVE, SCREEN_LANGS } from "../lib/langs";
 import {
   addEntries, addPayment, deleteEntry, deletePayment, editEntry, editPayment, householdMonthEntries, householdMonthPayments,
   restoreEntry, restorePayment, setHouseholdWa, uid,
@@ -17,7 +17,8 @@ import type { PlayOutcome } from "../lib/speech";
 import { APP_URL, EntryForm, PaymentForm, TermsForm, shiftMonth } from "../components/HouseholdPage";
 import { Avatar, Icon, KindBadge } from "./icons";
 import { partyFor } from "./Work";
-import { PARTY } from "../lib/categories";
+import { enginesOf, PARTY, spendWhat } from "../lib/categories";
+import { db, deleteLedger, deletePerson, restoreLedger } from "../lib/db";
 
 type Say = (fn: PhraseFn, kind?: "answer") => Promise<PlayOutcome>;
 
@@ -36,6 +37,11 @@ export function HousePage({ id, worker, households, say, collect = false }: { id
   const [flash, setFlash] = useState("");
   const inMonth = useLiveQuery(() => householdMonthEntries(id, month), [id, month], []);
   const payments = useLiveQuery(() => householdMonthPayments(id, month), [id, month], []);
+  // Fees & rent: money she paid out under this name is listed too (so it can be deleted), and the person can go.
+  const fees = enginesOf(worker).has("fees");
+  const paidOut = useLiveQuery(async () => (await db.ledger.where("party_id").equals(id).toArray())
+    .filter((r) => r.kind === "payment_out" && r.date.startsWith(month)).sort((a, b) => b.created_at.localeCompare(a.created_at)), [id, month], []);
+  const [askRemove, setAskRemove] = useState(false);
   // "Sharma ji ko WhatsApp karo" from the assistant: send as if she tapped the button, once.
   const sendRef = useRef<(() => void) | null>(null);
   useEffect(() => { if (takeSendRequest(id)) setTimeout(() => sendRef.current?.(), 0); }, [id]);
@@ -160,7 +166,7 @@ export function HousePage({ id, worker, households, say, collect = false }: { id
           <h2 className="v4-card-title"><span className="kind-badge tone-brand" style={{ width: 34, height: 34 }} aria-hidden="true"><Icon name="plus" size={18} /></span>{tr({ en: "Add an entry", hi: "Entry jodiye", mr: "नोंद जोडा", kn: "ನಮೂದು ಸೇರಿಸಿ", ta: "பதிவைச் சேருங்கள்", te: "నమోదు చేర్చండి" })}</h2>
           <EntryForm key={addDate ?? ""} households={households} initial={{ household_id: h.id, date: addDate ?? iso(new Date()), type: "work", tasks: h.agreed_tasks, amount: 0 }}
             onSave={async (v) => {
-              await addEntries([{ id: uid(), ...v, raw_text: "(added by hand)", language: worker.language, confidence: 1, confirmed: true, created_at: new Date().toISOString(), source: "manual" }]);
+              await addEntries([{ id: uid(), ...v, raw_text: "(added by hand)", language: homeLang(worker.language), confidence: 1, confirmed: true, created_at: new Date().toISOString(), source: "manual" }]);
               setPanel(null);
               note(t("savedOk"));
             }} onCancel={() => setPanel(null)} />
@@ -196,6 +202,45 @@ export function HousePage({ id, worker, households, say, collect = false }: { id
         </ul>
         <p className="v4-fine">{t("olderMonths")}</p>
       </section>
+
+      {fees && paidOut.length > 0 && (
+        <section className="v4-sec" data-testid="paid-out">
+          <div className="v4-sec-head"><h2>{tr({ en: "Money you paid", hi: "Aapne diya", mr: "तुम्ही दिले", kn: "ನೀವು ಕೊಟ್ಟಿದ್ದು", ta: "நீங்கள் கொடுத்தது", te: "మీరు ఇచ్చింది" })}</h2></div>
+          <ul className="v4-list cards">
+            {paidOut.map((r) => (
+              <li key={r.id} className={`v4-entry ${r.deleted ? "is-deleted" : ""}`} data-testid="paid-row">
+                <div className="v4-row">
+                  <KindBadge kind="paid" size={44} />
+                  <span className="v4-row-main">
+                    <span className="v4-row-title">{spendWhat(r) || tr({ en: "Paid", hi: "Diya", mr: "दिले", kn: "ಕೊಟ್ಟಿದ್ದು", ta: "கொடுத்தது", te: "ఇచ్చింది" })}</span>
+                    <span className="v4-row-sub">{fromIso(r.date).toLocaleDateString(dateLocale(ui), { weekday: "short", day: "numeric", month: "short" })}</span>
+                  </span>
+                  <span className="amt out">₹{formatINR(r.amount)}</span>
+                </div>
+                <div className="v4-row-actions">
+                  {!r.deleted
+                    ? <button className="v4-mini danger" onClick={() => void deleteLedger(r.id)}><Icon name="trash" size={17} />{t("delete")}</button>
+                    : <button className="v4-mini" onClick={() => void restoreLedger(r.id)}><Icon name="replay" size={17} />{t("restore")}</button>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {fees && (
+        <section className="v4-card" data-testid="remove-person">
+          {!askRemove
+            ? <button className="v4-btn danger block" onClick={() => setAskRemove(true)} data-testid="delete-person"><Icon name="trash" size={18} />{tr({ en: `Delete ${h.display_name}`, hi: `${h.display_name} ko hatao`, mr: `${h.display_name} काढा`, kn: `${h.display_name} ಅಳಿಸಿ`, ta: `${h.display_name} நீக்கு`, te: `${h.display_name} తొలగించు` })}</button>
+            : <>
+                <p>{tr({ en: `Delete ${h.display_name} and everything written under this name, in every month? This cannot be undone.`, hi: `${h.display_name} aur iske naam ka saara hisaab, har mahine ka, mita dein? Wapas nahi aayega.`, mr: `${h.display_name} आणि या नावाचा सगळा हिशोब, प्रत्येक महिन्याचा, पुसायचा? परत येणार नाही.`, kn: `${h.display_name} ಮತ್ತು ಈ ಹೆಸರಿನ ಎಲ್ಲಾ ತಿಂಗಳ ಲೆಕ್ಕ ಅಳಿಸಬೇಕೆ? ಮತ್ತೆ ಸಿಗುವುದಿಲ್ಲ.`, ta: `${h.display_name} மற்றும் இந்தப் பெயரின் எல்லா மாதக் கணக்கையும் நீக்கவா? திரும்பப் பெற முடியாது.`, te: `${h.display_name} మరియు ఈ పేరు మీద ఉన్న అన్ని నెలల లెక్క తొలగించాలా? తిరిగి రాదు.` })}</p>
+                <div className="v4-btn-row">
+                  <button className="v4-btn danger" data-testid="delete-person-yes" onClick={async () => { await deletePerson(h.id); window.location.hash = "#/people"; }}>{tr({ en: "Yes, delete for ever", hi: "Haan, hamesha ke liye mitao", mr: "हो, कायमचे पुसा", kn: "ಹೌದು, ಶಾಶ್ವತವಾಗಿ ಅಳಿಸಿ", ta: "ஆம், நிரந்தரமாக நீக்கு", te: "అవును, శాశ్వతంగా తొలగించు" })}</button>
+                  <button className="v4-btn" onClick={() => setAskRemove(false)}>{tr({ en: "Cancel", hi: "Rehne do", mr: "रद्द", kn: "ರದ್ದು", ta: "ரத்து", te: "రద్దు" })}</button>
+                </div>
+              </>}
+        </section>
+      )}
 
       <details className="v4-fold">
         <summary><span className="kind-badge tone-muted" style={{ width: 38, height: 38 }} aria-hidden="true"><Icon name="info" size={19} /></span>{t("howCalculated")}<Icon name="down" className="chev" /></summary>

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { LANG_NAME_EN, LANG_NAME_NATIVE, SPOKEN_LANGS, baseOf } from "../lib/langs";
+import { LANG_NAME_EN, LANG_NAME_NATIVE, MOSTLY_SPOKEN, baseOf, homeLang } from "../lib/langs";
 import { examples } from "../v4/Today";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, firstRun, getWorker } from "../lib/db";
-import type { CategoryId, Lang, UiChoice, Worker } from "../lib/types";
+import type { CategoryId, Lang, ScreenLang, UiChoice, Worker } from "../lib/types";
 import { tr } from "../lib/i18n";
 import { categoryOf, type Engine } from "../lib/categories";
 import { cloudConfigured, getSession } from "../lib/cloud";
@@ -28,10 +28,10 @@ type Step = "lang" | "account" | "work" | "people" | "ready";
 export function Onboarding({ screen, onScreen, onDone, added, onCancel, spokenBefore }: {
   screen: UiChoice; onScreen: (s: UiChoice) => void; onDone: (w: Worker) => void;
   /** A second (third…) profile: no account step (only the first profile is copied online), a name, a way back. */
-  added?: boolean; onCancel?: () => void; spokenBefore?: Lang | null;
+  added?: boolean; onCancel?: () => void; spokenBefore?: ScreenLang | null;
 }) {
   const [step, setStep] = useState<Step>("lang");
-  const [spoken, setSpoken] = useState<Lang | null>(spokenBefore ?? null);
+  const [spoken, setSpoken] = useState<ScreenLang | null>(spokenBefore ?? null);
   const [cat, setCat] = useState<CategoryId | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,7 +69,7 @@ export function Onboarding({ screen, onScreen, onDone, added, onCancel, spokenBe
   const next = tr({ en: "Next", hi: "Aage", mr: "पुढे", kn: "ಮುಂದೆ", ta: "அடுத்து", te: "తర్వాత" });
   const back = tr({ en: "Back", hi: "Peeche", mr: "मागे", kn: "ಹಿಂದೆ", ta: "பின்", te: "వెనుకకు" });
   const backRow = <p className="ob-row"><button className="ob-link" onClick={() => go(-1)}><Icon name="left" size={18} />{back}</button></p>;
-  const first = [...houses].sort((a, b) => a.created_at.localeCompare(b.created_at))[0]?.display_name ?? ({ hi: "Sharma ji", mr: "शर्मा काकू", kn: "ಶರ್ಮಾ", ta: "சர்மா", te: "శర్మ" } as Record<Lang, string>)[spoken ?? "hi"];
+  const first = [...houses].sort((a, b) => a.created_at.localeCompare(b.created_at))[0]?.display_name ?? ({ hi: "Sharma ji", mr: "शर्मा काकू", kn: "ಶರ್ಮಾ", ta: "சர்மா", te: "శర్మ" } as Record<Lang, string>)[homeLang(spoken ?? "hi")];
 
   return (
     <div className="onboard ob" data-testid="onboarding">
@@ -85,7 +85,7 @@ export function Onboarding({ screen, onScreen, onDone, added, onCancel, spokenBe
 
           <p className="onboard-q"><Icon name="mic" size={20} />{tr({ en: "You will mostly speak in", hi: "Aap zyaadatar kis bhasha mein bolengi?", mr: "तुम्ही बहुतेक कोणत्या भाषेत बोलणार?", kn: "ನೀವು ಹೆಚ್ಚಾಗಿ ಮಾತಾಡುವ ಭಾಷೆ", ta: "நீங்கள் பெரும்பாலும் பேசும் மொழி", te: "మీరు ఎక్కువగా మాట్లాడే భాష" })}</p>
           <div className="lang-pick" role="radiogroup" aria-label="Speaking language">
-            {SPOKEN_LANGS.map((l) => [l, LANG_NAME_NATIVE[l], LANG_NAME_EN[l]] as const).map(([l, big, small]) => (
+            {MOSTLY_SPOKEN.map((l) => [l, LANG_NAME_NATIVE[l], LANG_NAME_EN[l]] as const).map(([l, big, small]) => (
               <button key={l} className={`lang-btn ${spoken === l ? "on" : ""}`} role="radio" aria-checked={spoken === l} onClick={() => setSpoken(l)} data-testid={`spoken-${l}`}>
                 <span className="lang-big">{big}</span>
                 <span className="lang-small">{small}</span>

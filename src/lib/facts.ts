@@ -9,7 +9,9 @@
 // This is retrieval for a small, structured diary: the people her sentence is about (any script) get every
 // detail; everyone else one line. No vector search is needed: the diary is small and exact.
 import { computePayday } from "./payday";
-import { creditByCustomer, SPEND_HEADS } from "./categories";
+import { creditByCustomer, SPEND_HEADS, spendWhat, spendWhatFrom } from "./categories";
+import { purposesOf, samePurpose } from "./purpose";
+import { cleanItems, itemsText, itemsWithPrices, readShopSale } from "./shopItems";
 import { toPay } from "./ledger";
 import { mentions, sameName, type ServiceJob } from "./services";
 import { formatINR } from "./numbers";
@@ -166,16 +168,16 @@ export function diaryFacts(d: Diary, today: Date, opts: { text?: string; lastPar
   }
   for (const p of payments.filter((x) => x.date >= weekAgo)) {
     const h = hh.find((x) => x.id === p.household_id);
-    recs.push({ date: p.date, at: p.created_at, who: hName(p.household_id), text: `received ${rs(p.amount)} ${h?.collect ? "rent/fee" : "salary"} from ${hName(p.household_id)} (for ${monthName(p.pay_month)})` });
+    recs.push({ date: p.date, at: p.created_at, who: hName(p.household_id), text: `received ${rs(p.amount)} ${h?.collect ? "rent/fee" : "salary"} from ${hName(p.household_id)} (for ${monthName(p.pay_month)})${purposesOf(p.raw_text ?? "").length ? `, said as ${purposesOf(p.raw_text ?? "").join(" ")}` : ""}` });
   }
   for (const j of d.jobs.filter((x) => x.date >= weekAgo)) {
     const t = j.charged != null && j.received != null ? `${j.name}: job / credit ${rs(j.charged)}, received ${rs(j.received)}`
-      : j.charged != null ? `${j.name} took ${rs(j.charged)} on credit (udhaar)` : `${j.name} paid her ${rs(j.received ?? 0)}`;
+      : j.charged != null ? `${j.name} took ${rs(j.charged)} on credit (udhaar)${j.items?.length ? ` for ${itemsWithPrices(j.items)}` : ""}` : `${j.name} paid her ${rs(j.received ?? 0)}`;
     recs.push({ date: j.date, at: "", who: j.name, text: t });
   }
   for (const r of ledger.filter((x) => x.date >= weekAgo)) {
     const who = r.party_id.startsWith("spend-") ? headName(r.party_id) : hName(r.party_id);
-    const t = r.kind === "obligation" ? `she has to pay ${who} ${rs(r.amount)}${r.label ? ` (${r.label})` : ""}` : r.party_id.startsWith("spend-") ? `she spent ${rs(r.amount)} on ${who}` : `she paid ${who} ${rs(r.amount)}${r.label ? ` (${r.label})` : ""}`;
+    const t = r.kind === "payment_in" ? `she received ${rs(r.amount)}${spendWhat(r) ? ` ("${spendWhat(r)}")` : ""}` : r.kind === "obligation" ? `she has to pay ${who} ${rs(r.amount)}${r.label ? ` (${r.label})` : ""}` : r.party_id.startsWith("spend-") ? `she spent ${rs(r.amount)} on ${who}${spendWhat(r) ? ` ("${spendWhat(r)}")` : ""}` : `she paid ${who} ${rs(r.amount)}${r.label ? ` (${r.label})` : ""}`;
     recs.push({ date: r.date, at: r.created_at, who, text: t });
   }
   recs.sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
@@ -196,6 +198,7 @@ export function diaryFacts(d: Diary, today: Date, opts: { text?: string; lastPar
   const creditGiven = d.jobs.filter((j) => thisMonth(j.date)).reduce((a, j) => a + (j.charged ?? 0), 0);
   const spent = ledger.filter((r) => thisMonth(r.date) && r.kind === "payment_out");
   const spentTotal = spent.reduce((a, r) => a + r.amount, 0);
+  const otherIn = ledger.filter((r) => thisMonth(r.date) && r.kind === "payment_in").reduce((a, r) => a + r.amount, 0);
   const owedToHer = book.reduce((a, c) => a + c.left, 0);
   const sheOwes = hh.reduce((a, h) => a + toPay(ledger.filter((r) => r.party_id === h.id), h.id).left, 0);
   const rentDue = hh.filter((h) => h.collect).reduce((a, h) => {
@@ -208,6 +211,7 @@ export function diaryFacts(d: Diary, today: Date, opts: { text?: string; lastPar
     advIn ? `advances received ${rs(advIn)}` : "",
     jobsIn ? `money from customers/jobs ${rs(jobsIn)}` : "",
     creditGiven ? `credit (udhaar) given ${rs(creditGiven)}` : "",
+    otherIn ? `money that came to her ${rs(otherIn)}` : "",
     spentTotal ? `she spent / paid out ${rs(spentTotal)} (${spent.slice(0, 6).map((r) => `${r.party_id.startsWith("spend-") ? headName(r.party_id) : hName(r.party_id)} ${rs(r.amount)}`).join(", ")})` : "",
   ].filter(Boolean);
   const overall = [
@@ -330,17 +334,34 @@ export function checkAnswer(reply: string, facts: Pick<Facts, "numbers" | "peopl
   return { ok: unknown.size === 0, unknown: [...unknown] };
 }
 
-/** Records already saved today for this person with this amount (the same money said again, in any book). */
-export function savedToday(d: Diary, today: Date, who: { householdId?: string | null; name?: string | null }, amount: number): string[] {
+/** Two expenses whose own names differ ("birthday cake" / "cement") are two expenses, listed kind or not. */
+function sameExpense(r: { party_id: string; label: string }, said?: string): boolean {
+  const was = spendWhat(r).toLowerCase(), now = said && r.party_id.startsWith("spend-") ? spendWhatFrom(said).toLowerCase() : "";
+  return !was || !now || !!purposesOf(was).length || !!purposesOf(now).length || was.includes(now) || now.includes(was);
+}
+
+/** Other things for the same money (2 teas, then 1 juice) are new money. */
+function otherItems(j: ServiceJob, said?: string): boolean {
+  if (!j.items?.length || !said) return false;
+  const now = readShopSale(said, [], [{ name: j.name }])?.items;
+  return !!now && itemsText(now).toLowerCase() !== itemsText(cleanItems(j.items)).toLowerCase();
+}
+
+/**
+ * Records already saved today for this person with this amount (the same money said again, in any book).
+ * With her sentence (`said`), a record that was for something else is not the same money (purpose.ts).
+ */
+export function savedToday(d: Diary, today: Date, who: { householdId?: string | null; name?: string | null }, amount: number, said?: string): string[] {
+  const same = (was: string) => !said || samePurpose(was, said);
   const day = iso(today);
   const h = who.householdId ? d.households.find((x) => x.id === who.householdId) : who.name ? d.households.find((x) => namesOf(x).some((n) => sameName(n, who.name!))) : undefined;
   const isHim = (name: string) => (h ? namesOf(h).some((n) => sameName(n, name)) : !!who.name && sameName(who.name, name));
   const out: string[] = [];
   if (h) {
-    for (const p of live(d.payments)) if (p.household_id === h.id && p.date === day && p.amount === amount) out.push(`payment:${p.id}`);
-    for (const e of live(d.entries)) if (e.household_id === h.id && e.date === day && e.amount === amount && e.type !== "work" && e.type !== "leave") out.push(`entry:${e.id}`);
-    for (const r of live(d.ledger)) if (r.party_id === h.id && r.date === day && r.amount === amount) out.push(`ledger:${r.id}`);
+    for (const p of live(d.payments)) if (p.household_id === h.id && p.date === day && p.amount === amount && same(p.raw_text ?? p.note)) out.push(`payment:${p.id}`);
+    for (const e of live(d.entries)) if (e.household_id === h.id && e.date === day && e.amount === amount && e.type !== "work" && e.type !== "leave" && same(e.raw_text)) out.push(`entry:${e.id}`);
+    for (const r of live(d.ledger)) if (r.party_id === h.id && r.date === day && r.amount === amount && same(`${spendWhat(r)} ${r.raw_text}`) && sameExpense(r, said)) out.push(`ledger:${r.id}`);
   }
-  for (const j of d.jobs) if (j.date === day && isHim(j.name) && (j.charged === amount || j.received === amount)) out.push(`job:${j.id}`);
+  for (const j of d.jobs) if (j.date === day && isHim(j.name) && (j.charged === amount || j.received === amount) && same(j.raw) && !otherItems(j, said)) out.push(`job:${j.id}`);
   return out;
 }

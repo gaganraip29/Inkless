@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Lang } from "../lib/types";
+import type { ScreenLang } from "../lib/types";
 import { played, speak, voiceFor, type PlayOutcome } from "../lib/speech";
 import { P } from "../lib/phrases";
 import { t } from "../lib/i18n";
@@ -8,12 +8,12 @@ import { t } from "../lib/i18n";
  * "Test voice": plays one short line in the spoken language through the SAME playback path as real
  * replies, then asks her whether she heard it. A browser event alone never counts as "heard".
  */
-export function TestVoice({ lang }: { lang: Lang }) {
+export function TestVoice({ lang }: { lang: ScreenLang }) {
   const [state, setState] = useState<"idle" | "playing" | "reported" | "failed" | "heard" | "not-heard">("idle");
   const [outcome, setOutcome] = useState<PlayOutcome | null>(null);
   const run = async () => {
     setState("playing");
-    const o = await speak(P.testVoice[lang].speech, lang);
+    const o = await speak(lang === "en" ? P.testVoice.hi.en! : P.testVoice[lang].speech, lang);
     setOutcome(o);
     setState(played(o) ? "reported" : "failed");
   };

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { baseOf, isUiChoice, SCREEN_LANGS } from "./lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getWorker, saveWorker } from "./lib/db";
-import type { Lang, ScreenLang, UiChoice, Worker } from "./lib/types";
+import type { ScreenLang, UiChoice, Worker } from "./lib/types";
 import { useConversation } from "./useConversation";
 import { Onboarding } from "./components/Onboarding";
 import { Houses } from "./v4/Houses";
@@ -129,7 +129,7 @@ export default function App() {
     }
     window.location.hash = "#/";
   };
-  const [spokenBefore, setSpokenBefore] = useState<Lang | null>(null);
+  const [spokenBefore, setSpokenBefore] = useState<ScreenLang | null>(null);
   const addNewProfile = () => { setSpokenBefore(worker?.language ?? spokenBefore); void pickProfile(addProfile()); };
   /** Setup of a new profile closed with "Cancel": the empty profile goes, back to the list. */
   const cancelNewProfile = async () => {

@@ -2,11 +2,12 @@
 // so Records, People & jobs and Overview read the same rows and agree with the assistant's answers.
 import { db } from "./db";
 import { obligations } from "./ledger";
+import { spendWhat } from "./categories";
 import type { Entry, Household, LedgerEntry, SalaryPayment, ScreenLang } from "./types";
 import type { ServiceJob } from "./services";
 import { nameKey } from "./services";
 
-export type RecordKind = "work" | "leave" | "advance_in" | "extra" | "salary_in" | "to_pay" | "paid" | "job";
+export type RecordKind = "work" | "leave" | "advance_in" | "extra" | "salary_in" | "to_pay" | "paid" | "job" | "money_in";
 export type RecordDir = "in" | "out" | "owed" | "none";
 
 export interface RecordRow {
@@ -37,6 +38,7 @@ export const KIND_LABEL: Record<RecordKind, Record<ScreenLang, string>> = {
   to_pay: { en: "Amount owed (planned)", hi: "Bakaya (abhi diya nahi)", mr: "बाकी (अजून दिले नाही)", kn: "ಕೊಡಬೇಕಾದ ಮೊತ್ತ (ಯೋಜಿತ)", ta: "கொடுக்க வேண்டிய தொகை (திட்டம்)", te: "ఇవ్వాల్సిన మొత్తం (అనుకున్నది)" },
   paid: { en: "Payment", hi: "Bhugtaan", mr: "भरणा", kn: "ಪಾವತಿ", ta: "கொடுத்த பணம்", te: "చెల్లింపు" },
   job: { en: "Service job", hi: "Service kaam", mr: "सेवेचे काम", kn: "ಸೇವಾ ಕೆಲಸ", ta: "சேவை வேலை", te: "సేవా పని" },
+  money_in: { en: "Money in", hi: "Paise mile", mr: "पैसे मिळाले", kn: "ಹಣ ಬಂತು", ta: "பணம் வந்தது", te: "డబ్బు వచ్చింది" },
 };
 
 export interface AllData {
@@ -74,8 +76,8 @@ export function buildRows(d: AllData): RecordRow[] {
   const left = new Map(obligations(d.ledger).map((s) => [s.o.id, s.left]));
   for (const l of d.ledger) {
     rows.push({
-      key: `ledger:${l.id}`, source: "ledger", id: l.id, date: l.date, partyId: l.party_id, jobKey: null, partyName: name(l.party_id),
-      kind: l.kind === "obligation" ? "to_pay" : "paid", direction: l.kind === "obligation" ? "owed" : "out", amount: l.amount,
+      key: `ledger:${l.id}`, source: "ledger", id: l.id, date: l.date, partyId: l.kind === "payment_in" ? null : l.party_id, jobKey: null, partyName: l.kind === "payment_in" ? spendWhat(l) || "Money in" : (l.party_id.startsWith("spend-") && spendWhat(l)) || name(l.party_id),
+      kind: l.kind === "obligation" ? "to_pay" : l.kind === "payment_in" ? "money_in" : "paid", direction: l.kind === "obligation" ? "owed" : l.kind === "payment_in" ? "in" : "out", amount: l.amount,
       left: l.kind === "obligation" ? left.get(l.id) ?? l.amount : undefined, raw: l.raw_text, confirmed: true, deleted: !!l.deleted, history: l.history?.length ?? 0,
     });
   }

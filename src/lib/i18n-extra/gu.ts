@@ -356,5 +356,10 @@ const D: Dict = {
   "Pick from contacts": "સંપર્કોમાંથી પસંદ કરો",
   "Or type the number": "અથવા નંબર લખો",
   "Save and send": "સેવ કરીને મોકલો",
+  "Continue with Google": "Google થી આગળ વધો",
+  "or use your phone number": "અથવા તમારો ફોન નંબર વાપરો",
+  "Google sign-in was not finished. Try again.": "Google લૉગ ઇન પૂરું થયું નથી. ફરી પ્રયાસ કરો.",
+  "Add a Google account to this phone, then try again.": "આ ફોનમાં Google ખાતું ઉમેરો, પછી ફરી પ્રયાસ કરો.",
+  "Your diary stays on this phone and works without internet. The cloud copy is kept in India, locked to your Google account: other users cannot see it.": "તમારી ડાયરી આ ફોન પર જ રહે છે અને ઇન્ટરનેટ વગર ચાલે છે. ક્લાઉડ કૉપિ ભારતમાં રાખવામાં આવે છે, તમારા Google ખાતાથી લૉક: બીજા કોઈ જોઈ શકતા નથી.",
 };
 export default D;

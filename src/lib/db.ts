@@ -4,7 +4,7 @@ import { clearVoiceCache } from "./voicecache";
 import { completeRow, type ServiceJob, type ServiceBatch } from "./services";
 import Dexie, { type Table } from "dexie";
 import { isLang, isScreenLang } from "./langs";
-import { FROM_START, type Entry, type EntryVersion, type Household, type Lang, type LedgerEntry, type PayTerms, type PaymentVersion, type SalaryPayment, type ScreenLang, type Worker } from "./types";
+import { FROM_START, type Entry, type EntryVersion, type Household, type LedgerEntry, type PayTerms, type PaymentVersion, type SalaryPayment, type ScreenLang, type Worker } from "./types";
 import { demoEntries, demoHouseholds } from "./seed";
 import { baseTerms, withTerms } from "./payday";
 
@@ -112,7 +112,7 @@ export async function saveWorker(w: Worker): Promise<void> {
 }
 
 /** First run: the worker picks her spoken and screen languages. No households are added for her. */
-export async function firstRun(language: Lang, screen: ScreenLang, name = "", more: Pick<Worker, "categories" | "ui_choice"> = {}): Promise<Worker> {
+export async function firstRun(language: ScreenLang, screen: ScreenLang, name = "", more: Pick<Worker, "categories" | "ui_choice"> = {}): Promise<Worker> {
   const w: Worker = { id: uid("w"), name, language, screen_language: screen, created_at: new Date().toISOString() };
   if (more.categories?.length) w.categories = more.categories;
   if (more.ui_choice && more.ui_choice !== screen) w.ui_choice = more.ui_choice;
@@ -294,6 +294,10 @@ export interface LedgerDraftSave {
   language: ScreenLang;
   source: LedgerEntry["source"];
   note?: string;
+  /** An expense name in English, when the AI gave one. */
+  label_en?: string;
+  /** Outside Personal expenses a spending heading is not listed among her people. */
+  no_person?: boolean;
 }
 
 /** Saves one confirmed draft exactly once (and the new person it names, if any) in one transaction. */
@@ -308,7 +312,7 @@ export async function saveLedgerDraft(d: LedgerDraftSave): Promise<LedgerEntry> 
       if (!name) throw new Error("no party");
       party = `p-${d.id}`;
       if (!(await db.households.get(party))) await db.households.put(newHousehold(name, 0, { id: party, role: "person", agreed_tasks: [], terms: [] }));
-    } else if (party.startsWith("spend-") && !(await db.households.get(party))) {
+    } else if (party.startsWith("spend-") && !d.no_person && !(await db.households.get(party))) {
       // A spending head (Rent, Ration…) used for the first time: kept as a person she pays, like saveSpend.
       await db.households.put(newHousehold((d.new_party_name ?? "").trim() || party.slice(6), 0, { id: party, role: "person", agreed_tasks: [], terms: [] }));
     }
@@ -317,7 +321,7 @@ export async function saveLedgerDraft(d: LedgerDraftSave): Promise<LedgerEntry> 
       if (!o || o.kind !== "obligation" || o.party_id !== party) throw new Error("bad settle target");
     }
     const row: LedgerEntry = {
-      id: d.id, party_id: party, kind: d.kind, amount: d.amount, date: d.date, label: d.label, note: d.note ?? "", settles: d.kind === "payment_out" ? d.settles : null,
+      id: d.id, party_id: party, kind: d.kind, amount: d.amount, date: d.date, label: d.label, ...(d.label_en ? { label_en: d.label_en } : {}), note: d.note ?? "", settles: d.kind === "payment_out" ? d.settles : null,
       raw_text: d.raw_text, language: d.language, created_at: new Date().toISOString(), source: d.source,
     };
     await db.ledger.add(row);
@@ -368,12 +372,23 @@ export async function saveSalaryOnce(p: Omit<SalaryPayment, "created_at">): Prom
   });
 }
 
+/** Removes one person and everything written under them, for good (the screen asks her first). */
+export async function deletePerson(id: string): Promise<void> {
+  await db.transaction("rw", db.households, db.entries, db.payments, db.ledger, async () => {
+    await db.entries.where("household_id").equals(id).delete();
+    await db.payments.where("household_id").equals(id).delete();
+    await db.ledger.where("party_id").equals(id).delete();
+    await db.households.delete(id);
+  });
+}
+
 // ---------------------------------------------------------------- backup: export / restore
 
 export async function saveServiceBatch(batch: ServiceBatch): Promise<void> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(batch.date) || !batch.rows.length || !batch.rows.every(completeRow)) throw new Error("Incomplete job");
   await db.transaction("rw", db.services, async () => {
-    const rows = batch.rows.map((row, i) => ({ ...row, id: batch.id + "/" + i, date: batch.date, raw: batch.raw }));
+    const at = batch.credit ? new Date().toISOString() : undefined;
+    const rows = batch.rows.map((row, i) => ({ ...row, id: batch.id + "/" + i, date: batch.date, raw: batch.raw, ...(at ? { at } : {}), ...(i === 0 && batch.items?.length && row.charged ? { items: batch.items } : {}) }));
     if (await db.services.get(rows[0].id)) return; // an earlier attempt committed the whole transaction
     await db.services.bulkAdd(rows);
   });
@@ -470,7 +485,7 @@ export function parseBackup(text: string): BackupCheck {
     }
     payments.push({
       id: p.id, household_id: p.household_id, pay_month: p.pay_month as string, date: p.date as string,
-      amount: Math.round(p.amount), note: isStr(p.note) ? p.note : "", created_at: isStr(p.created_at) ? p.created_at : new Date().toISOString(),
+      amount: Math.round(p.amount), note: isStr(p.note) ? p.note : "", ...(isStr(p.raw_text) && p.raw_text ? { raw_text: p.raw_text } : {}), created_at: isStr(p.created_at) ? p.created_at : new Date().toISOString(),
       deleted: p.deleted === true ? true : undefined, history: Array.isArray(p.history) ? (p.history as PaymentVersion[]) : undefined,
     });
   }
@@ -480,18 +495,20 @@ export function parseBackup(text: string): BackupCheck {
   for (const row of jobs) {
     if (!row || !isStr(row.id) || !isDate(row.date) || !isStr(row.raw) || !isStr(row.name) || !completeRow(row))
       return {ok:false,error:"service"};
-    services.push({id:row.id,date:row.date,raw:row.raw,name:row.name,charged:row.charged,received:row.received,unspecified:null});
+    const items = (Array.isArray(row.items) ? (row.items as Record<string, unknown>[]) : []).filter((x) => x && isStr(x.name))
+      .map((x) => ({ name: x.name as string, qty: isNum(x.qty) ? x.qty : null, amount: isNum(x.amount) ? x.amount : null }));
+    services.push({id:row.id,date:row.date,raw:row.raw,name:row.name,charged:row.charged,received:row.received,unspecified:null, ...(items.length ? { items } : {}), ...(isStr(row.at) ? { at: row.at } : {})});
   }
   const ledger: LedgerEntry[] = [];
   const ls = version < 4 ? [] : raw.ledger ?? [];
   if (!Array.isArray(ls)) return { ok: false, error: "ledger" };
   for (const r of ls as Record<string, unknown>[]) {
-    if (!r || !isStr(r.id) || !isStr(r.party_id) || (r.kind !== "obligation" && r.kind !== "payment_out") || !isDate(r.date) || !isNum(r.amount) || r.amount <= 0) {
+    if (!r || !isStr(r.id) || !isStr(r.party_id) || (r.kind !== "obligation" && r.kind !== "payment_out" && r.kind !== "payment_in") || !isDate(r.date) || !isNum(r.amount) || r.amount <= 0) {
       return { ok: false, error: "ledger" };
     }
     ledger.push({
       id: r.id, party_id: r.party_id, kind: r.kind, amount: Math.round(r.amount), date: r.date as string,
-      label: isStr(r.label) ? r.label : "", note: isStr(r.note) ? r.note : "",
+      label: isStr(r.label) ? r.label : "", ...(isStr(r.label_en) && r.label_en ? { label_en: r.label_en } : {}), note: isStr(r.note) ? r.note : "",
       settles: r.kind === "payment_out" && isStr(r.settles) ? r.settles : null,
       raw_text: isStr(r.raw_text) ? r.raw_text : "", language: isScreenLang(r.language) ? r.language : "hi",
       created_at: isStr(r.created_at) ? r.created_at : new Date().toISOString(),
@@ -502,7 +519,7 @@ export function parseBackup(text: string): BackupCheck {
   }
   const w = raw.worker as Record<string, unknown> | null | undefined;
   const worker: Worker | null =
-    w && isStr(w.id) ? { id: w.id, name: isStr(w.name) ? w.name : "", language: isLang(w.language) ? w.language : "hi", created_at: isStr(w.created_at) ? w.created_at : new Date().toISOString() } : null;
+    w && isStr(w.id) ? { id: w.id, name: isStr(w.name) ? w.name : "", language: isScreenLang(w.language) ? w.language : "hi", created_at: isStr(w.created_at) ? w.created_at : new Date().toISOString() } : null;
   return { ok: true, backup: { version, exported_at: isStr(raw.exported_at) ? raw.exported_at : null, worker, households, entries, payments, services, ledger } };
 }
 

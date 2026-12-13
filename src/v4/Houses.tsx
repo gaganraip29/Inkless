@@ -8,7 +8,7 @@ import { db, entriesForMonth, paymentsForMonth } from "../lib/db";
 import { toPay } from "../lib/ledger";
 import { computePayday } from "../lib/payday";
 import { monthKey } from "../lib/dates";
-import { amountLabel, categoriesOf, categoryOf, creditByCustomer, PARTY, SPEND_HEADS, spendPartyId } from "../lib/categories";
+import { amountLabel, categoriesOf, categoryOf, creditByCustomer, PARTY, SPEND_HEADS, spendPartyId, spendWhat } from "../lib/categories";
 import type { PlayOutcome } from "../lib/speech";
 import { AddHouseForm } from "../components/Home";
 import { JobDetail, MoneyOut, PersonDetail } from "../components/People";
@@ -73,7 +73,9 @@ export function Houses({ sel, worker, households, say }: { sel: string | null; w
   const spendHeads = SPEND_HEADS.map((x) => {
     const id = spendPartyId(x.id);
     const spent = ledger.filter((r) => r.party_id === id && r.kind === "payment_out" && !r.deleted && r.date.startsWith(month)).reduce((a, r) => a + r.amount, 0);
-    return { x, id, spent };
+    // The names she used under this heading ("College fees, School fees").
+    const whats = [...new Set(ledger.filter((r) => r.party_id === id && r.kind === "payment_out" && !r.deleted && r.date.startsWith(month)).map(spendWhat).filter(Boolean))].join(", ");
+    return { x, id, spent, whats };
   }).filter((r) => r.spent > 0).sort((a, b) => b.spent - a.spent);
 
   const addLabel: Tr = tab === "people" ? { en: "Add person", hi: "Vyakti jodo", mr: "व्यक्ती जोडा", kn: "ವ್ಯಕ್ತಿ ಸೇರಿಸಿ", ta: "நபரைச் சேர்", te: "వ్యక్తిని చేర్చు" }
@@ -170,10 +172,10 @@ export function Houses({ sel, worker, households, say }: { sel: string | null; w
 
         {/* Where the money went this month, most first; only what she spent on. */}
         {tab === "spend" && !spendHeads.length && <li className="v4-empty" data-testid="spend-none">{tr({ en: "Nothing spent this month yet. Tap the mic and say what you spent.", hi: "Is mahine abhi koi kharcha nahi. Mic dabaakar boliye kya kharcha kiya.", mr: "या महिन्यात अजून खर्च नाही. माइक दाबून सांगा काय खर्च केला.", kn: "ಈ ತಿಂಗಳು ಇನ್ನೂ ಖರ್ಚಿಲ್ಲ. ಮೈಕ್ ಒತ್ತಿ ಏನು ಖರ್ಚು ಮಾಡಿದಿರಿ ಎಂದು ಹೇಳಿ.", ta: "இந்த மாதம் இன்னும் செலவு இல்லை. மைக்கைத் தொட்டு என்ன செலவு என்று சொல்லுங்கள்.", te: "ఈ నెల ఇంకా ఖర్చు లేదు. మైక్ నొక్కి ఏమి ఖర్చు చేశారో చెప్పండి." })}</li>}
-        {tab === "spend" && spendHeads.map(({ x, id, spent }) => {
+        {tab === "spend" && spendHeads.map(({ x, id, spent, whats }) => {
           const inner = <>
             <span className={`kind-badge ${spent > 0 ? "tone-out" : "tone-muted"}`} style={{ width: 48, height: 48 }}><Icon name={x.icon as "coins"} size={24} /></span>
-            <span className="v4-row-main"><span className="v4-row-title">{tr(x.name)}</span></span>
+            <span className="v4-row-main"><span className="v4-row-title">{tr(x.name)}</span>{whats && <span className="v4-row-sub">{whats}</span>}</span>
             <span className={spent > 0 ? "amt out" : "amt v4-zero"}>{inr(spent)}</span>
           </>;
           // A head with no spending yet has no page.

@@ -252,17 +252,19 @@ export function ledgerReadBackReply(d: { kind: "obligation" | "payment_out"; amo
 
 const HEAD_HI_SPOKEN: Record<string, string> = { ration: "राशन", rent: "किराया", travel: "आना-जाना", medicine: "दवाई", school: "स्कूल फीस", bills: "बिल", other: "दूसरा खर्च" };
 /** Personal expenses: "Aaj ₹1,000 ka kharcha, kiraya, Ramesh ko diye — likh doon?" */
-export function spendReadBackReply(d: { amount: number | null; date: string; head: string; headName: Record<L, string>; who: string },
+export function spendReadBackReply(d: { amount: number | null; date: string; head: string; headName: Record<L, string>; who: string; what?: string },
   today: Date, lang: L): PhraseFn {
   return reply((l, sp) => {
     const day = dayWord(d.date, today, l, sp), D = cap(day);
     const amt = rs(d.amount ?? 0, l, sp);
     // "Other" is said as nothing: "Today, ₹500 spent, paid to Sharma ji".
-    const head = d.head === "other" ? "" : l === "hi" && sp ? HEAD_HI_SPOKEN[d.head] ?? d.headName.hi : d.headName[l];
-    const h = head ? `, ${l === "hi" && !sp ? head.toLowerCase() : head}` : "";
+    // Her own name for it ("college fees") is said as she said it, in every language; else the heading's.
+    const head = d.what ? d.what : d.head === "other" ? "" : l === "hi" && sp ? HEAD_HI_SPOKEN[d.head] ?? d.headName.hi : d.headName[l];
+    const low = (s: string) => (!d.what || /^\p{Lu}\p{Ll}/u.test(s) ? s[0]?.toLowerCase() + s.slice(1) : s); // "PG rent" keeps its capitals
+    const h = head ? `, ${l === "hi" && !sp ? low(head) : head}` : "";
     const n = d.who ? nameFor({ name: d.who }, l, sp) : "";
     return {
-      en: `${D}, ${amt} ${head ? `on ${head.toLowerCase()}` : "spent"}${n ? `, paid to ${n}` : ""} — shall I save it?`,
+      en: `${D}, ${amt} ${head ? `on ${low(head)}` : "spent"}${n ? `, paid to ${n}` : ""} — shall I save it?`,
       hi: sp ? `${day} ${amt} का खर्चा${h}${n ? `, ${n} को दिए` : ""}, लिख दूँ?` : `${D} ${amt} ka kharcha${h}${n ? `, ${n} ko diye` : ""} — likh doon?`,
       mr: `${day} ${amt} खर्च${h}${n ? `, ${n} यांना दिले` : ""} — लिहू का?`,
       kn: `${day} ${amt} ಖರ್ಚು${h}${n ? `, ${n} ಅವರಿಗೆ ಕೊಟ್ಟಿದ್ದು` : ""} — ಬರೆಯಲಾ?`,
@@ -272,8 +274,38 @@ export function spendReadBackReply(d: { amount: number | null; date: string; hea
   }, lang);
 }
 
+/** Personal expenses, money in: "Salary ₹40,000 received — shall I save it?" */
+export function moneyInReadBack(d: { amount: number | null; date: string; what: string }, today: Date, lang: L): PhraseFn {
+  return reply((l, sp) => {
+    const day = dayWord(d.date, today, l, sp), D = cap(day), amt = rs(d.amount ?? 0, l, sp), w = d.what;
+    return {
+      en: `${w ? `${w} ${amt} received` : `${amt} received`} ${day} — shall I save it?`,
+      hi: sp ? `${day} ${w ? `${w} के ` : ""}${amt} मिले, लिख दूँ?` : `${D} ${w ? `${w} ke ` : ""}${amt} mile — likh doon?`,
+      mr: `${day} ${w ? `${w} ` : ""}${amt} मिळाले — लिहू का?`,
+      kn: `${day} ${w ? `${w} ` : ""}${amt} ಬಂತು — ಬರೆಯಲಾ?`,
+      ta: `${day} ${w ? `${w} ` : ""}${amt} வந்தது — எழுதட்டுமா?`,
+      te: `${day} ${w ? `${w} ` : ""}${amt} వచ్చింది — రాయనా?`,
+    }[l];
+  }, lang);
+}
+
+/** "How much did I get?": only what came in (of one thing, when she named it). */
+export function incomeTotalReply(d: { when: "today" | "yesterday" | "month" | "lastMonth"; what?: string; total: number }, lang: L): PhraseFn {
+  return reply((l, sp) => {
+    const W = {
+      today: { en: "Today", hi: sp ? "आज" : "Aaj", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" },
+      yesterday: { en: "Yesterday", hi: sp ? "कल" : "Kal", mr: "काल", kn: "ನಿನ್ನೆ", ta: "நேற்று", te: "నిన్న" },
+      month: { en: "This month", hi: sp ? "इस महीने" : "Is mahine", mr: "या महिन्यात", kn: "ಈ ತಿಂಗಳು", ta: "இந்த மாதம்", te: "ఈ నెల" },
+      lastMonth: { en: "Last month", hi: sp ? "पिछले महीने" : "Pichhle mahine", mr: "मागच्या महिन्यात", kn: "ಕಳೆದ ತಿಂಗಳು", ta: "கடந்த மாதம்", te: "గత నెల" },
+    }[d.when][l];
+    const tot = rs(d.total, l, sp), w = d.what ?? "", as = w ? ` (${w})` : "";
+    if (!d.total) return { en: `${W} nothing came in${as}.`, hi: sp ? `${W} कुछ नहीं मिला${as}।` : `${W} kuch nahi mila${as}.`, mr: `${W} काही मिळाले नाही${as}.`, kn: `${W} ಏನೂ ಬಂದಿಲ್ಲ${as}.`, ta: `${W} எதுவும் வரவில்லை${as}.`, te: `${W} ఏమీ రాలేదు${as}.` }[l];
+    return { en: `${W} you received ${tot}${as}.`, hi: sp ? `${W} ${tot} मिले${as}।` : `${W} ${tot} mile${as}.`, mr: `${W} ${tot} मिळाले${as}.`, kn: `${W} ${tot} ಬಂತು${as}.`, ta: `${W} ${tot} வந்தது${as}.`, te: `${W} ${tot} వచ్చింది${as}.` }[l];
+  }, lang);
+}
+
 /** "How much did I spend?": "This month you spent ₹1,250: Rent ₹1,000, Ration ₹250." */
-export function spendTotalReply(d: { when: "today" | "yesterday" | "month"; total: number; heads: { head: string; name: Record<L, string>; amount: number }[] }, lang: L): PhraseFn {
+export function spendTotalReply(d: { when: "today" | "yesterday" | "month" | "lastMonth"; what?: string; total: number; heads: { head: string; name: Record<L, string>; amount: number }[] }, lang: L): PhraseFn {
   return reply((l, sp) => {
     const list = d.heads.slice(0, 3).map((x) => `${l === "hi" && sp ? HEAD_HI_SPOKEN[x.head] ?? x.name.hi : x.name[l]} ${rs(x.amount, l, sp)}`).join(", ");
     const tot = rs(d.total, l, sp);
@@ -281,15 +313,22 @@ export function spendTotalReply(d: { when: "today" | "yesterday" | "month"; tota
       today: { en: "Today", hi: sp ? "आज" : "Aaj", mr: "आज", kn: "ಇವತ್ತು", ta: "இன்று", te: "ఈరోజు" },
       yesterday: { en: "Yesterday", hi: sp ? "कल" : "Kal", mr: "काल", kn: "ನಿನ್ನೆ", ta: "நேற்று", te: "నిన్న" },
       month: { en: "This month", hi: sp ? "इस महीने" : "Is mahine", mr: "या महिन्यात", kn: "ಈ ತಿಂಗಳು", ta: "இந்த மாதம்", te: "ఈ నెల" },
+      lastMonth: { en: "Last month", hi: sp ? "पिछले महीने" : "Pichhle mahine", mr: "मागच्या महिन्यात", kn: "ಕಳೆದ ತಿಂಗಳು", ta: "கடந்த மாதம்", te: "గత నెల" },
     }[d.when][l];
+    // One thing she asked about ("travel", "school fees"): only that, in her words.
+    if (d.what) {
+      const w = d.what, low = /^\p{Lu}\p{Ll}/u.test(w) ? w[0].toLowerCase() + w.slice(1) : w;
+      if (!d.total) return { en: `${W} you spent nothing on ${low}.`, hi: sp ? `${W} ${w} पर कोई खर्चा नहीं।` : `${W} ${low} pe koi kharcha nahi.`, mr: `${W} ${w} वर खर्च नाही.`, kn: `${W} ${w}: ಖರ್ಚು ಇಲ್ಲ.`, ta: `${W} ${w}: செலவு இல்லை.`, te: `${W} ${w}: ఖర్చు లేదు.` }[l];
+      return { en: `${W} you spent ${tot} on ${low}.`, hi: sp ? `${W} ${w} पर ${tot} खर्चा हुआ।` : `${W} ${low} pe ${tot} kharcha hua.`, mr: `${W} ${w} वर ${tot} खर्च झाला.`, kn: `${W} ${w}: ${tot} ಖರ್ಚಾಯ್ತು.`, ta: `${W} ${w}: ${tot} செலவானது.`, te: `${W} ${w}: ${tot} ఖర్చైంది.` }[l];
+    }
     if (!d.total) return { en: `${W} nothing spent yet.`, hi: sp ? `${W} अभी कोई खर्चा नहीं।` : `${W} abhi koi kharcha nahi.`, mr: `${W} अजून खर्च नाही.`, kn: `${W} ಇನ್ನೂ ಖರ್ಚಿಲ್ಲ.`, ta: `${W} இன்னும் செலவு இல்லை.`, te: `${W} ఇంకా ఖర్చు లేదు.` }[l];
     return {
-      en: `${W} you spent ${tot}: ${list}.`,
-      hi: sp ? `${W} ${tot} खर्चा हुआ: ${list}।` : `${W} ${tot} kharcha hua: ${list}.`,
-      mr: `${W} ${tot} खर्च झाला: ${list}.`,
-      kn: `${W} ${tot} ಖರ್ಚಾಯ್ತು: ${list}.`,
-      ta: `${W} ${tot} செலவானது: ${list}.`,
-      te: `${W} ${tot} ఖర్చైంది: ${list}.`,
+      en: `${W} you spent ${tot}${list && `: ${list}`}.`,
+      hi: sp ? `${W} ${tot} खर्चा हुआ${list && `: ${list}`}।` : `${W} ${tot} kharcha hua${list && `: ${list}`}.`,
+      mr: `${W} ${tot} खर्च झाला${list && `: ${list}`}.`,
+      kn: `${W} ${tot} ಖರ್ಚಾಯ್ತು${list && `: ${list}`}.`,
+      ta: `${W} ${tot} செலவானது${list && `: ${list}`}.`,
+      te: `${W} ${tot} ఖర్చైంది${list && `: ${list}`}.`,
     }[l];
   }, lang);
 }

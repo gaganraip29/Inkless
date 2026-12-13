@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { LANG_NAME_NATIVE, SCREEN_LANGS, SPOKEN_LANGS } from "../lib/langs";
-import type { EmployerLang, Household, Lang, ScreenLang, Worker } from "../lib/types";
+import { LANG_NAME_NATIVE, MOSTLY_SPOKEN, SCREEN_LANGS } from "../lib/langs";
+import type { EmployerLang, Household, ScreenLang, Worker } from "../lib/types";
 import {
   db, exportAll, getMeta, parseBackup, planRestore, removeDemo, resetAll, restoreBackup, saveWorker, setMeta,
   type Backup, type RestorePlan,
@@ -34,7 +34,7 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
     getKeys().then((k) => setActive({ sarvam: !!k.sarvam, anthropic: !!k.anthropic }));
   }, []);
 
-  const setLang = async (language: Lang) => {
+  const setLang = async (language: ScreenLang) => {
     const w = { ...worker, language };
     await saveWorker(w);
     onWorker(w);
@@ -91,7 +91,7 @@ export function Settings({ worker, households, onWorker, screen, onScreen, onDem
         </div>
         <div className="field">{t("spokenLang")}
           <div className="seg">
-            {SPOKEN_LANGS.map((l) => (
+            {MOSTLY_SPOKEN.map((l) => (
               <button key={l} className={`seg-btn ${worker.language === l ? "on" : ""}`} aria-pressed={worker.language === l} onClick={() => void setLang(l)} data-testid={`set-spoken-${l}`}>
                 {SPOKEN_LANG_LABEL[l]}
               </button>

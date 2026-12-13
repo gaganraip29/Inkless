@@ -5,8 +5,8 @@ import { db, entriesBetween } from "./db";
 import { fromIso, iso, monthKey, monthLabel } from "./dates";
 import { formatINR } from "./numbers";
 import { householdLabel, householdName, type PhraseFn } from "./phrases";
-import { answers as R, ledgerReadBackReply, nameFor, spendReadBackReply, type Who } from "./replies";
-import { SPEND_HEADS } from "./categories";
+import { answers as R, ledgerReadBackReply, nameFor, moneyInReadBack, spendReadBackReply, type Who } from "./replies";
+import { SPEND_HEADS, spendWhat } from "./categories";
 import { advancesIn, balanceDue, openObligations, paidOut, salaryIn, toPay } from "./ledger";
 import type { ConvContext, Measure, PartyHit } from "./assistant";
 import type { Entry, Household, LedgerEntry, SalaryPayment, ScreenLang } from "./types";
@@ -246,13 +246,17 @@ export interface LedgerDraft {
   language: ScreenLang;
   /** Personal expenses: who it was paid to ("Ramesh"), kept with the expense. */
   note?: string;
+  /** An expense name in English, when the AI gave one. */
+  label_en?: string;
+  no_person?: boolean;
 }
 
 export function ledgerReadBack(d: LedgerDraft, parties: Household[], open: { id: string; left: number; amount: number }[], today = new Date()): PhraseFn {
+  if (d.kind === "payment_in") return moneyInReadBack({ amount: d.amount, date: d.date, what: spendWhat(d) }, today, d.language);
   if (d.party_id?.startsWith("spend-")) {
     const head = d.party_id.slice(6);
     const name = SPEND_HEADS.find((x) => x.id === head)?.name ?? { en: head, hi: head, mr: head, kn: head, ta: head, te: head };
-    return spendReadBackReply({ amount: d.amount, date: d.date, head, headName: name, who: d.note ?? "" }, today, d.language);
+    return spendReadBackReply({ amount: d.amount, date: d.date, head, headName: name, who: d.note ?? "", what: spendWhat(d) }, today, d.language);
   }
   const h = parties.find((p) => p.id === d.party_id);
   const target = d.settles ? open.find((o) => o.id === d.settles) : undefined;

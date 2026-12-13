@@ -36,8 +36,8 @@ describe("the prompt", () => {
     expect(p).toContain("She is speaking Hindi");
     expect(p).not.toContain("People in her diary:"); // the facts replace the short list
   });
-  it("says to talk about money already written today, not write it again", () => {
-    expect(p).toMatch(/NEVER write the same money twice/);
+  it("says the same amount stated again is new, and a remark about written money is an answer", () => {
+    expect(p).toMatch(/The same amount stated again is NEW money/);
     expect(p).toMatch(/2800 hi baaki tha/);
   });
 });

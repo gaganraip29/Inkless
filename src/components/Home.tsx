@@ -2,7 +2,7 @@
 // Desktop: main column for the interaction + a side panel with the records behind the answer.
 // Phone: one column; the side panel opens with "View records".
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LANG_NAME_NATIVE, SPOKEN_LANGS } from "../lib/langs";
+import { homeLang, LANG_NAME_NATIVE, SPOKEN_LANGS } from "../lib/langs";
 import { useLiveQuery } from "dexie-react-hooks";
 import { isEmployer, type EntryType, type Household, type Worker } from "../lib/types";
 import type { useConversation } from "../useConversation";
@@ -32,7 +32,7 @@ const EXAMPLES = {
 };
 
 export function Home({ convo, worker, households, online, demo }: { convo: Convo; worker: Worker; households: Household[]; online: boolean; demo: boolean }) {
-  const lang = worker.language;
+  const lang = homeLang(worker.language);
   const ui = getUi();
   const [text, setText] = useState("");
   const [showSide, setShowSide] = useState(false);

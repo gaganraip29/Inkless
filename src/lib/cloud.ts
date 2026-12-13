@@ -7,6 +7,9 @@
 // Log-in is a phone number and a 6-digit PIN. The PIN is only ever sent to our own server function
 // (pin-auth), which locks the account after repeated wrong PINs and turns PIN + server-side secret into the
 // real password. The anon key in the app is public by design; every row is protected by Row Level Security.
+//
+// On Android there is also "Continue with Google" (native/google.ts). It is a separate account from the
+// phone + PIN one; both get the same kind of session and the same Row Level Security.
 const env = import.meta.env ?? {};
 export const SUPABASE_URL: string = String(env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
 export const SUPABASE_ANON_KEY: string = String(env.VITE_SUPABASE_ANON_KEY ?? "");
@@ -46,7 +49,8 @@ export interface Session {
   refresh_token: string;
   expires_at: number; // epoch seconds
   user_id: string;
-  phone: string;
+  phone: string; // "" for a Google account
+  email?: string; // Google accounts only
 }
 
 const SKEY = "mera-hisaab-session";
@@ -123,13 +127,36 @@ export async function pinAuth(action: "signup" | "login", phoneRaw: string, pin:
   return { ok: true, session: s };
 }
 
+/** Exchanges a Google ID token for a session. `nonce` is the original of the hash Google was given. */
+export async function googleAuth(idToken: string, nonce: string): Promise<AuthResult> {
+  if (!cloudConfigured()) return { ok: false, error: "not_configured" };
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=id_token`, {
+      method: "POST",
+      headers: { ...baseHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "google", id_token: idToken, nonce }),
+    });
+  } catch {
+    return { ok: false, error: "network" };
+  }
+  let body: Record<string, unknown> = {};
+  try { body = await res.json(); } catch { /* not JSON */ }
+  if (!res.ok) return { ok: false, error: "server" };
+  const email = (body.user as { email?: unknown } | undefined)?.email;
+  const s = toSession(body, "", typeof email === "string" ? email : undefined);
+  if (!s) return { ok: false, error: "server" };
+  setSession(s);
+  return { ok: true, session: s };
+}
+
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
-function toSession(b: Record<string, unknown>, phone: string): Session | null {
+function toSession(b: Record<string, unknown>, phone: string, email?: string): Session | null {
   const user = (b.user ?? {}) as { id?: string };
   if (typeof b.access_token !== "string" || typeof b.refresh_token !== "string" || !user.id) return null;
   const expiresIn = num(b.expires_in) ?? 3600;
-  return { access_token: b.access_token, refresh_token: b.refresh_token, expires_at: Math.floor(Date.now() / 1000) + expiresIn, user_id: user.id, phone };
+  return { access_token: b.access_token, refresh_token: b.refresh_token, expires_at: Math.floor(Date.now() / 1000) + expiresIn, user_id: user.id, phone, ...(email ? { email } : {}) };
 }
 
 let refreshing: Promise<string | null> | null = null;
@@ -148,7 +175,7 @@ export async function accessToken(): Promise<string | null> {
       });
       if (res.status === 400 || res.status === 401) { setSession(null); return null; } // revoked: log in again
       if (!res.ok) return null; // server trouble: try later, keep the session
-      const next = toSession(await res.json(), s.phone);
+      const next = toSession(await res.json(), s.phone, s.email);
       if (!next) return null;
       setSession(next);
       return next.access_token;
