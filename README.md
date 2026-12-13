@@ -70,8 +70,6 @@ Build, test and publish: **[android/PLAY_STORE.md](android/PLAY_STORE.md)** · o
 
 **Verify everything in one command:** `bash scripts/verify.sh` (or `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` on Windows). See [TESTING.md](TESTING.md).
 
-![screens](docs/screens/2-readback-correction.jpg)
-
 ### Docker (recommended for automated evaluation)
 
 ```bash
