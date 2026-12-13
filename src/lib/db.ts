@@ -296,7 +296,7 @@ export interface LedgerDraftSave {
   note?: string;
   /** An expense name in English, when the AI gave one. */
   label_en?: string;
-  /** Outside Personal expenses a spending heading is not listed among her people. */
+  /** Outside the Income diary a spending heading is not listed among her people. */
   no_person?: boolean;
 }
 
@@ -348,7 +348,7 @@ export async function restoreLedger(id: string): Promise<void> {
   await db.ledger.update(id, { deleted: false });
 }
 
-/** Personal expenses: one tap on a head (Ration, Rent…) and an amount. Each head is kept as a person she
+/** Income diary: one tap on a head (Ration, Rent…) and an amount. Each head is kept as a person she
  *  pays, so the money-out maths, the records list and backups all work unchanged. */
 export async function saveSpend(head: string, name: string, amount: number, date: string, language: ScreenLang): Promise<LedgerEntry> {
   if (!(amount > 0) || !Number.isSafeInteger(amount) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("incomplete");

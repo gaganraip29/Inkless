@@ -77,7 +77,7 @@ import { askDirection, askPhrase, dirLabel, noDeleteAll, nothingToUndo, offTopic
 import { deleteEntry, deleteLedger, deletePayment, type DiaryEvent } from "./lib/db";
 import { activeProfile, findProfile, listProfiles, MAX_PROFILES, profileName } from "./lib/profiles";
 import { tasks as T } from "./lib/replies/tasks";
-import { syncNow } from "./lib/sync";
+import { backupNow } from "./lib/cloudBackup";
 
 export type Phase = "idle" | "listening" | "thinking" | "speaking";
 export type Awaiting = "command" | "confirm" | "correction" | "household" | "amount" | "type" | "name" | "pay" | "party" | "direction";
@@ -145,7 +145,7 @@ export interface SavedCard {
 
 let turnId = 0;
 const MIC_AUTO = "mh-mic-auto";
-function readMicAuto(): boolean { try { return localStorage.getItem(MIC_AUTO) !== "0"; } catch { return true; } }
+function readMicAuto(): boolean { try { return localStorage.getItem(MIC_AUTO) === "1"; } catch { return false; } }
 function writeMicAuto(v: boolean) { try { localStorage.setItem(MIC_AUTO, v ? "1" : "0"); } catch { /* storage blocked */ } }
 const OFFLINE = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
@@ -203,6 +203,8 @@ const BATCH_TOTAL = /\b(total|kul|sum|sab jod|sab jodo|jod do|jodo|kitna hua|kit
 export interface VoiceControls {
   navigate?: (hash: string) => void;
   setMuted?: (muted: boolean) => void;
+  /** She chose the language she speaks and hears: keep it. */
+  setSpoken?: (l: ScreenLang) => void;
   /** Screen language. English on screen = the app also listens in Indian English and answers in English. */
   screen?: ScreenLang;
   /** The voice runs the app too: the screen language, profiles, the demo diary. */
@@ -242,8 +244,7 @@ export function useConversation(spoken: ScreenLang, households: Household[], sco
   const [micLang,setMicLang] = useState<ScreenLang>(spoken);
   const micLangRef = useRef<ScreenLang>(spoken);
   // The mic listens for HER language, never the screen's: an English screen does not make her speak English.
-  // With a Sarvam key the language is detected for every sentence ("auto"); the phone's own recogniser
-  // needs one language, her spoken language (or the one she chose in Menu).
+  // The mic listens in her chosen language. Only "Any (detect)" in Menu lets Sarvam detect it for every sentence.
   useEffect(()=>{micLangRef.current=spoken;setMicLang(spoken);},[spoken]);
   const [micAuto, setMicAutoState] = useState<boolean>(() => readMicAuto());
   const micAutoRef = useRef(micAuto);
@@ -251,9 +252,9 @@ export function useConversation(spoken: ScreenLang, households: Household[], sco
     interrupt();
     const auto = l === "auto";
     micAutoRef.current = auto; setMicAutoState(auto); writeMicAuto(auto);
-    if (!auto) { micLangRef.current=l; setMicLang(l); heardRef.current = l; }
+    if (!auto) chooseLanguage(l);
   };
-  /** The language of her last sentence: every reply is spoken (and read back) in it. */
+  /** Every reply is spoken (and read back) in this language: her choice (her last sentence's, with that turned off). */
   const heardRef = useRef<ScreenLang>(spoken);
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [interim, setInterim] = useState("");
@@ -337,6 +338,15 @@ export function useConversation(spoken: ScreenLang, households: Household[], sco
   const replyLangOf = (_raw?: string): ScreenLang => heardRef.current;
   /** Households the voice can match: real ones first, so a demo "Sharma ji" never wins over hers. */
   const voiceHouseholds = () => [...hhRef.current].sort((a, b) => Number(!!a.demo) - Number(!!b.demo));
+
+  /** She chose a language herself (Menu, or by asking): it holds from now on and is remembered. */
+  const chooseLanguage = (l: ScreenLang) => {
+    spokenRef.current = l; langRef.current = homeLang(l); heardRef.current = l;
+    micLangRef.current = l; setMicLang(l);
+    controlsRef.current.setSpoken?.(l);
+  };
+  /** The language to answer in about words that were heard earlier (a kept voice note). */
+  const answerIn = (heard?: ScreenLang): ScreenLang => (readReplyLock() ? spokenRef.current : heard ?? heardRef.current);
 
   /** Speak one reply through the shared playback path and show it in every screen language. */
   const say = useCallback(async (fn: PhraseFn, kind: Turn["kind"] = "info", via?: Turn["via"], opts: { log?: boolean } = {}): Promise<PlayOutcome> => {
@@ -907,7 +917,7 @@ export function useConversation(spoken: ScreenLang, households: Household[], sco
   /** Asks for whatever one fact is missing, picks the obligation a payment settles, then reads back. */
   const completeLedger = async (input: LedgerDraft): Promise<void> => {
     const d = { ...input };
-    // Personal expenses: money she paid is an expense under a head (Rent, Ration…), with who got it kept as a
+    // Income diary: money she paid is an expense under a head (Rent, Ration…), with who got it kept as a
     // note, never a person she owes ("gave 1000 rent to Ramesh" goes into Rent, and into today's spending).
     if (d.kind === "payment_out" && !d.party_id?.startsWith("spend-")) {
       const engines = enginesOf(await getWorker());
@@ -1019,7 +1029,7 @@ export function useConversation(spoken: ScreenLang, households: Household[], sco
   };
 
   /**
-   * Personal expenses, kept simple: a sentence with one amount is money she spent. The head (Rent, Ration…) comes
+   * Income diary, kept simple: a sentence with one amount is money she spent. The head (Rent, Ration…) comes
    * from its words, the person she paid ("Ramesh ko", "to Ramesh") is kept as a note. Questions, money that came
    * in and sentences with several amounts go the usual way (the model reads those).
    */
@@ -1404,11 +1414,13 @@ export function useConversation(spoken: ScreenLang, households: Household[], sco
         return true;
       }
       case "sync_now": {
-        const r = await syncNow();
+        const r = await backupNow();
         if (g !== turnGen.current) return true;
         if (r.ok) await say(T.synced(l), "info");
         else if (r.reason === "signed_out" || r.reason === "other_owner") { voiceAction.current = "nav"; c.navigate?.("#/account"); await say(T.signIn(l), "info"); }
-        else if (r.reason === "profile") await say(T.profileLocal(l), "info");
+        // Another phone's backup is there: she decides on the screen, never by a heard word.
+        else if (r.reason === "newer") { voiceAction.current = "nav"; c.navigate?.("#/account"); await say(T.backupNewer(l), "info"); }
+        else if (r.reason === "empty") await say(T.backupEmpty(l), "info");
         else if (r.reason === "demo") await say(T.noSyncInDemo(l), "info");
         else await say(T.syncFailed(l), "error");
         return true;
@@ -2240,8 +2252,8 @@ export function useConversation(spoken: ScreenLang, households: Household[], sco
   const handle = useCallback(async (raw: string, source: "voice" | "typed", g: number, meta: TurnMeta = {}) => {
     if (g !== turnGen.current) return;
     clockRef.current = meta.at ?? null;
-    // Answer in the language of these words (Sarvam's detection helps; a bare "haan" keeps the last one).
-    // With "always answer in my language" on (Settings), replies stay in the language she chose.
+    // Replies stay in the language she chose. With "always answer in this language" turned off (Settings), they
+    // follow the language of these words (Sarvam's detection helps; a bare "haan" keeps the last one).
     heardRef.current = readReplyLock() ? spokenRef.current : spokenLanguage(raw, meta.heard, heardRef.current);
     // In a call about her notes: "I forgot", "play it" are the call's to answer.
     const icpt = interceptRef.current;
@@ -2358,9 +2370,7 @@ export function useConversation(spoken: ScreenLang, households: Household[], sco
         await say(V.greeting(l, c.thanks), "answer");
         return;
       case "language":
-        micLangRef.current = c.lang;
-        setMicLang(c.lang);
-        heardRef.current = c.lang;
+        chooseLanguage(c.lang);
         ctxRef.current = { ...ctxRef.current, lang: c.lang };
         await say(V.language(c.lang), "info");
         return;
@@ -2522,7 +2532,7 @@ export function useConversation(spoken: ScreenLang, households: Household[], sco
   }, [submitText, cancelPending]);
 
   return {
-    choices, micLang, micAuto, chooseMicLang, listenLang,
+    choices, micLang, micAuto, chooseMicLang, listenLang, answerIn,
     editBatch:(batch:ServiceBatch,read=false)=>{if(saving.current)return;interrupt();offer([]);void reviewBatch(batch,read);},
     phase, interim, turns, pending, lastAnswer, awaiting: awaitingState, voice, saveState, notice, setNotice,
     /** The last save by voice (who, how much, which way, new balance) with its UNDO. */

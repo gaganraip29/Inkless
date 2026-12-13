@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { tr } from "../lib/i18n";
 import { deleteAccount, getSession, logout, maskPhone, onSession, pinAuth, type AuthError, type Session } from "../lib/cloud";
-import { forgetSync, lastSyncAt, syncNow, type SyncResult } from "../lib/sync";
+import { forgetSync } from "../lib/sync";
+import { backupNow, lastBackupAt, restoreNow, type BackupFail } from "../lib/cloudBackup";
 import { googleAvailable, signInWithGoogle } from "../native/google";
 import { Icon } from "./icons";
 
@@ -22,11 +23,15 @@ const ERR: Record<AuthError, Tr6> = {
   not_configured: { en: "Cloud copy is not set up in this app.", hi: "Is app mein cloud copy chalu nahi hai.", mr: "या ॲपमध्ये क्लाउड प्रत सुरू नाही.", kn: "ಈ ಆ್ಯಪ್‌ನಲ್ಲಿ ಕ್ಲೌಡ್ ಪ್ರತಿ ಹೊಂದಿಸಿಲ್ಲ.", ta: "இந்த ஆப்பில் கிளவுட் நகல் அமைக்கப்படவில்லை.", te: "ఈ యాప్‌లో క్లౌడ్ కాపీ సెట్ చేయలేదు." },
 };
 
-const SYNC_ERR: Record<Exclude<SyncResult, { ok: true }>["reason"], Tr6> = {
+export const BACKUP_ERR: Record<BackupFail, Tr6> = {
   signed_out: ERR.not_configured,
   demo: { en: "Not saved while the demo diary is open.", hi: "Demo diary khuli hai, abhi save nahi hoga.", mr: "डेमो वही उघडी आहे, आत्ता जतन होणार नाही.", kn: "ಡೆಮೊ ಡೈರಿ ತೆರೆದಿರುವಾಗ ಉಳಿಸುವುದಿಲ್ಲ.", ta: "டெமோ டைரி திறந்திருக்கும்போது சேமிக்காது.", te: "డెమో డైరీ తెరిచి ఉన్నప్పుడు సేవ్ కాదు." },
-  profile: { en: "Only your first profile is copied online. This profile stays on this phone.", hi: "Sirf pehli profile online copy hoti hai. Yeh profile isi phone par rehti hai.", mr: "फक्त पहिली प्रोफाइल ऑनलाइन जाते. ही प्रोफाइल याच फोनवर राहते.", kn: "ಮೊದಲ ಪ್ರೊಫೈಲ್ ಮಾತ್ರ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಯುತ್ತದೆ. ಈ ಪ್ರೊಫೈಲ್ ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತದೆ.", ta: "முதல் சுயவிவரம் மட்டுமே ஆன்லைனில் சேமிக்கப்படும். இது இந்த போனிலேயே இருக்கும்.", te: "మొదటి ప్రొఫైల్ మాత్రమే ఆన్‌లైన్‌లో సేవ్ అవుతుంది. ఈ ప్రొఫైల్ ఈ ఫోన్‌లోనే ఉంటుంది." },
   other_owner: { en: "This phone's diary belongs to another account. Log in to that account, or delete the diary first.", hi: "Is phone ki diary doosre account ki hai. Usi account se login kijiye.", mr: "या फोनवरची वही दुसऱ्या खात्याची आहे. त्या खात्याने लॉग इन करा.", kn: "ಈ ಫೋನಿನ ಡೈರಿ ಬೇರೆ ಖಾತೆಯದು. ಆ ಖಾತೆಗೆ ಲಾಗಿನ್ ಮಾಡಿ.", ta: "இந்த போனின் டைரி வேறு கணக்கைச் சேர்ந்தது. அந்தக் கணக்கில் உள்நுழையுங்கள்.", te: "ఈ ఫోన్ డైరీ వేరే ఖాతాది. ఆ ఖాతాతో లాగిన్ అవ్వండి." },
+  empty: { en: "There is nothing on this phone to back up yet.", hi: "Is phone par abhi backup ke liye kuch nahi hai.", mr: "या फोनवर अजून बॅकअपसाठी काही नाही.", kn: "ಈ ಫೋನಿನಲ್ಲಿ ಬ್ಯಾಕಪ್ ಮಾಡಲು ಇನ್ನೂ ಏನೂ ಇಲ್ಲ.", ta: "இந்த போனில் பேக்கப் எடுக்க இன்னும் எதுவும் இல்லை.", te: "ఈ ఫోన్‌లో బ్యాకప్ చేయడానికి ఇంకా ఏమీ లేదు." },
+  newer: { en: "There is already a backup in your account.", hi: "Aapke account mein pehle se backup hai.", mr: "तुमच्या खात्यात आधीच बॅकअप आहे.", kn: "ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಈಗಾಗಲೇ ಬ್ಯಾಕಪ್ ಇದೆ.", ta: "உங்கள் கணக்கில் ஏற்கனவே பேக்கப் உள்ளது.", te: "మీ ఖాతాలో ఇప్పటికే బ్యాకప్ ఉంది." },
+  none: { en: "There is no backup in this account yet.", hi: "Is account mein abhi koi backup nahi hai.", mr: "या खात्यात अजून बॅकअप नाही.", kn: "ಈ ಖಾತೆಯಲ್ಲಿ ಇನ್ನೂ ಬ್ಯಾಕಪ್ ಇಲ್ಲ.", ta: "இந்தக் கணக்கில் இன்னும் பேக்கப் இல்லை.", te: "ఈ ఖాతాలో ఇంకా బ్యాకప్ లేదు." },
+  not_set_up: { en: "Backup is not set up on the server yet.", hi: "Server par backup abhi chalu nahi hua hai.", mr: "सर्व्हरवर बॅकअप अजून सुरू नाही.", kn: "ಸರ್ವರ್‌ನಲ್ಲಿ ಬ್ಯಾಕಪ್ ಇನ್ನೂ ಸಿದ್ಧವಾಗಿಲ್ಲ.", ta: "சர்வரில் பேக்கப் இன்னும் அமைக்கப்படவில்லை.", te: "సర్వర్‌లో బ్యాకప్ ఇంకా సిద్ధం కాలేదు." },
+  too_big: { en: "The backup is too large for the server.", hi: "Backup server ke liye bahut bada hai.", mr: "बॅकअप सर्व्हरसाठी खूप मोठा आहे.", kn: "ಬ್ಯಾಕಪ್ ಸರ್ವರ್‌ಗೆ ತುಂಬಾ ದೊಡ್ಡದಾಗಿದೆ.", ta: "பேக்கப் சர்வருக்கு மிகப் பெரியது.", te: "బ్యాకప్ సర్వర్‌కు చాలా పెద్దది." },
   offline: ERR.network,
   server: ERR.server,
 };
@@ -120,7 +125,7 @@ export function AccountForm({ onDone, startWith = "signup" }: { onDone: (s: Sess
   );
 }
 
-/** More → Account: who is logged in, the last cloud copy, sync now, log out, delete the cloud copy. */
+/** More → Account: who is logged in, the last backup, back up, restore, log out, delete the cloud copy. */
 export function AccountPage() {
   const [s, setS] = useState<Session | null>(getSession());
   const [at, setAt] = useState<string | null>(null);
@@ -128,14 +133,36 @@ export function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
   useEffect(() => onSession(setS), []);
-  useEffect(() => { void lastSyncAt().then(setAt); }, [s]);
+  useEffect(() => { void lastBackupAt().then(setAt); }, [s]);
 
-  const sync = async () => {
+  /** A backup made on another phone, waiting for her word before it is replaced. */
+  const [older, setOlder] = useState<string | null>(null);
+
+  const backup = async (replace = false) => {
     setBusy(true);
-    const r = await syncNow();
+    setOlder(null);
+    setMsg("");
+    const r = await backupNow(replace);
     setBusy(false);
     if (r.ok) { setAt(r.at); setMsg(tr({ en: "Saved to the cloud.", hi: "Cloud mein save ho gaya.", mr: "क्लाउडवर जतन झाले.", kn: "ಕ್ಲೌಡ್‌ಗೆ ಉಳಿಸಲಾಗಿದೆ.", ta: "கிளவுடில் சேமிக்கப்பட்டது.", te: "క్లౌడ్‌లో సేవ్ అయింది." })); }
-    else setMsg(tr(SYNC_ERR[r.reason]));
+    else if (r.reason === "newer") setOlder(r.at ?? "");
+    else setMsg(tr(BACKUP_ERR[r.reason]));
+  };
+
+  const restore = async () => {
+    setBusy(true);
+    setOlder(null);
+    setMsg("");
+    const r = await restoreNow();
+    setBusy(false);
+    if (!r.ok) { setMsg(tr(BACKUP_ERR[r.reason])); return; }
+    const done = r.added
+      ? tr({ en: `Restored ${r.added} entries.`, hi: `${r.added} entry wapas aa gayi.`, mr: `${r.added} नोंदी परत आल्या.`, kn: `${r.added} ನಮೂದುಗಳು ಮರಳಿ ಬಂದವು.`, ta: `${r.added} பதிவுகள் மீட்கப்பட்டன.`, te: `${r.added} ఎంట్రీలు తిరిగి వచ్చాయి.` })
+      : tr({ en: "Everything in the backup is already on this phone.", hi: "Backup ka sab kuch pehle se is phone par hai.", mr: "बॅकअपमधलं सगळं आधीच या फोनवर आहे.", kn: "ಬ್ಯಾಕಪ್‌ನಲ್ಲಿರುವುದೆಲ್ಲ ಈಗಾಗಲೇ ಈ ಫೋನಿನಲ್ಲಿದೆ.", ta: "பேக்கப்பில் உள்ள அனைத்தும் ஏற்கனவே இந்த போனில் உள்ளன.", te: "బ్యాకప్‌లోని అన్నీ ఇప్పటికే ఈ ఫోన్‌లో ఉన్నాయి." });
+    const left = r.skipped ? " " + tr({ en: `${r.skipped} profile(s) did not fit: a phone keeps 5.`, hi: `${r.skipped} profile nahi aa payi: ek phone mein 5 hi rehti hain.`, mr: `${r.skipped} प्रोफाइल बसली नाही: फोनवर ५ च राहतात.`, kn: `${r.skipped} ಪ್ರೊಫೈಲ್ ಸೇರಲಿಲ್ಲ: ಫೋನಿನಲ್ಲಿ 5 ಮಾತ್ರ.`, ta: `${r.skipped} சுயவிவரம் சேரவில்லை: போனில் 5 மட்டுமே.`, te: `${r.skipped} ప్రొఫైల్ పట్టలేదు: ఫోన్‌లో 5 మాత్రమే.` }) : "";
+    setMsg(done + left);
+    // The screens read the diary and the profile list again.
+    setTimeout(() => window.location.reload(), 2000);
   };
 
   return (
@@ -144,8 +171,8 @@ export function AccountPage() {
       <h1><Icon name="cloud" size={26} /> {tr({ en: "Account and online copy", hi: "Account aur online copy", mr: "खाते आणि ऑनलाइन प्रत", kn: "ಖಾತೆ ಮತ್ತು ಆನ್‌ಲೈನ್ ಪ್ರತಿ", ta: "கணக்கு மற்றும் ஆன்லைன் நகல்", te: "ఖాతా మరియు ఆన్‌లైన్ కాపీ" })}</h1>
       {!s ? (
         <section className="v4-card">
-          <p className="v4-fine">{tr({ en: "Keep a safe copy of your diary. If the phone is lost or changed, log in on the new phone and everything comes back.", hi: "Diary ki surakshit copy rakhiye. Phone kho jaye ya badle, naye phone par login kijiye, sab wapas aa jayega.", mr: "वहीची सुरक्षित प्रत ठेवा. फोन हरवला किंवा बदलला तर नवीन फोनवर लॉग इन करा, सगळं परत येईल.", kn: "ಡೈರಿಯ ಸುರಕ್ಷಿತ ಪ್ರತಿ ಇಡಿ. ಫೋನ್ ಕಳೆದರೆ ಅಥವಾ ಬದಲಾದರೆ, ಹೊಸ ಫೋನಿನಲ್ಲಿ ಲಾಗಿನ್ ಮಾಡಿ, ಎಲ್ಲಾ ಮರಳಿ ಬರುತ್ತದೆ.", ta: "டைரியின் பாதுகாப்பான நகலை வையுங்கள். போன் தொலைந்தால் அல்லது மாறினால், புதிய போனில் உள்நுழையுங்கள், எல்லாம் திரும்ப வரும்.", te: "డైరీ సురక్షిత కాపీ ఉంచుకోండి. ఫోన్ పోయినా మారినా, కొత్త ఫోన్‌లో లాగిన్ అవ్వండి, అన్నీ తిరిగి వస్తాయి." })}</p>
-          <AccountForm startWith="login" onDone={() => void sync()} />
+          <p className="v4-fine">{tr({ en: "Keep a safe copy of your diary. If the phone is lost or changed, log in on the new phone and tap Restore backup.", hi: "Diary ki surakshit copy rakhiye. Phone kho jaye ya badle, naye phone par login karke Backup wapas laiye dabaiye.", mr: "वहीची सुरक्षित प्रत ठेवा. फोन हरवला किंवा बदलला तर नवीन फोनवर लॉग इन करून बॅकअप परत आणा दाबा.", kn: "ಡೈರಿಯ ಸುರಕ್ಷಿತ ಪ್ರತಿ ಇಡಿ. ಫೋನ್ ಕಳೆದರೆ ಅಥವಾ ಬದಲಾದರೆ, ಹೊಸ ಫೋನಿನಲ್ಲಿ ಲಾಗಿನ್ ಮಾಡಿ ಬ್ಯಾಕಪ್ ಮರಳಿ ತನ್ನಿ ಒತ್ತಿ.", ta: "டைரியின் பாதுகாப்பான நகலை வையுங்கள். போன் தொலைந்தால் அல்லது மாறினால், புதிய போனில் உள்நுழைந்து பேக்கப்பை மீட்டெடு அழுத்துங்கள்.", te: "డైరీ సురక్షిత కాపీ ఉంచుకోండి. ఫోన్ పోయినా మారినా, కొత్త ఫోన్‌లో లాగిన్ అయ్యి బ్యాకప్ తిరిగి తెండి నొక్కండి." })}</p>
+          <AccountForm startWith="login" onDone={() => setMsg("")} />
         </section>
       ) : (
         <>
@@ -158,10 +185,23 @@ export function AccountPage() {
               </span>
             </div>
             <div className="v4-btn-row">
-              <button className="v4-btn primary" onClick={() => void sync()} disabled={busy} data-testid="sync-now"><Icon name="backup" size={18} />{tr({ en: "Save to cloud now", hi: "Abhi cloud mein save", mr: "आत्ता क्लाउडवर जतन", kn: "ಈಗ ಕ್ಲೌಡ್‌ಗೆ ಉಳಿಸಿ", ta: "இப்போது கிளவுடில் சேமி", te: "ఇప్పుడు క్లౌడ్‌లో సేవ్" })}</button>
+              <button className="v4-btn primary" onClick={() => void backup()} disabled={busy} data-testid="sync-now"><Icon name="backup" size={18} />{tr({ en: "Back up now", hi: "Abhi backup lijiye", mr: "आत्ता बॅकअप घ्या", kn: "ಈಗ ಬ್ಯಾಕಪ್ ಮಾಡಿ", ta: "இப்போது பேக்கப் எடு", te: "ఇప్పుడు బ్యాకప్ చేయండి" })}</button>
               <button className="v4-btn" onClick={() => void logout().then(forgetSync)} data-testid="logout"><Icon name="logout" size={18} />{tr({ en: "Log out", hi: "Logout", mr: "लॉग आउट", kn: "ಲಾಗ್ ಔಟ್", ta: "வெளியேறு", te: "లాగ్ అవుట్" })}</button>
             </div>
+            <button className="v4-btn block" style={{ marginTop: 10 }} onClick={() => void restore()} disabled={busy} data-testid="restore-backup"><Icon name="backup" size={18} />{tr({ en: "Restore backup", hi: "Backup wapas laiye", mr: "बॅकअप परत आणा", kn: "ಬ್ಯಾಕಪ್ ಮರಳಿ ತನ್ನಿ", ta: "பேக்கப்பை மீட்டெடு", te: "బ్యాకప్ తిరిగి తెండి" })}</button>
+            {older !== null && (
+              <div className="v4-note" role="alert" data-testid="backup-replace">
+                <p>{older
+                  ? tr({ en: `There is already a backup from ${new Date(older).toLocaleString()}. Replace it with what is on this phone?`, hi: `${new Date(older).toLocaleString()} ka backup pehle se hai. Ise is phone ke data se badal dein?`, mr: `${new Date(older).toLocaleString()} चा बॅकअप आधीच आहे. या फोनच्या माहितीने बदलू?`, kn: `${new Date(older).toLocaleString()} ರ ಬ್ಯಾಕಪ್ ಈಗಾಗಲೇ ಇದೆ. ಈ ಫೋನಿನ ಮಾಹಿತಿಯಿಂದ ಬದಲಿಸಲೇ?`, ta: `${new Date(older).toLocaleString()} பேக்கப் ஏற்கனவே உள்ளது. இந்த போனில் உள்ளதைக் கொண்டு மாற்றவா?`, te: `${new Date(older).toLocaleString()} బ్యాకప్ ఇప్పటికే ఉంది. ఈ ఫోన్‌లోని వాటితో మార్చాలా?` })
+                  : tr(BACKUP_ERR.newer)}</p>
+                <div className="v4-btn-row">
+                  <button className="v4-btn danger" onClick={() => void backup(true)} disabled={busy} data-testid="backup-replace-yes">{tr({ en: "Yes, replace", hi: "Haan, badal do", mr: "हो, बदला", kn: "ಹೌದು, ಬದಲಿಸಿ", ta: "ஆம், மாற்று", te: "అవును, మార్చండి" })}</button>
+                  <button className="v4-btn" onClick={() => setOlder(null)}>{tr({ en: "Cancel", hi: "Rehne do", mr: "रद्द", kn: "ರದ್ದು", ta: "ரத்து", te: "రద్దు" })}</button>
+                </div>
+              </div>
+            )}
             {msg && <p className="v4-fine" role="status" data-testid="sync-msg">{msg}</p>}
+            <p className="v4-fine">{tr({ en: "Nothing is uploaded until you tap Back up now.", hi: "Jab tak aap Abhi backup lijiye na dabayein, kuch upload nahi hota.", mr: "तुम्ही बॅकअप दाबेपर्यंत काहीही अपलोड होत नाही.", kn: "ನೀವು ಬ್ಯಾಕಪ್ ಒತ್ತುವವರೆಗೆ ಏನೂ ಅಪ್‌ಲೋಡ್ ಆಗುವುದಿಲ್ಲ.", ta: "நீங்கள் பேக்கப் அழுத்தும் வரை எதுவும் பதிவேற்றப்படாது.", te: "మీరు బ్యాకప్ నొక్కే వరకు ఏదీ అప్‌లోడ్ కాదు." })}</p>
           </section>
           <p className="v4-fine">{s.phone ? tr({ en: "Your diary stays on this phone and works without internet. The cloud copy is kept in India, locked to your number: other users cannot see it.", hi: "Diary isi phone par rehti hai aur bina internet chalti hai. Cloud copy Bharat mein rehti hai, aapke number se bandh: doosre log nahi dekh sakte.", mr: "वही याच फोनवर राहते आणि इंटरनेटशिवाय चालते. क्लाउड प्रत भारतात असते, तुमच्या नंबरशी बांधलेली: इतर लोक पाहू शकत नाहीत.", kn: "ಡೈರಿ ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತದೆ, ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಕ್ಲೌಡ್ ಪ್ರತಿ ಭಾರತದಲ್ಲಿದೆ, ನಿಮ್ಮ ನಂಬರಿಗೆ ಮಾತ್ರ: ಬೇರೆಯವರು ನೋಡಲಾಗದು.", ta: "டைரி இந்த போனிலேயே இருக்கும், இணையம் இல்லாமல் வேலை செய்யும். கிளவுட் நகல் இந்தியாவில் உள்ளது, உங்கள் எண்ணுக்கு மட்டும்: மற்றவர்கள் பார்க்க முடியாது.", te: "డైరీ ఈ ఫోన్‌లోనే ఉంటుంది, ఇంటర్నెట్ లేకుండా పని చేస్తుంది. క్లౌడ్ కాపీ భారతదేశంలో ఉంటుంది, మీ నంబర్‌కే: ఇతరులు చూడలేరు." }) : tr({ en: "Your diary stays on this phone and works without internet. The cloud copy is kept in India, locked to your Google account: other users cannot see it.", hi: "Diary isi phone par rehti hai aur bina internet chalti hai. Cloud copy Bharat mein rehti hai, aapke Google account se bandh: doosre log nahi dekh sakte.", mr: "वही याच फोनवर राहते आणि इंटरनेटशिवाय चालते. क्लाउड प्रत भारतात असते, तुमच्या Google खात्याशी बांधलेली: इतरांना दिसत नाही.", kn: "ಡೈರಿ ಈ ಫೋನಿನಲ್ಲೇ ಇರುತ್ತದೆ ಮತ್ತು ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಕ್ಲೌಡ್ ಪ್ರತಿ ಭಾರತದಲ್ಲಿದೆ, ನಿಮ್ಮ Google ಖಾತೆಗೆ ಲಾಕ್ ಆಗಿದೆ: ಬೇರೆಯವರು ನೋಡಲಾರರು.", ta: "டைரி இந்த போனிலேயே இருக்கும், இணையம் இல்லாமலும் இயங்கும். கிளவுட் நகல் இந்தியாவில் உள்ளது, உங்கள் Google கணக்குடன் பூட்டப்பட்டது: மற்றவர்கள் பார்க்க முடியாது.", te: "డైరీ ఈ ఫోన్‌లోనే ఉంటుంది, ఇంటర్నెట్ లేకుండా పనిచేస్తుంది. క్లౌడ్ కాపీ భారత్‌లో ఉంటుంది, మీ Google ఖాతాకు లాక్ చేయబడింది: ఇతరులు చూడలేరు." })}</p>
           <details className="v4-fold">

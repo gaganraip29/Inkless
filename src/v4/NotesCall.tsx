@@ -6,7 +6,8 @@
 // unclear notes stay on Today ("Voice notes to check") with Play, Check and Delete: nothing she said is lost.
 //
 // With the app closed or in a pocket, Android itself rings (CallRing.kt): it watches for the internet even when the
-// app is not running, and "In 30 min" is an alarm.
+// app is not running, and "In 30 min" is an alarm. That watch counts the notes of every profile; answering opens the
+// profile that has them.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { useConversation } from "../useConversation";
@@ -18,7 +19,7 @@ import { spokenText } from "../lib/offlinevoice";
 import { voice as V } from "../lib/replies";
 import { getUi } from "../lib/i18n";
 import { db } from "../lib/db";
-import { activeProfile } from "../lib/profiles";
+import { activeProfile, listProfiles, openProfile } from "../lib/profiles";
 import { answerYesNo } from "../lib/parser";
 import { reply } from "../lib/replies";
 import { vibrate } from "../lib/speech";
@@ -29,6 +30,8 @@ type Convo = ReturnType<typeof useConversation>;
 type Mode = "idle" | "ringing" | "call";
 
 const LATER_MIN = 30;
+/** "She answered", carried over the reload that opens the profile the notes are in. */
+const ANSWER = "mh-answer-call";
 /** A missed call rings once more (after 30 minutes), then waits on Today. */
 const MAX_RINGS = 2;
 
@@ -129,7 +132,8 @@ export function useNotesCall(convo: Convo, goToday: () => void): NotesCall {
         for (const n of waiting) {
           if (!navigator.onLine || !n.audio) continue;
           try {
-            const r = await sarvamTranscribeFull(n.audio, n.stt, keys, terms);
+            // A note kept while the mic detected any language is written out in the one she chose, unless "Any" is on.
+            const r = await sarvamTranscribeFull(n.audio, n.stt === "auto" && !convoRef.current.micAuto ? n.lang : n.stt, keys, terms);
             // Sarvam's writing is the better one; if it heard nothing, the phone's own offline reading stays.
             await updateNote(n.id, { state: "ready", text: r.text.trim() || n.text || "", heard: r.lang ?? n.heard ?? n.lang });
           } catch {
@@ -189,10 +193,14 @@ export function useNotesCall(convo: Convo, goToday: () => void): NotesCall {
   }, [tick]);
 
   // Android rings by itself when the internet is back (even with the app closed): it needs the count and the words.
-  const callCount = notes.filter((n) => !n.quiet).length;
+  // Every profile's notes count, so switching profiles does not stop the watch. Nothing is sent until they are read:
+  // a count of 0 while loading would cancel a ring she had put off.
+  const callCount = useLiveQuery(() => notesDb.notes.filter((n) => open(n) && !n.quiet).count(), []);
   useEffect(() => {
-    if (!isNative()) return;
+    if (!isNative() || callCount === undefined) return;
     void Echo.notesWaiting({ count: callCount, ...callWords(Math.max(callCount, 1)) }).catch(() => undefined);
+    // Android 13+: with the app closed the call is a notification, and without her OK it is silently dropped.
+    if (callCount > 0 && offlineMode() === "later") void Echo.allowCalls().catch(() => undefined);
   }, [callCount]);
 
   // ---------------------------------------------------------------- the call
@@ -226,7 +234,7 @@ export function useNotesCall(convo: Convo, goToday: () => void): NotesCall {
     release(); // after the goodbye: it still came from where she answered
   };
 
-  const langOf = (n: VoiceNote | null): ScreenLang => n?.heard ?? n?.lang ?? convoRef.current.micLang;
+  const langOf = (n: VoiceNote | null): ScreenLang => convoRef.current.answerIn(n?.heard ?? n?.lang);
 
   /** The next note in the call: when she said it, what she said, then the usual read-back and her yes. */
   const next = async (first = false): Promise<void> => {
@@ -370,7 +378,20 @@ export function useNotesCall(convo: Convo, goToday: () => void): NotesCall {
 
   // ---------------------------------------------------------------- her choices
 
-  const answer = (via: "phone" | "pod" = "phone") => { if (modeRef.current !== "call") void startCall(null, via); };
+  /** Answered with nothing to check in this profile: open the one that has the notes, and carry on there. */
+  const answerWhereTheyAre = async (via: "phone" | "pod") => {
+    if (!(await all()).some((n) => open(n) && !n.quiet)) {
+      const other = await notesDb.notes.filter((n) => open(n) && !n.quiet && listProfiles().some((p) => p.id === n.profileId)).first();
+      if (other) {
+        sessionStorage.setItem(ANSWER, via);
+        openProfile(other.profileId);
+        window.location.reload();
+        return;
+      }
+    }
+    await startCall(null, via);
+  };
+  const answer = (via: "phone" | "pod" = "phone") => { if (modeRef.current !== "call") void answerWhereTheyAre(via); };
   const later = () => {
     setMode("idle");
     const until = Date.now() + LATER_MIN * 60_000;
@@ -384,16 +405,24 @@ export function useNotesCall(convo: Convo, goToday: () => void): NotesCall {
   };
   const missed = () => setMode("idle"); // rings once more later (MAX_RINGS); the notes wait on Today
 
+  /** "In 30 min" / Reject on the notification are about the call, which covers every profile's notes. */
+  const forEveryProfile = async (patch: Partial<VoiceNote>) => {
+    const ns = await notesDb.notes.filter((n) => open(n) && !n.quiet).toArray();
+    await Promise.all(ns.map((n) => updateNote(n.id, patch)));
+  };
+
   // What she picked on Android's ringing notification (now, or before the app was running).
   const actRef = useRef({ answer, later, reject });
   actRef.current = { answer, later, reject };
   useEffect(() => {
     if (!isNative()) return;
+    const via = sessionStorage.getItem(ANSWER);
+    if (via) { sessionStorage.removeItem(ANSWER); actRef.current.answer(via === "pod" ? "pod" : "phone"); }
     const act = (a: string | null) => {
       if (a === "answer") actRef.current.answer("phone");
       else if (a === "answer-pod") actRef.current.answer("pod");
-      else if (a === "later") actRef.current.later();
-      else if (a === "reject") actRef.current.reject();
+      else if (a === "later") { actRef.current.later(); void forEveryProfile({ snoozeUntil: Date.now() + LATER_MIN * 60_000, rings: 0, rangAt: 0 }); }
+      else if (a === "reject") { actRef.current.reject(); void forEveryProfile({ quiet: true }); }
     };
     void Echo.takeCallAction().then((r) => act(r.action)).catch(() => undefined);
     const h = Echo.addListener("callAction", (e) => act(e.action));

@@ -144,8 +144,21 @@ object CallRing {
     fun later(ctx: Context, minutes: Int) {
         cancel(ctx)
         prefs(ctx).edit().putLong("snoozeUntil", System.currentTimeMillis() + minutes * 60_000L - 5_000L).apply()
+        alarm(ctx, System.currentTimeMillis() + minutes * 60_000L)
+    }
+
+    private fun alarm(ctx: Context, at: Long) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + minutes * 60_000L, ringIntent(ctx))
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, ringIntent(ctx))
+    }
+
+    /** Android forgets the watch and the alarm when the phone restarts or the app is updated: set them again. */
+    fun restore(ctx: Context) {
+        val count = prefs(ctx).getInt("waiting", 0)
+        if (count <= 0) return
+        val until = prefs(ctx).getLong("snoozeUntil", 0)
+        if (until > System.currentTimeMillis()) alarm(ctx, until + 5_000L)
+        waiting(ctx, count)
     }
 
     fun cancelLater(ctx: Context) {
@@ -165,6 +178,13 @@ object CallRing {
         val fresh = System.currentTimeMillis() - p.getLong("actionAt", 0) < 15 * 60_000L
         p.edit().remove("action").remove("actionAt").apply()
         return if (fresh) what else null
+    }
+}
+
+/** After a restart of the phone or an update of the app. */
+class CallBootReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) CallRing.restore(ctx)
     }
 }
 

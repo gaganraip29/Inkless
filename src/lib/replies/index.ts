@@ -251,7 +251,7 @@ export function ledgerReadBackReply(d: { kind: "obligation" | "payment_out"; amo
 }
 
 const HEAD_HI_SPOKEN: Record<string, string> = { ration: "राशन", rent: "किराया", travel: "आना-जाना", medicine: "दवाई", school: "स्कूल फीस", bills: "बिल", other: "दूसरा खर्च" };
-/** Personal expenses: "Aaj ₹1,000 ka kharcha, kiraya, Ramesh ko diye — likh doon?" */
+/** Income diary: "Aaj ₹1,000 ka kharcha, kiraya, Ramesh ko diye — likh doon?" */
 export function spendReadBackReply(d: { amount: number | null; date: string; head: string; headName: Record<L, string>; who: string; what?: string },
   today: Date, lang: L): PhraseFn {
   return reply((l, sp) => {
@@ -274,7 +274,7 @@ export function spendReadBackReply(d: { amount: number | null; date: string; hea
   }, lang);
 }
 
-/** Personal expenses, money in: "Salary ₹40,000 received — shall I save it?" */
+/** Income diary, money in: "Salary ₹40,000 received — shall I save it?" */
 export function moneyInReadBack(d: { amount: number | null; date: string; what: string }, today: Date, lang: L): PhraseFn {
   return reply((l, sp) => {
     const day = dayWord(d.date, today, l, sp), D = cap(day), amt = rs(d.amount ?? 0, l, sp), w = d.what;

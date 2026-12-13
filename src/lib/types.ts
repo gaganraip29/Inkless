@@ -16,8 +16,9 @@ export type CategoryId =
   | "pg_rent" | "tuition" | "hobby_class" | "gym" | "school_van"
   | "garage" | "electrician_plumber" | "laundry"
   | "kirana" | "shop" | "small_business"
-  | "personal_expenses"
-  | "fees" | "repairs"; // the merged kinds (with house_help, shop and personal_expenses)
+  | "income_diary"
+  | "personal_expenses" // the old name of income_diary, still found in diaries saved earlier
+  | "fees" | "repairs"; // the merged kinds (with house_help, shop and income_diary)
 export type EntryType = "work" | "leave" | "advance" | "extra";
 
 export interface Worker {
@@ -82,7 +83,7 @@ export interface Household {
 export interface LedgerEntry {
   id: string;
   party_id: string;
-  kind: "obligation" | "payment_out" | "payment_in"; // payment_in: money that came to her (Personal expenses)
+  kind: "obligation" | "payment_out" | "payment_in"; // payment_in: money that came to her (Income diary)
   amount: number; // whole rupees
   date: string; // YYYY-MM-DD
   label: string; // "advance" when she said "advance dena hai"; an expense: what it was for, in her words ("spend" = not said)

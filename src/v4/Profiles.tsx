@@ -81,7 +81,7 @@ export function ProfilePicker({ current, onPick, onAdd, onClose }: { current?: s
               </button>
             )}
           </div>
-          {editing.id === "main" && <p className="v4-fine">{tr({ en: "The first profile is the one copied online, so it cannot be deleted.", hi: "Pehli profile online copy hoti hai, isliye delete nahi hoti.", mr: "पहिली प्रोफाइल ऑनलाइन जाते, म्हणून ती पुसता येत नाही.", kn: "ಮೊದಲ ಪ್ರೊಫೈಲ್ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಯುತ್ತದೆ, ಅದನ್ನು ಅಳಿಸಲಾಗದು.", ta: "முதல் சுயவிவரம் ஆன்லைனில் சேமிக்கப்படுவதால் அழிக்க முடியாது.", te: "మొదటి ప్రొఫైల్ ఆన్‌లైన్‌లో సేవ్ అవుతుంది, కాబట్టి తొలగించలేరు." })}</p>}
+          {editing.id === "main" && <p className="v4-fine">{tr({ en: "The first profile cannot be deleted.", hi: "Pehli profile delete nahi hoti.", mr: "पहिली प्रोफाइल पुसता येत नाही.", kn: "ಮೊದಲ ಪ್ರೊಫೈಲ್ ಅಳಿಸಲಾಗದು.", ta: "முதல் சுயவிவரத்தை அழிக்க முடியாது.", te: "మొదటి ప్రొఫైల్ తొలగించలేరు." })}</p>}
         </div>
       )}
 

@@ -5,7 +5,7 @@
 //   fees    monthly fees she collects (PG rent, tuition, gym, school van)            the same records, collector words
 //   jobs    paid per job (garage, electrician, plumber, laundry)                      ServiceJob
 //   credit  credit book / udhaar (kirana, shop, small business)                       ServiceJob, netted per customer
-//   spend   personal expenses                                                         LedgerEntry payment_out
+//   spend   income diary                                                              LedgerEntry payment_out
 // Older installs have no categories and read as "house_help", so nothing changes for them.
 import type { CategoryId, ScreenLang, Worker } from "./types";
 import type { ServiceJob } from "./services";
@@ -55,8 +55,8 @@ export const CATEGORIES: Category[] = [
   { id: "shop", engine: "credit", icon: "shop", party: "customer",
     name: { en: "Shop / business", hi: "Dukaan / business", mr: "दुकान / व्यवसाय", kn: "ಅಂಗಡಿ / ವ್ಯಾಪಾರ", ta: "கடை / தொழில்", te: "దుకాణం / వ్యాపారం" },
     hint: { en: "Kirana, shop, small business · udhaar", hi: "Kirana, dukaan, chhota business · udhaar", mr: "किराणा, दुकान, छोटा व्यवसाय · उधारी", kn: "ಕಿರಾಣಿ, ಅಂಗಡಿ, ಸಣ್ಣ ವ್ಯಾಪಾರ · ಸಾಲ", ta: "மளிகை, கடை, சிறு தொழில் · கடன்", te: "కిరాణా, దుకాణం, చిన్న వ్యాపారం · అప్పు" } },
-  { id: "personal_expenses", engine: "spend", icon: "receipt", party: "expense",
-    name: { en: "Personal expenses", hi: "Apna kharcha", mr: "स्वतःचा खर्च", kn: "ಸ್ವಂತ ಖರ್ಚು", ta: "சொந்தச் செலவு", te: "సొంత ఖర్చు" },
+  { id: "income_diary", engine: "spend", icon: "receipt", party: "expense",
+    name: { en: "Income diary", hi: "Aamdani diary", mr: "उत्पन्न डायरी", kn: "ಆದಾಯ ಡೈರಿ", ta: "வருமான டைரி", te: "ఆదాయ డైరీ" },
     hint: { en: "Where my money goes", hi: "Paisa kahan gaya", mr: "पैसे कुठे गेले", kn: "ಹಣ ಎಲ್ಲಿ ಹೋಯ್ತು", ta: "பணம் எங்கே போனது", te: "డబ్బు ఎక్కడికి పోయింది" } },
 ];
 
@@ -66,6 +66,7 @@ const MERGED: Partial<Record<CategoryId, CategoryId>> = {
   household_worker: "house_help", mechanic_worker: "house_help", ngo_worker: "house_help",
   garage: "repairs", electrician_plumber: "repairs", laundry: "repairs",
   kirana: "shop", small_business: "shop",
+  personal_expenses: "income_diary", // renamed; diaries saved before the rename still say this
 };
 const canon = (id: CategoryId): CategoryId => MERGED[id] ?? id;
 
@@ -109,7 +110,7 @@ export function moneyWords(e: Engine): { toGet: Tr; got: Tr } {
   }
 }
 
-/** Spending heads for "Personal expenses": each is kept as a person she pays (money out). */
+/** Spending heads for "Income diary": each is kept as a person she pays (money out). */
 export const SPEND_HEADS: { id: string; icon: CategoryIcon | "home" | "phone" | "heart" | "book" | "bus" | "coins"; name: Tr }[] = [
   { id: "ration", icon: "shop", name: { en: "Ration", hi: "Ration", mr: "किराणा", kn: "ದಿನಸಿ", ta: "மளிகை", te: "కిరాణా" } },
   { id: "rent", icon: "home", name: { en: "Rent", hi: "Kiraya", mr: "भाडे", kn: "ಬಾಡಿಗೆ", ta: "வாடகை", te: "అద్దె" } },
@@ -120,7 +121,7 @@ export const SPEND_HEADS: { id: string; icon: CategoryIcon | "home" | "phone" | 
   { id: "other", icon: "coins", name: { en: "Other", hi: "Aur kuch", mr: "इतर", kn: "ಇತರ", ta: "மற்றவை", te: "ఇతర" } },
 ];
 export const spendPartyId = (head: string) => `spend-${head}`;
-/** Money that came to her in Personal expenses is filed here; it is not a person, so no household is made. */
+/** Money that came to her in the Income diary is filed here; it is not a person, so no household is made. */
 export const INCOME_PARTY = "income";
 
 // Words that say what money was spent on, in the six languages (Latin words whole, Indian scripts by stem).

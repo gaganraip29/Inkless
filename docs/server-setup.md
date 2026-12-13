@@ -5,7 +5,7 @@
 The app works with no server at all: every record lives on the phone. The server is optional and adds three things:
 
 1. **An account**: a phone number and a 6-digit PIN. No SMS and no e-mail.
-2. **A private online copy of the diary.** A lost or new phone gets everything back after logging in.
+2. **A private online backup of the diary, when she asks for it.** A lost or new phone gets it back with Restore backup.
 3. **A Sarvam proxy.** Natural voice and better listening work without a Sarvam key in the app. The key stays on the server.
 
 If the build has no server settings, none of this appears and the app behaves exactly as before (keyless mode, PRD FR-15).
@@ -51,6 +51,7 @@ All of it is in this repository, under `supabase/`:
 supabase/
   config.toml                          settings for the Supabase CLI (sign-ups off, which functions need a log-in)
   migrations/20261209000000_init.sql   tables, security rules and helper functions
+  migrations/20261214000000_backups.sql  the backups table ("Back up now")
   functions/pin-auth/index.ts          create account / log in / helper PIN reset
   functions/sarvam/index.ts            Sarvam proxy with a daily limit per person
   functions/sarvam-rt/index.ts         Sarvam live listening (words while she speaks), same key and limit
@@ -230,9 +231,9 @@ For the Android app, run `npx cap sync android` after the build, then build the 
 
 1. Open the app. On first use, there is a "Keep your diary safe" step. Create an account with your number and a PIN.
 2. Add a house and mark today's work.
-3. Go to **More → Account and online copy → Save to cloud now**. It should say "Saved to the cloud."
-4. In the dashboard, open **Table Editor → records**. You should see your rows, and only yours.
-5. On a second phone, or a second browser profile, log in with the same number and PIN. The house and the entry should appear.
+3. Go to **More → Account and online copy → Back up now**. It should say "Saved to the cloud."
+4. In the dashboard, open **Table Editor → backups**. You should see one row for your account.
+5. On a second phone, or a second browser profile, log in with the same number and PIN and tap **Restore backup**. The house and the entry should appear.
 6. Type a wrong PIN 5 times. The number should be locked for 15 minutes.
 7. If you set `SARVAM_API_KEY`: log in on a phone that has no Sarvam key of its own and speak an entry. The function logs under **Edge Functions → sarvam** should show the calls.
 

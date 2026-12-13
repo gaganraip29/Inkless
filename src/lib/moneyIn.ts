@@ -1,4 +1,4 @@
-// Personal expenses records money going out; this tells when a sentence is about money coming in instead.
+// The Income diary records money going out; this tells when a sentence is about money coming in instead.
 import { spendWhatFrom } from "./categories";
 
 // Latin words are whole words; Indian-script words are matched from their start.

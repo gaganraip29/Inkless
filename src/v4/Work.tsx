@@ -185,7 +185,7 @@ export function JobsCard({ engine, onAdd }: { engine: "jobs" | "credit"; onAdd: 
   );
 }
 
-// ---------------------------------------------------------------- personal expenses
+// ---------------------------------------------------------------- income diary
 
 export function SpendCard() {
   const today = iso(new Date());

@@ -6,16 +6,16 @@
 
 **New in December:**
 
-* **For five kinds of work.** At sign-up she picks one: Fees & rent, House work, Repair work, Shop / business or Personal expenses. The screens then show only what that work needs: monthly fees, houses and salary, jobs, a credit book, or spending. Another kind of work gets its own profile.
+* **For five kinds of work.** At sign-up she picks one: Fees & rent, House work, Repair work, Shop / business or Income diary. The screens then show only what that work needs: monthly fees, houses and salary, jobs, a credit book, or spending. Another kind of work gets its own profile.
 * **Screen text in 11 languages.** Bengali, Gujarati, Punjabi, Malayalam and Odia were added as screen-only languages. They are machine-made and **need a native-speaker review**.
-* **An optional account and online copy.** Log in with a phone number and a PIN. A private copy is kept in Mumbai, and a new phone gets everything back. Server guide: **[docs/server-setup.md](docs/server-setup.md)**. Without it, the app works exactly as before, with no keys.
+* **An optional account and online backup.** Log in with Google or a phone number and a PIN. Nothing is uploaded until she taps **Back up now**; the backup is kept in Mumbai and holds every profile, and **Restore backup** brings it to a new phone. Server guide: **[docs/server-setup.md](docs/server-setup.md)**. Without it, the app works exactly as before, with no keys.
 * **Send on WhatsApp in two taps.** On a house, tenant or student page, "Send" opens WhatsApp in that person's chat with the month's record already typed; she only taps Send. The number is asked once (typed, or picked from the phone's contacts) and saved. WhatsApp never lets an app press Send itself.
 
 **Also new in the Android app:**
 
 * **Continue with Google**, next to the phone number and PIN. Setup: [Google sign-in](#google-sign-in-android).
 * **English** can be chosen under "You will mostly speak in".
-* **Personal expenses** keep what each payment was for, answer questions about one kind of spending only, and count money received separately.
+* **Income diary** keeps what each payment was for, answer questions about one kind of spending only, and count money received separately.
 * **Fees & rent** files money paid out as spending, and entries can be deleted.
 * **Shop / business** lists the items on a bill with quantity and price, and answers questions about items, prices and totals.
 
@@ -154,13 +154,13 @@ Every P0 requirement is implemented and has a test or a visible check. The P1 ro
 | FR-23 | App lock (PIN) | P2 | ⏳ later | — |
 | New | Kinds of work: 5 at sign-up, each with its own screen layout (salary, fees, jobs, credit book, spending) | — | ✅ | `src/lib/categories.ts`, `src/v4/Work.tsx`, `src/v4/Today.tsx` |
 | New | 11 screen languages: the 6 full ones plus Bengali, Gujarati, Punjabi, Malayalam and Odia (screen only) | — | ✅ needs native review | `src/lib/extraLang.ts`, `src/lib/i18n-extra/` |
-| New | Optional account (phone + PIN) and a private online copy that syncs, with Sarvam through the server | — | ✅ built and connected to a Supabase project | `supabase/`, `src/lib/cloud.ts`, `src/lib/sync.ts`, [docs/server-setup.md](docs/server-setup.md) |
+| New | Optional account (Google, or phone + PIN) and a private online backup she asks for, with Sarvam through the server | — | ✅ built and connected to a Supabase project | `supabase/`, `src/lib/cloud.ts`, `src/lib/cloudBackup.ts`, [docs/server-setup.md](docs/server-setup.md) |
 
 **Non-functional requirements**
 
 * **Keyless start:** `npm install && npm run dev` and `docker run` both work with no keys.
 * **Honest offline wording:** the app says *"entries are saved on your phone"*. It does not say "works offline", because browser speech recognition may need a connection.
-* **Privacy:** by default there is no backend. Nothing leaves the phone except two things: the speech audio that goes to the recogniser, and the summary she chooses to share. If the optional server is set up and she makes an account, a private copy of her diary is also kept in Mumbai. Row Level Security means only her account can read it, and **Delete my account** removes it.
+* **Privacy:** by default there is no backend. Nothing leaves the phone except two things: the speech audio that goes to the recogniser, and the summary she chooses to share. If the optional server is set up and she makes an account, a copy of her diary is kept in Mumbai only when she taps **Back up now**. Row Level Security means only her account can read it, and **Delete my account** removes it.
 * **Performance:** the rule-based parser runs locally in under 1 ms, so the read-back starts as soon as she stops speaking.
 * **Devices:** the layout works at 360 px wide.
 * **Accessibility:** the mic button is 132 px. Text is at least 18 px. Every state has an icon, a colour and a tone. The core flow needs no reading.
@@ -221,7 +221,7 @@ leave deduction = max(0, leave days − allowed leave) × round(monthly pay / wo
 **Optional server** ([docs/server-setup.md](docs/server-setup.md)): Supabase in Mumbai, with three parts:
 
 * a phone + PIN account (the `pin-auth` function);
-* a private online copy that the phone syncs to (one `records` table under Row Level Security, `src/lib/sync.ts`);
+* a private backup she asks for (one row per account in the `backups` table under Row Level Security, `src/lib/cloudBackup.ts`). Create it once with `supabase/migrations/20261214000000_backups.sql`. The earlier automatic copy (`records`) is no longer written to, and is read only when there is no backup yet;
 * a Sarvam proxy, so the Sarvam key stays on the server (the `sarvam` function, with a daily limit per person).
 
 The phone stays the main copy.

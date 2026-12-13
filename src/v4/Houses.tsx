@@ -62,7 +62,7 @@ export function Houses({ sel, worker, households, say }: { sel: string | null; w
     if (e === "spend") tabs.push({ id: "spend", label: PARTY.expense.many, count: SPEND_HEADS.length });
   }
   // Only this profile's own kind of work (anything saved earlier under another kind stays in Records).
-  // People she pays: part of running a business or a household job, never of personal expenses.
+  // People she pays: part of running a business or a household job, never of the income diary.
   if (people.length && !engines.includes("spend")) tabs.push({ id: "people", label: { en: "People you pay", hi: "Jinhe dena hai", mr: "ज्यांना द्यायचे", kn: "ನೀವು ಕೊಡಬೇಕಾದವರು", ta: "நீங்கள் தர வேண்டியவர்கள்", te: "మీరు ఇవ్వాల్సిన వారు" }, count: people.length });
   const tab: Tab = picked && tabs.some((x) => x.id === picked) ? picked : tabs[0]?.id ?? "houses";
   const current = tabs.find((x) => x.id === tab);

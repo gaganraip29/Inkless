@@ -16,7 +16,7 @@ const job = (name: string, date: string, charged: number | null, received: numbe
 
 describe("categories", () => {
   it("has five kinds of work, each once (the team's 16 merged by how the money works)", () => {
-    expect(CATEGORIES.map((c) => c.id)).toEqual(["fees", "house_help", "repairs", "shop", "personal_expenses"]);
+    expect(CATEGORIES.map((c) => c.id)).toEqual(["fees", "house_help", "repairs", "shop", "income_diary"]);
     // Older profiles keep working: their kind is read through the merge.
     for (const [old, now] of [["pg_rent", "fees"], ["gym", "fees"], ["tuition", "fees"], ["hobby_class", "fees"], ["school_van", "fees"],
       ["household_worker", "house_help"], ["garage", "repairs"], ["electrician_plumber", "repairs"], ["mechanic_worker", "house_help"],

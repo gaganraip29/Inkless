@@ -59,7 +59,7 @@ describe("the five dictionaries", () => {
     }
   });
   it("cover the tab names and the 16 kinds of work", () => {
-    const must = ["Today", "Money", "More", "Houses", "Tenants", "Students", "Customers", "PG / room rent", "Personal expenses",
+    const must = ["Today", "Money", "More", "Houses", "Tenants", "Students", "Customers", "PG / room rent", "Income diary",
       "Household worker", "Garage", "Mechanic (salaried)", "Small business", "Shop owner", "House help", "Tuition teacher",
       "School van / auto", "NGO worker", "Electrician / plumber", "Laundry / ironing", "Kirana store", "Hobby class", "Gym"];
     for (const [l, dict] of Object.entries(ALL)) for (const en of must) expect(dict[en], `${l}: ${en}`).toBeTruthy();
